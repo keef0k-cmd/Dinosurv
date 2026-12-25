@@ -1,4 +1,4 @@
-extends CanvasLayer
+﻿extends CanvasLayer
 ## Меню крафта по центру экрана + мини-игра «ковка в ритм».
 ## C — открыть/закрыть меню (работа руками, станция "hand").
 ## ПКМ по станции (пилорама, позже верстак/печь) — open_at_station("sawmill").
@@ -79,6 +79,7 @@ func _build_ui() -> void:
 
 	_build_list_panel()
 	_build_work_panel()
+	UiTheme.apply_window(_center)
 
 
 func _build_list_panel() -> void:
@@ -104,14 +105,14 @@ func _build_list_panel() -> void:
 
 	_station_label = Label.new()
 	_station_label.add_theme_font_size_override("font_size", 18)
-	_station_label.modulate = Color(0.85, 0.9, 0.95)
+	_station_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_station_label)
 
 	var hint: Label = Label.new()
 	hint.text = "Esc / Tab — закрыть.  Нажми «Создать» — начнётся ковка: бей по заготовке в ритм (ПРОБЕЛ). Точные удары повышают качество."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 16)
-	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -128,7 +129,7 @@ func _build_list_panel() -> void:
 	_feedback = Label.new()
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.add_theme_font_size_override("font_size", 18)
-	_feedback.modulate = Color(1.0, 0.9, 0.6)
+	_feedback.modulate = Color(0.50, 0.32, 0.06)
 	vbox.add_child(_feedback)
 
 
@@ -173,7 +174,7 @@ func _build_work_panel() -> void:
 	_add_track_zone(0.42, 0.58, Color(0.35, 0.82, 0.42, 0.95))
 
 	_marker = ColorRect.new()
-	_marker.color = Color("#F5F7FF")
+	_marker.color = Color("#3B2A1E")
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marker.anchor_left = 0.0
 	_marker.anchor_right = 0.0
@@ -194,7 +195,7 @@ func _build_work_panel() -> void:
 	_work_hint.text = "ПРОБЕЛ — ударить.  Зелёная зона — идеально, жёлтая — нормально, мимо — брак.  Esc / Tab — отмена, материалы не тратятся."
 	_work_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_work_hint.add_theme_font_size_override("font_size", 16)
-	_work_hint.modulate = Color(0.8, 0.8, 0.8)
+	_work_hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_work_hint)
 
 	var cancel_btn: Button = Button.new()
@@ -322,6 +323,7 @@ func _refresh() -> void:
 		return
 	for r in RecipeDB.get_all():
 		_list.add_child(_build_recipe_row(r))
+	UiTheme.refresh(_center)
 
 
 func _build_recipe_row(r: Dictionary) -> Control:
@@ -373,10 +375,10 @@ func _build_recipe_row(r: Dictionary) -> Control:
 		status.text = "Можно создать — ударов: %d, сложность %.1f" % [
 			RecipeDB.get_work_steps(r["id"]), RecipeDB.get_work_difficulty(r["id"])
 		]
-		status.modulate = Color(0.72, 1.0, 0.72)
+		status.modulate = Color(0.16, 0.45, 0.18)
 	else:
 		status.text = reason
-		status.modulate = Color(1.0, 0.75, 0.65)
+		status.modulate = Color(0.62, 0.20, 0.14)
 	info.add_child(status)
 
 	var button: Button = Button.new()
@@ -412,7 +414,7 @@ func _start_work(recipe_id: StringName) -> void:
 	var reason: String = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, _active_station)
 	if reason != "":
 		_feedback.text = reason
-		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 
 	var r: Dictionary = RecipeDB.get_recipe(recipe_id)
@@ -441,7 +443,7 @@ func _do_hit() -> void:
 	var distance: float = absf(_marker_pos - 0.5)
 	var points: int = 0
 	var note: String = "Мимо"
-	var note_color: Color = Color(1.0, 0.7, 0.6)
+	var note_color: Color = Color(0.62, 0.20, 0.14)
 
 	if distance <= PERFECT_WINDOW:
 		points = 3
@@ -492,7 +494,7 @@ func _finish_work() -> void:
 	var ok: bool = RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, _active_station, quality)
 	if not ok:
 		_feedback.text = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, _active_station)
-		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		_request_refresh()
 		return
 
@@ -508,7 +510,7 @@ func _finish_work() -> void:
 		_feedback.text = "Создано: %s — качество %d%%" % [
 			ItemDB.get_item_name(item_id), quality
 		]
-	_feedback.modulate = Color(0.72, 1.0, 0.72)
+	_feedback.modulate = Color(0.16, 0.45, 0.18)
 	_request_refresh()
 
 
@@ -520,5 +522,5 @@ func _cancel_work() -> void:
 	_work_panel.visible = false
 	_panel.visible = true
 	_feedback.text = "Работа отменена — материалы не потрачены."
-	_feedback.modulate = Color(1.0, 0.9, 0.6)
+	_feedback.modulate = Color(0.50, 0.32, 0.06)
 	_request_refresh()

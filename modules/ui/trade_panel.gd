@@ -1,4 +1,4 @@
-class_name TradePanel
+﻿class_name TradePanel
 extends CanvasLayer
 ## Окно торговли с жителем-торговцем (открывается из диалога кнопкой «Торговать»).
 ##
@@ -100,7 +100,7 @@ func _build_ui() -> void:
 	hint.text = "Клик по товару — купить. Клик по своему предмету — продать. Esc или Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 15)
-	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	var columns: HBoxContainer = HBoxContainer.new()
@@ -116,7 +116,7 @@ func _build_ui() -> void:
 
 	_shop_info = Label.new()
 	_shop_info.add_theme_font_size_override("font_size", 18)
-	_shop_info.modulate = Color(0.92, 0.94, 0.9)
+	_shop_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_shop_info)
 
 	var left_scroll: ScrollContainer = ScrollContainer.new()
@@ -139,7 +139,7 @@ func _build_ui() -> void:
 
 	_player_info = Label.new()
 	_player_info.add_theme_font_size_override("font_size", 18)
-	_player_info.modulate = Color(0.92, 0.94, 0.9)
+	_player_info.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_player_info)
 
 	var right_scroll: ScrollContainer = ScrollContainer.new()
@@ -161,7 +161,7 @@ func _build_ui() -> void:
 	_feedback = Label.new()
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_feedback.add_theme_font_size_override("font_size", 17)
-	_feedback.modulate = Color(1.0, 0.92, 0.65)
+	_feedback.modulate = Color(0.50, 0.32, 0.06)
 	_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_feedback)
 
@@ -178,6 +178,8 @@ func _build_ui() -> void:
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	bottom.add_child(close_btn)
+
+	UiTheme.apply_window(_root)
 
 
 # ---------------------------------------------------------------- Ввод и открытие
@@ -252,10 +254,11 @@ func _refresh() -> void:
 	if slots.is_empty():
 		var empty_label: Label = Label.new()
 		empty_label.text = "Инвентарь пуст"
-		empty_label.modulate = Color(0.8, 0.8, 0.8)
+		empty_label.modulate = Color(0.42, 0.34, 0.26)
 		_player_grid.add_child(empty_label)
 	for i in range(slots.size()):
 		_player_grid.add_child(_build_sell_row(i))
+	UiTheme.refresh(_root)
 
 
 func _build_shop_row(item_id: StringName) -> Button:
@@ -317,14 +320,14 @@ func _on_buy_pressed(item_id: StringName) -> void:
 	var reason: String = Economy.buy(_player, item_id, 1)
 	if reason != "":
 		_feedback.text = reason
-		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 	# Товар уходит со склада торговца, монеты — к нему.
 	_npc.inventory.remove_item(item_id, 1)
 	_npc.trader_coins += price
 	_npc.improve_attitude(1)
 	_feedback.text = "Куплено: %s за %d монет" % [ItemDB.get_item_name(item_id), price]
-	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	_feedback.modulate = Color(0.16, 0.45, 0.18)
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", 2.0)
 	_refresh()
@@ -341,12 +344,12 @@ func _on_sell_pressed(index: int) -> void:
 	var price: int = _npc.get_sell_price(id) * count
 	if _npc.trader_coins < price:
 		_feedback.text = "У торговца не хватает монет на такую покупку"
-		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 	var reason: String = Economy.sell(_player, id, count)
 	if reason != "":
 		_feedback.text = reason
-		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 	_npc.trader_coins -= price
 	# Купленное торговец выставляет на продажу.
@@ -354,7 +357,7 @@ func _on_sell_pressed(index: int) -> void:
 		_npc.inventory.add_item(id, count)
 	_npc.improve_attitude(1)
 	_feedback.text = "Продано: %s ×%d за %d монет" % [ItemDB.get_item_name(id), count, price]
-	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	_feedback.modulate = Color(0.16, 0.45, 0.18)
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", 2.0)
 	_refresh()
@@ -368,11 +371,11 @@ func _on_sell_all_pressed() -> void:
 	var items: int = int(result[1])
 	if items <= 0:
 		_feedback.text = "Продавать нечего"
-		_feedback.modulate = Color(1.0, 0.85, 0.6)
+		_feedback.modulate = Color(0.50, 0.32, 0.06)
 		return
 	_npc.trader_coins = maxi(0, _npc.trader_coins - coins)
 	_feedback.text = "Продано предметов: %d, получено %d монет" % [items, coins]
-	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	_feedback.modulate = Color(0.16, 0.45, 0.18)
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", float(items))
 	_refresh()

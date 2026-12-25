@@ -1,4 +1,4 @@
-class_name StoragePanel
+﻿class_name StoragePanel
 extends CanvasLayer
 ## Окно склада: слева содержимое сундука, справа инвентарь игрока.
 ## Клик по предмету переносит его в другую сторону. «Взять всё» — забрать всё из сундука.
@@ -114,7 +114,7 @@ func _build_ui() -> void:
 	hint.text = "Клик по предмету — перенести в другую сторону.  Esc или Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 16)
-	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	var columns: HBoxContainer = HBoxContainer.new()
@@ -130,7 +130,7 @@ func _build_ui() -> void:
 
 	_chest_info = Label.new()
 	_chest_info.add_theme_font_size_override("font_size", 18)
-	_chest_info.modulate = Color(0.9, 0.92, 0.95)
+	_chest_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_chest_info)
 
 	var left_scroll: ScrollContainer = ScrollContainer.new()
@@ -153,7 +153,7 @@ func _build_ui() -> void:
 
 	_player_info = Label.new()
 	_player_info.add_theme_font_size_override("font_size", 18)
-	_player_info.modulate = Color(0.9, 0.92, 0.95)
+	_player_info.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_player_info)
 
 	var right_scroll: ScrollContainer = ScrollContainer.new()
@@ -167,6 +167,8 @@ func _build_ui() -> void:
 	_player_grid.add_theme_constant_override("h_separation", 8)
 	_player_grid.add_theme_constant_override("v_separation", 8)
 	right_scroll.add_child(_player_grid)
+
+	UiTheme.apply_window(_root)
 
 
 # ---------------------------------------------------------------- Ввод
@@ -242,6 +244,7 @@ func _refresh() -> void:
 	var player_cap: int = maxi(_player.inventory.get_capacity(), 9)
 	for i in range(player_cap):
 		_player_grid.add_child(_build_slot_button(_player.inventory, i, false))
+	UiTheme.refresh(_root)
 
 
 func _build_slot_button(inv: InventoryComponent, index: int, from_chest: bool) -> Button:

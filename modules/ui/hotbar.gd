@@ -15,8 +15,8 @@ var _slots_ui: Array = []
 var _selected_index: int = 0
 var _player: Actor = null
 
-var _style_normal: StyleBoxFlat = null
-var _style_selected: StyleBoxFlat = null
+var _style_normal: StyleBox = null
+var _style_selected: StyleBox = null
 
 
 func _ready() -> void:
@@ -59,16 +59,8 @@ func get_selected_item_id() -> StringName:
 # ---------------------------------------------------------------- UI
 
 func _build_styles() -> void:
-	_style_normal = StyleBoxFlat.new()
-	_style_normal.bg_color = Color(0.07, 0.08, 0.10, 0.78)
-	_style_normal.border_color = Color(0.25, 0.28, 0.32, 0.9)
-	_style_normal.set_border_width_all(2)
-	_style_normal.set_corner_radius_all(8)
-
-	_style_selected = _style_normal.duplicate() as StyleBoxFlat
-	_style_selected.bg_color = Color(0.13, 0.14, 0.17, 0.92)
-	_style_selected.border_color = Color("#E7C66A")
-	_style_selected.set_border_width_all(3)
+	_style_normal = UiTheme.slot_style()
+	_style_selected = UiTheme.slot_selected_style()
 
 
 func _build_ui() -> void:
@@ -125,9 +117,7 @@ func _build_slot(index: int) -> Panel:
 	key_label.position = Vector2(6.0, 2.0)
 	key_label.text = str(index + 1)
 	key_label.add_theme_font_size_override("font_size", 12)
-	key_label.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85, 0.9))
-	key_label.add_theme_constant_override("outline_size", 3)
-	key_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05))
+	key_label.add_theme_color_override("font_color", Color(UiTheme.FONT_SOFT))
 	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(key_label)
 
@@ -142,8 +132,7 @@ func _build_slot(index: int) -> Panel:
 	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	name_label.max_lines_visible = 2
 	name_label.add_theme_font_size_override("font_size", 12)
-	name_label.add_theme_constant_override("outline_size", 3)
-	name_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05))
+	name_label.add_theme_color_override("font_color", Color(UiTheme.FONT))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(name_label)
 
@@ -155,8 +144,7 @@ func _build_slot(index: int) -> Panel:
 	count_label.offset_bottom = -2.0
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	count_label.add_theme_font_size_override("font_size", 12)
-	count_label.add_theme_constant_override("outline_size", 3)
-	count_label.add_theme_color_override("font_outline_color", Color(0.05, 0.05, 0.05))
+	count_label.add_theme_color_override("font_color", Color(UiTheme.FONT))
 	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(count_label)
 

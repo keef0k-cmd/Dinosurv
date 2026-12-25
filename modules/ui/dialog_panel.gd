@@ -1,4 +1,4 @@
-class_name DialogPanel
+﻿class_name DialogPanel
 extends CanvasLayer
 ## Окно диалога с жителем (открывается по ПКМ по НПС).
 ##
@@ -107,7 +107,7 @@ func _build_ui() -> void:
 
 	_info_label = Label.new()
 	_info_label.add_theme_font_size_override("font_size", 16)
-	_info_label.modulate = Color(0.82, 0.86, 0.9)
+	_info_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_info_label)
 
 	var att_row: HBoxContainer = HBoxContainer.new()
@@ -143,21 +143,21 @@ func _build_ui() -> void:
 	_desc_label = Label.new()
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desc_label.add_theme_font_size_override("font_size", 15)
-	_desc_label.modulate = Color(0.76, 0.79, 0.82)
+	_desc_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_desc_label)
 
 	_speech_label = Label.new()
 	_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_speech_label.custom_minimum_size = Vector2(0, 66)
 	_speech_label.add_theme_font_size_override("font_size", 19)
-	_speech_label.modulate = Color(1.0, 0.96, 0.82)
+	_speech_label.modulate = Color(0.30, 0.20, 0.12)
 	vbox.add_child(_speech_label)
 
 	# Задания от этого жителя: взять новое или сдать выполненное.
 	_quest_title = Label.new()
 	_quest_title.text = "Задания"
 	_quest_title.add_theme_font_size_override("font_size", 17)
-	_quest_title.modulate = Color(0.95, 0.88, 0.6)
+	_quest_title.modulate = Color(0.50, 0.32, 0.06)
 	_quest_title.visible = false
 	vbox.add_child(_quest_title)
 
@@ -187,8 +187,10 @@ func _build_ui() -> void:
 	hint.text = "Esc / Tab — закрыть.  «Подарить еду» — отдать 1 еду из инвентаря, житель подобреет."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 14)
-	hint.modulate = Color(0.75, 0.75, 0.75)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
+
+	UiTheme.apply_window(_root)
 
 
 func _make_button(text: String, handler: Callable) -> Button:
@@ -316,6 +318,7 @@ func _refresh(first: bool) -> void:
 		if quest_hint != "":
 			_speech_label.text = quest_hint
 	_refresh_quests()
+	UiTheme.refresh(_root)
 
 
 ## Что житель скажет про задания при встрече.
@@ -350,7 +353,7 @@ func _refresh_quests() -> void:
 			var btn: Button = _make_button("✓ Сдать: %s" % String(q.get("name", qid)), _on_quest_turnin_pressed.bind(qid))
 			btn.custom_minimum_size = Vector2(420, 36)
 			btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			btn.modulate = Color(0.78, 1.0, 0.78)
+			btn.modulate = Color(0.16, 0.45, 0.18)
 			btn.tooltip_text = "Награда: %s" % QuestManager.get_rewards_text(qid)
 			_quest_box.add_child(btn)
 			has_any = true

@@ -1,4 +1,4 @@
-class_name InventoryPanel
+﻿class_name InventoryPanel
 extends CanvasLayer
 ## Единое окно на Tab: вкладка «Инвентарь» и вкладка «Крафт».
 ## Инвентарь: ЛКМ по предмету — использовать (еда съедается, инструмент/постройка
@@ -14,6 +14,7 @@ var _root: Control = null
 var _grid: GridContainer = null
 var _capacity_label: Label = null
 var _tab_bar: HBoxContainer = null
+var _tab_buttons: Array = []
 var _inventory_page: Control = null
 var _craft_page: Control = null
 var _craft_list: VBoxContainer = null
@@ -82,7 +83,7 @@ func _build_ui() -> void:
 
 	_capacity_label = Label.new()
 	_capacity_label.add_theme_font_size_override("font_size", 18)
-	_capacity_label.modulate = Color(0.85, 0.85, 0.85)
+	_capacity_label.modulate = Color(0.42, 0.34, 0.26)
 	header.add_child(_capacity_label)
 
 	_tab_bar = HBoxContainer.new()
@@ -102,10 +103,11 @@ func _build_ui() -> void:
 	hint.text = "Tab / Esc / H — закрыть.   ЛКМ по предмету — использовать: еда съедается, инструмент или постройка берутся в руки (слоты 1–9)."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 15)
-	hint.modulate = Color(0.8, 0.8, 0.8)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	_set_tab(Tab.INVENTORY)
+	UiTheme.apply_window(_root, _tab_buttons, _tab_buttons[0] as Button if _tab_buttons.size() > 0 else null)
 
 
 func _add_tab_button(text: String, tab: Tab) -> void:
@@ -114,6 +116,7 @@ func _add_tab_button(text: String, tab: Tab) -> void:
 	btn.custom_minimum_size = Vector2(180, 40)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(_set_tab.bind(tab))
+	_tab_buttons.append(btn)
 	_tab_bar.add_child(btn)
 
 
@@ -170,7 +173,10 @@ func _set_tab(tab: Tab) -> void:
 		_inventory_page.visible = tab == Tab.INVENTORY
 	if _craft_page != null:
 		_craft_page.visible = tab == Tab.CRAFT
-	if _tab_bar != null:
+	if _tab_bar != null and _tab_buttons.size() == _tab_bar.get_child_count():
+		var active: Button = _tab_buttons[clampi(int(tab), 0, _tab_buttons.size() - 1)] as Button
+		UiTheme.refresh_tabs(_tab_buttons, active)
+	elif _tab_bar != null:
 		for i in range(_tab_bar.get_child_count()):
 			var btn: Button = _tab_bar.get_child(i) as Button
 			if btn == null:
@@ -271,6 +277,7 @@ func _refresh() -> void:
 
 	_capacity_label.text = "Слотов: %d   Занято: %d" % [inv.get_capacity(), inv.get_slots().size()]
 	_refresh_craft()
+	UiTheme.refresh(_root)
 
 
 func _build_slot_button(index: int) -> Button:
@@ -372,10 +379,10 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	status.add_theme_font_size_override("font_size", 15)
 	if reason == "":
 		status.text = "Можно создать — ударов: %d" % RecipeDB.get_work_steps(r["id"])
-		status.modulate = Color(0.72, 1.0, 0.72)
+		status.modulate = Color(0.16, 0.45, 0.18)
 	else:
 		status.text = reason
-		status.modulate = Color(1.0, 0.75, 0.65)
+		status.modulate = Color(0.62, 0.20, 0.14)
 	info.add_child(status)
 
 	var button: Button = Button.new()
@@ -410,7 +417,7 @@ func _on_craft_pressed(recipe_id: StringName) -> void:
 	if station != "hand":
 		var menu: Node = get_tree().get_first_node_in_group("crafting_menu")
 		_craft_feedback.text = "Нужна станция: %s — подойдите к ней и нажмите ПКМ" % RecipeDB.get_station_name(station)
-		_craft_feedback.modulate = Color(1.0, 0.75, 0.65)
+		_craft_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 
 	var quality: int = 60
@@ -420,9 +427,9 @@ func _on_craft_pressed(recipe_id: StringName) -> void:
 	var ok: bool = RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, "hand", quality)
 	if not ok:
 		_craft_feedback.text = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, "hand")
-		_craft_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_craft_feedback.modulate = Color(0.62, 0.20, 0.14)
 		_refresh()
 		return
 	_craft_feedback.text = "Создано: %s — качество %d%%" % [ItemDB.get_item_name(item_id), quality]
-	_craft_feedback.modulate = Color(0.72, 1.0, 0.72)
+	_craft_feedback.modulate = Color(0.16, 0.45, 0.18)
 	_refresh()

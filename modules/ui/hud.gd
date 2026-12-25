@@ -191,9 +191,20 @@ func _build_message_label() -> void:
 
 func _build_needs_panel() -> void:
 	_needs_box = VBoxContainer.new()
-	_needs_box.position = Vector2(20, 544)
-	_needs_box.size = Vector2(260, 160)
-	_needs_box.add_theme_constant_override("separation", 2)
+	_needs_box.position = Vector2(12, 548)
+	_needs_box.size = Vector2(280, 176)
+	_needs_box.add_theme_constant_override("separation", 3)
+	# Кремовая подложка из набора Cozy Pixel UI: светлый текст «Здоровье 43» на ней читается.
+	var bg: Panel = Panel.new()
+	bg.show_behind_parent = true
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.add_theme_stylebox_override("panel", UiTheme.style("Panel_Inset", 16))
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.offset_left = -10.0
+	bg.offset_top = -8.0
+	bg.offset_right = 10.0
+	bg.offset_bottom = 8.0
+	_needs_box.add_child(bg)
 	add_child(_needs_box)
 
 	_add_need_row(&"health", "Здоровье", Color("#D9534F"))
@@ -210,8 +221,7 @@ func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	var label: Label = Label.new()
 	label.custom_minimum_size = Vector2(122, 22)
 	label.add_theme_font_size_override("font_size", 15)
-	label.add_theme_constant_override("outline_size", 4)
-	label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
+	label.add_theme_color_override("font_color", Color(UiTheme.FONT))
 	label.text = "%s 100" % title
 	row.add_child(label)
 
@@ -223,14 +233,12 @@ func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	bar.step = 0.1
 	bar.show_percentage = false
 
-	var bg: StyleBoxFlat = StyleBoxFlat.new()
-	bg.bg_color = Color(0.08, 0.08, 0.08, 0.75)
-	bg.set_corner_radius_all(3)
-	bar.add_theme_stylebox_override("background", bg)
-
+	# Кремовая рамка и пустая часть полосы из набора Cozy Pixel UI, цвет — свой.
+	bar.add_theme_stylebox_override("background", UiTheme.style("Bar_Health_0", 8))
 	var fill: StyleBoxFlat = StyleBoxFlat.new()
 	fill.bg_color = color
-	fill.set_corner_radius_all(3)
+	fill.set_corner_radius_all(4)
+	fill.set_content_margin_all(-3.0)
 	bar.add_theme_stylebox_override("fill", fill)
 
 	row.add_child(bar)

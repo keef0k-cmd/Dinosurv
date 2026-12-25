@@ -1,4 +1,4 @@
-class_name QuestPanel
+﻿class_name QuestPanel
 extends CanvasLayer
 ## Журнал заданий на клавише J.
 ##
@@ -121,7 +121,7 @@ func _build_ui() -> void:
 	hint.text = "Задания берут и сдают в диалоге с жителем (ПКМ по нему). Зелёный значок над жителем — есть что сдать, жёлтый — есть новое задание."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 14)
-	hint.modulate = Color(0.8, 0.82, 0.8)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	var columns: HBoxContainer = HBoxContainer.new()
@@ -160,13 +160,13 @@ func _build_ui() -> void:
 
 	_detail_giver = Label.new()
 	_detail_giver.add_theme_font_size_override("font_size", 15)
-	_detail_giver.modulate = Color(0.9, 0.85, 0.6)
+	_detail_giver.modulate = Color(0.50, 0.32, 0.06)
 	right.add_child(_detail_giver)
 
 	_detail_desc = Label.new()
 	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_desc.add_theme_font_size_override("font_size", 15)
-	_detail_desc.modulate = Color(0.82, 0.85, 0.88)
+	_detail_desc.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_detail_desc)
 
 	var obj_title: Label = Label.new()
@@ -181,13 +181,13 @@ func _build_ui() -> void:
 	_empty_label = Label.new()
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_empty_label.add_theme_font_size_override("font_size", 15)
-	_empty_label.modulate = Color(0.85, 0.82, 0.7)
+	_empty_label.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_empty_label)
 
 	_detail_rewards = Label.new()
 	_detail_rewards.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail_rewards.add_theme_font_size_override("font_size", 15)
-	_detail_rewards.modulate = Color(0.78, 0.95, 0.78)
+	_detail_rewards.modulate = Color(0.16, 0.45, 0.18)
 	right.add_child(_detail_rewards)
 
 	_detail_status = Label.new()
@@ -201,6 +201,8 @@ func _build_ui() -> void:
 	_take_btn.focus_mode = Control.FOCUS_NONE
 	_take_btn.pressed.connect(_on_take_pressed)
 	right.add_child(_take_btn)
+
+	UiTheme.apply_window(_root)
 
 
 func _add_filter_button(text: String, index: int) -> void:
@@ -322,7 +324,7 @@ func _rebuild() -> void:
 				empty.text = "Пока ничего не сдано."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.add_theme_font_size_override("font_size", 15)
-		empty.modulate = Color(0.85, 0.85, 0.8)
+		empty.modulate = Color(0.42, 0.34, 0.26)
 		_list_box.add_child(empty)
 		_selected = ""
 	else:
@@ -332,6 +334,7 @@ func _rebuild() -> void:
 			_selected = ids[0]
 
 	_refresh_details()
+	UiTheme.refresh(_root)
 
 
 func _build_list_row(quest_id: String) -> Button:
@@ -407,7 +410,7 @@ func _refresh_details() -> void:
 		row.text = "%s%s   (%d/%d)" % [prefix, String(line.get("text", "")), current, need]
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		row.add_theme_font_size_override("font_size", 16)
-		row.modulate = Color(0.72, 1.0, 0.72) if done else Color(0.95, 0.95, 0.92)
+		row.modulate = Color(0.16, 0.45, 0.18) if done else Color(0.95, 0.95, 0.92)
 		_detail_objectives.add_child(row)
 
 	_detail_rewards.text = "Награда: " + QuestManager.get_rewards_text(_selected)
@@ -416,11 +419,11 @@ func _refresh_details() -> void:
 	var color: Color = Color(0.9, 0.9, 0.9)
 	if QuestManager.is_completed(_selected):
 		status = "Задание выполнено."
-		color = Color(0.72, 1.0, 0.72)
+		color = Color(0.16, 0.45, 0.18)
 	elif QuestManager.is_active(_selected):
 		if QuestManager.is_quest_ready(_selected):
 			status = "Всё сделано! Сдайте задание: поговорите с %s." % giver
-			color = Color(0.72, 1.0, 0.72)
+			color = Color(0.16, 0.45, 0.18)
 		else:
 			status = "В процессе. Сдать задание можно у %s." % giver
 			color = Color(0.95, 0.92, 0.75)

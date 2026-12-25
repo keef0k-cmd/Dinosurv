@@ -1,4 +1,4 @@
-class_name SkillsPanel
+﻿class_name SkillsPanel
 extends CanvasLayer
 ## Дерево прокачки на клавише H.
 ##
@@ -85,7 +85,7 @@ func _build_ui() -> void:
 	hint.text = "Опыт даёт добыча ресурсов, охота и бой. Уровни растут сами, бонусы вступают в силу сразу.  H / Esc / Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 15)
-	hint.modulate = Color(0.82, 0.85, 0.88)
+	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -96,6 +96,8 @@ func _build_ui() -> void:
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override("separation", 18)
 	scroll.add_child(_columns)
+
+	UiTheme.apply_window(_root)
 
 
 func _add_mode_button(text: String, mode: String) -> void:
@@ -183,6 +185,7 @@ func _rebuild() -> void:
 
 	for branch in BRANCHES:
 		_columns.add_child(_build_branch(branch))
+	UiTheme.refresh(_root)
 
 
 ## Ремёсла по эпохам: от каменного века к железу.
@@ -197,14 +200,14 @@ func _build_professions() -> void:
 		var head: Label = Label.new()
 		head.text = String(stage.get("name", stage_id))
 		head.add_theme_font_size_override("font_size", 20)
-		head.modulate = Color(0.95, 0.9, 0.72)
+		head.modulate = Color(0.45, 0.30, 0.12)
 		column.add_child(head)
 
 		var sub: Label = Label.new()
 		sub.text = String(stage.get("desc", ""))
 		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		sub.add_theme_font_size_override("font_size", 12)
-		sub.modulate = Color(0.72, 0.75, 0.78)
+		sub.modulate = Color(0.42, 0.34, 0.26)
 		column.add_child(sub)
 
 		for profession_id in ProfessionDB.get_all_ids():
@@ -238,26 +241,26 @@ func _build_profession_card(profession_id: StringName) -> Control:
 	name_label.text = ProfessionDB.get_profession_name(profession_id)
 	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.modulate = Color(1.0, 1.0, 1.0) if unlocked else Color(0.62, 0.62, 0.65)
+	name_label.modulate = Color(1.0, 1.0, 1.0) if unlocked else Color(0.50, 0.44, 0.38)
 	row.add_child(name_label)
 
 	var state: Label = Label.new()
 	state.text = "открыто" if unlocked else "закрыто"
 	state.add_theme_font_size_override("font_size", 13)
-	state.modulate = Color(0.72, 1.0, 0.72) if unlocked else Color(1.0, 0.78, 0.66)
+	state.modulate = Color(0.16, 0.45, 0.18) if unlocked else Color(0.62, 0.20, 0.14)
 	row.add_child(state)
 
 	var desc: Label = Label.new()
 	desc.text = String(ProfessionDB.get_profession(profession_id).get("desc", ""))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.add_theme_font_size_override("font_size", 12)
-	desc.modulate = Color(0.76, 0.79, 0.82)
+	desc.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(desc)
 
 	var train_label: Label = Label.new()
 	train_label.text = "Растит навык: %s" % SkillDB.get_skill_name(trains)
 	train_label.add_theme_font_size_override("font_size", 12)
-	train_label.modulate = Color(0.7, 0.85, 0.95)
+	train_label.modulate = Color(0.16, 0.32, 0.50)
 	vbox.add_child(train_label)
 
 	if not unlocked:
@@ -265,7 +268,7 @@ func _build_profession_card(profession_id: StringName) -> Control:
 		reason.text = ProfessionDB.get_lock_reason(profession_id, _player.skills if _player != null else null)
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		reason.add_theme_font_size_override("font_size", 12)
-		reason.modulate = Color(1.0, 0.78, 0.66)
+		reason.modulate = Color(0.62, 0.20, 0.14)
 		vbox.add_child(reason)
 
 	return card
@@ -279,7 +282,7 @@ func _build_branch(branch: Dictionary) -> Control:
 	var head: Label = Label.new()
 	head.text = String(branch.get("title", ""))
 	head.add_theme_font_size_override("font_size", 21)
-	head.modulate = Color(0.95, 0.9, 0.72)
+	head.modulate = Color(0.45, 0.30, 0.12)
 	box.add_child(head)
 
 	for skill_id in branch.get("skills", []):
@@ -323,7 +326,7 @@ func _build_skill_card(skill_id: StringName) -> Control:
 	var level_label: Label = Label.new()
 	level_label.text = "ур. %d / %d" % [level, max_level]
 	level_label.add_theme_font_size_override("font_size", 15)
-	level_label.modulate = Color(0.8, 0.95, 0.8) if level > 0 else Color(0.7, 0.7, 0.7)
+	level_label.modulate = Color(0.16, 0.45, 0.18) if level > 0 else Color(0.45, 0.38, 0.30)
 	row.add_child(level_label)
 
 	var bar: ProgressBar = ProgressBar.new()
@@ -348,7 +351,7 @@ func _build_skill_card(skill_id: StringName) -> Control:
 	effect.text = _describe_effect(skill_id, level)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	effect.add_theme_font_size_override("font_size", 13)
-	effect.modulate = Color(0.76, 0.79, 0.82)
+	effect.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(effect)
 
 	return card
