@@ -13,6 +13,8 @@
 [ext_resource type="PackedScene" path="res://modules/creatures/creature.tscn" id="11_creature"]
 [ext_resource type="Script" path="res://modules/world/water_volume.gd" id="12_water"]
 [ext_resource type="Script" path="res://modules/world/ground_surface.gd" id="13_surface"]
+[ext_resource type="PackedScene" path="res://modules/npc/npc.tscn" id="14_npc"]
+[ext_resource type="PackedScene" path="res://modules/ui/dialog_panel.tscn" id="15_dialog"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -130,6 +132,28 @@ depth = 14.0
 
 [node name="GroundSurface" type="Node" parent="World"]
 script = ExtResource("13_surface")
+
+[node name="Npcs" type="Node3D" parent="World"]
+
+[node name="Caveman1" parent="World/Npcs" instance=ExtResource("14_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, 5)
+npc_id = &"caveman"
+display_name = "Ур"
+
+[node name="Hunter1" parent="World/Npcs" instance=ExtResource("14_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, 5)
+npc_id = &"caveman_hunter"
+display_name = "Крак"
+
+[node name="Wary1" parent="World/Npcs" instance=ExtResource("14_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -12)
+npc_id = &"caveman_wary"
+display_name = "Хмурый"
+
+[node name="Raider1" parent="World/Npcs" instance=ExtResource("14_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 30, 0, 22)
+npc_id = &"raider"
+display_name = "Зубр"
 
 [node name="Resources" type="Node3D" parent="World"]
 script = ExtResource("10_spawn")
@@ -287,3 +311,5 @@ drops = {"meat": 6, "hide": 4, "bone": 2}
 [node name="StoragePanel" parent="." instance=ExtResource("8_store")]
 
 [node name="SkillsPanel" parent="." instance=ExtResource("9_skills")]
+
+[node name="DialogPanel" parent="." instance=ExtResource("15_dialog")]

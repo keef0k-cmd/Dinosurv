@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/npc/npc.gd" id="1_npc"]
+[ext_resource type="Script" path="res://modules/inventory/inventory_component.gd" id="2_inv"]
+[ext_resource type="Script" path="res://core/components/skill_component.gd" id="3_skill"]
+[ext_resource type="Script" path="res://core/components/needs_component.gd" id="4_needs"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_npc"]
+radius = 0.35
+height = 1.4
+
+[node name="Npc" type="CharacterBody3D"]
+script = ExtResource("1_npc")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("CapsuleShape3D_npc")
+
+[node name="InventoryComponent" type="Node" parent="."]
+script = ExtResource("2_inv")
+capacity = 18
+
+[node name="SkillComponent" type="Node" parent="."]
+script = ExtResource("3_skill")
+
+[node name="NeedsComponent" type="Node" parent="."]
+script = ExtResource("4_needs")

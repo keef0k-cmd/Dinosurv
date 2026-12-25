@@ -1,0 +1,299 @@
+class_name DialogPanel
+extends CanvasLayer
+## Окно диалога с жителем (открывается по ПКМ по НПС).
+##
+## Показывает имя, фракцию, занятие, отношение (-100…+100) и описание.
+## Кнопки:
+##   «Поговорить» — короткая реплика жителя, отношение немного растёт;
+##   «Подарить еду» — отдать 1 еду из инвентаря: отношение растёт сильнее;
+##   «Торговать» — только у торговца: открывает окно торговли (если оно есть в игре);
+##   «До свидания» — закрыть.
+## Esc / Tab — закрыть. Пока окно открыто, курсор виден, игрок и камера стоят.
+
+const LAYER: int = 19
+## Сколько отношения даёт подаренная еда.
+const GIFT_ATTITUDE: int = 8
+
+var _root: Control = null
+var _panel: PanelContainer = null
+var _name_label: Label = null
+var _info_label: Label = null
+var _attitude_bar: ProgressBar = null
+var _attitude_label: Label = null
+var _desc_label: Label = null
+var _speech_label: Label = null
+var _talk_btn: Button = null
+var _gift_btn: Button = null
+var _trade_btn: Button = null
+
+var _open: bool = false
+var _npc: Npc = null
+var _player: Actor = null
+
+
+func _ready() -> void:
+	layer = LAYER
+	visible = false
+	add_to_group("dialog_panel")
+	_build_ui()
+	call_deferred("_find_player")
+
+
+func _find_player() -> void:
+	_player = get_tree().get_first_node_in_group("player") as Actor
+
+
+# ---------------------------------------------------------------- Публичное API
+
+func open_for(npc: Npc) -> void:
+	if npc == null or not is_instance_valid(npc):
+		return
+	_npc = npc
+	_set_open(true)
+	_refresh(true)
+
+
+func is_open_for(npc: Node) -> bool:
+	return _open and _npc == npc
+
+
+func close_for(npc: Node) -> void:
+	if _npc == npc:
+		_set_open(false)
+
+
+func is_open() -> bool:
+	return _open
+
+
+# ---------------------------------------------------------------- Построение UI
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.4)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(760, 0)
+	center.add_child(_panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	_panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	margin.add_child(vbox)
+
+	_name_label = Label.new()
+	_name_label.add_theme_font_size_override("font_size", 28)
+	vbox.add_child(_name_label)
+
+	_info_label = Label.new()
+	_info_label.add_theme_font_size_override("font_size", 16)
+	_info_label.modulate = Color(0.82, 0.86, 0.9)
+	vbox.add_child(_info_label)
+
+	var att_row: HBoxContainer = HBoxContainer.new()
+	att_row.add_theme_constant_override("separation", 10)
+	vbox.add_child(att_row)
+
+	var att_title: Label = Label.new()
+	att_title.text = "Отношение:"
+	att_title.add_theme_font_size_override("font_size", 16)
+	att_row.add_child(att_title)
+
+	_attitude_bar = ProgressBar.new()
+	_attitude_bar.custom_minimum_size = Vector2(300, 18)
+	_attitude_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_attitude_bar.min_value = -100.0
+	_attitude_bar.max_value = 100.0
+	_attitude_bar.step = 1.0
+	_attitude_bar.show_percentage = false
+	var bg: StyleBoxFlat = StyleBoxFlat.new()
+	bg.bg_color = Color(0.1, 0.1, 0.12, 0.9)
+	bg.set_corner_radius_all(4)
+	_attitude_bar.add_theme_stylebox_override("background", bg)
+	var fill: StyleBoxFlat = StyleBoxFlat.new()
+	fill.bg_color = Color(0.45, 0.8, 0.5)
+	fill.set_corner_radius_all(4)
+	_attitude_bar.add_theme_stylebox_override("fill", fill)
+	att_row.add_child(_attitude_bar)
+
+	_attitude_label = Label.new()
+	_attitude_label.add_theme_font_size_override("font_size", 16)
+	att_row.add_child(_attitude_label)
+
+	_desc_label = Label.new()
+	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_desc_label.add_theme_font_size_override("font_size", 15)
+	_desc_label.modulate = Color(0.76, 0.79, 0.82)
+	vbox.add_child(_desc_label)
+
+	_speech_label = Label.new()
+	_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_speech_label.custom_minimum_size = Vector2(0, 66)
+	_speech_label.add_theme_font_size_override("font_size", 19)
+	_speech_label.modulate = Color(1.0, 0.96, 0.82)
+	vbox.add_child(_speech_label)
+
+	var buttons: HBoxContainer = HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	vbox.add_child(buttons)
+
+	_talk_btn = _make_button("Поговорить", _on_talk_pressed)
+	buttons.add_child(_talk_btn)
+	_gift_btn = _make_button("Подарить еду", _on_gift_pressed)
+	buttons.add_child(_gift_btn)
+	_trade_btn = _make_button("Торговать", _on_trade_pressed)
+	buttons.add_child(_trade_btn)
+
+	var spacer: Control = Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(spacer)
+
+	var bye_btn: Button = _make_button("До свидания", _on_bye_pressed)
+	buttons.add_child(bye_btn)
+
+	var hint: Label = Label.new()
+	hint.text = "Esc / Tab — закрыть.  «Подарить еду» — отдать 1 еду из инвентаря, житель подобреет."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.modulate = Color(0.75, 0.75, 0.75)
+	vbox.add_child(hint)
+
+
+func _make_button(text: String, handler: Callable) -> Button:
+	var btn: Button = Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(150, 40)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(handler)
+	return btn
+
+
+# ---------------------------------------------------------------- Ввод
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _open:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory"):
+		_set_open(false)
+		get_viewport().set_input_as_handled()
+
+
+func _set_open(value: bool) -> void:
+	if _open == value:
+		return
+	_open = value
+	visible = _open
+	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	if rig != null:
+		if _open:
+			rig.hold_ui(self)
+		else:
+			rig.release_ui(self)
+	if _open:
+		if _player == null:
+			_find_player()
+	else:
+		var npc: Npc = _npc
+		_npc = null
+		if npc != null and is_instance_valid(npc) and npc.has_method("on_dialog_closed"):
+			npc.call("on_dialog_closed")
+
+
+# ---------------------------------------------------------------- Кнопки
+
+func _on_talk_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc):
+		return
+	_speech_label.text = "«%s»" % _npc.get_small_talk()
+	_refresh(false)
+
+
+func _on_gift_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc) or _player == null or _player.inventory == null:
+		return
+	var food_id: StringName = _find_food_in_inventory()
+	if food_id == &"":
+		_speech_label.text = "У вас нет еды, чтобы угостить."
+		return
+	if not _player.inventory.remove_item(food_id, 1):
+		_speech_label.text = "У вас нет еды, чтобы угостить."
+		return
+	_npc.improve_attitude(GIFT_ATTITUDE)
+	var stats: Dictionary = ItemDB.get_food_stats(food_id)
+	if _npc.needs != null:
+		_npc.needs.eat(float(stats.get("hunger", 0.0)), float(stats.get("thirst", 0.0)), float(stats.get("health", 0.0)))
+	_speech_label.text = "«%s» (%s +%d к отношению)" % [
+		_npc.get_greeting(), ItemDB.get_item_name(food_id), GIFT_ATTITUDE
+	]
+	_refresh(false)
+
+
+func _on_trade_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc) or not _npc.is_trader():
+		return
+	var trade_panel: Node = get_tree().get_first_node_in_group("trade_panel")
+	if trade_panel != null and trade_panel.has_method("open_for"):
+		var npc: Npc = _npc
+		_set_open(false)
+		trade_panel.call("open_for", npc, _player)
+	else:
+		_speech_label.text = "«%s»" % _npc.get_trade_line()
+		Events.action_failed.emit("Торговля скоро появится")
+
+
+func _on_bye_pressed() -> void:
+	_set_open(false)
+
+
+func _find_food_in_inventory() -> StringName:
+	if _player == null or _player.inventory == null:
+		return &""
+	for slot in _player.inventory.get_slots():
+		var id: StringName = slot["id"]
+		if ItemDB.is_food(id):
+			return id
+	return &""
+
+
+# ---------------------------------------------------------------- Обновление
+
+func _refresh(first: bool) -> void:
+	if _npc == null or not is_instance_valid(_npc):
+		return
+	_name_label.text = _npc.get_display_name()
+	_info_label.text = "Фракция: %s  ·  Занятие: %s  ·  Сейчас: %s" % [
+		_npc.get_faction_name(), _npc.get_job_name(), _npc.get_state_name()
+	]
+	_attitude_bar.value = float(_npc.attitude)
+	_attitude_label.text = "%s  (%s)" % [_npc.get_attitude_text(), _npc.get_attitude_title()]
+	var fill: StyleBoxFlat = _attitude_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	if fill != null:
+		if _npc.attitude < 0:
+			fill.bg_color = Color(0.85, 0.35, 0.3)
+		elif _npc.attitude >= Npc.ATTITUDE_FRIEND:
+			fill.bg_color = Color(0.45, 0.8, 0.5)
+		else:
+			fill.bg_color = Color(0.85, 0.72, 0.35)
+	_desc_label.text = _npc.get_description()
+	_trade_btn.visible = _npc.is_trader()
+	_gift_btn.disabled = _find_food_in_inventory() == &""
+	if first:
+		_speech_label.text = "«%s»" % _npc.get_greeting()

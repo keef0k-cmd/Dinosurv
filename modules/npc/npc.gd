@@ -1,0 +1,1134 @@
+class_name Npc
+extends Actor
+## Житель (НПС) — пещерный человек, соплеменник, торговец, дикарь-налётчик.
+##
+## Всё, что делает жителя «таким, а не другим», лежит в data/npcs/npcs_data.gd
+## (по образцу creatures_data.gd). Здесь — общий «мозг»:
+##   - фракция и отношение к игроку (-100…+100);
+##   - состояния: отдых у костра, еда, работа, переноска на склад, диалог, бой, бегство;
+##   - ПКМ по жителю — диалог (окно dialog_panel);
+##   - житель-работник собирает ресурсы или работает на станции и относит добычу
+##     на склад деревни (если деревня есть);
+##   - враждебные нападают сами; боится огня — отходит от горящего костра.
+##
+## У жителя те же компоненты, что у игрока: InventoryComponent, SkillComponent,
+## NeedsComponent (их создаёт сцена npc.tscn). Сохранение — через группу saveable.
+
+enum State { IDLE, REST, EAT, WORK, CARRY, DIALOG, FIGHT, FLEE }
+
+const ATTITUDE_MIN: int = -100
+const ATTITUDE_MAX: int = 100
+## С этого отношения житель племени считается другом (и перестаёт бояться огня).
+const ATTITUDE_FRIEND: int = 40
+## Ниже этого отношения (или изначально злой) житель нападает.
+const ATTITUDE_HOSTILE: int = -50
+
+@export_group("Кто это")
+## id из npcs_data.gd: caveman, caveman_hunter, tribesman, shaman, trader, warrior,
+## elder, caveman_wary, raider, raider_brute.
+@export var npc_id: StringName = &"caveman"
+## Имя, которое видит игрок. Пусто — берётся из данных по npc_id.
+@export var display_name: String = ""
+## Фракция. Пусто — из данных: "tribe" (Племя), "strangers" (Чужие), "wild" (Дикари).
+@export var faction: String = ""
+## Чем занят: пусто — из данных. "gatherer", "hunter", "worker", "guard", "trader", "idle", "none".
+@export var job: String = ""
+## Отношение к игроку (-100…+100). 999 — взять стартовое из данных.
+@export var attitude_override: int = 999
+## Явно сделать торговцем (иначе — из данных).
+@export var trader: bool = false
+## Боится огня (иначе — из данных). По умолчанию да: пещерные люди пугаются костра.
+@export var fears_fire: bool = true
+
+## Где живёт. Если пусто — точка, где житель стоял при старте (или сохранённая).
+@export var home_position: Vector3 = Vector3(99999.0, 0.0, 0.0)
+## Радиус пятна вокруг дома, которое спавнер ресурсов оставляет свободным от деревьев.
+@export var clear_radius: float = 2.6
+
+@export_group("Дом и работа")
+## Радиус, в котором житель гуляет и ищет ресурсы, если деревни нет.
+@export var home_radius: float = 9.0
+## Радиус поиска ресурсов и станций вокруг дома.
+@export var work_radius: float = 26.0
+## Сколько предметов набрать, прежде чем нести на склад.
+@export var carry_threshold: int = 6
+## Отдых у костра после работы, секунд (от и до).
+@export var rest_min_time: float = 10.0
+@export var rest_max_time: float = 20.0
+
+@export_group("Бой")
+@export var attack_range: float = 1.7
+
+signal died(npc: Npc, killer: Node)
+
+# --- Состояние ---
+var attitude: int = 0
+var state: int = State.IDLE
+var damage: float = 6.0
+var attack_interval: float = 1.4
+var sight_radius: float = 11.0
+var loot: Dictionary = {}
+var body_scale: float = 1.0
+
+var _alive: bool = true
+var _hostile_start: bool = false
+var _home: Vector3 = Vector3.ZERO
+var _wander_target: Vector3 = Vector3.ZERO
+var _state_timer: float = 0.0
+var _think_timer: float = 0.0
+var _attack_timer: float = 0.0
+var _work_timer: float = 0.0
+var _work_progress: int = 0
+var _agro_timer: float = 0.0
+
+var _work_node: Node3D = null
+var _work_station: Node3D = null
+var _depot_target: Node3D = null
+var _dialog_partner: Actor = null
+var _fight_target: Actor = null
+var _small_talk_index: int = 0
+
+
+## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
+func _enter_tree() -> void:
+	super._enter_tree()
+	add_to_group("keep_clear")
+
+
+func _ready() -> void:
+	add_to_group("npc")
+	_load_from_data()
+	if home_position.x < 9000.0:
+		global_position = Vector3(home_position.x, 0.0, home_position.z)
+	_home = global_position
+	_build_visual()
+	if needs != null:
+		needs.died.connect(_on_needs_died)
+	add_to_group("npc_" + faction)
+	_enter_state(State.IDLE)
+
+
+func _load_from_data() -> void:
+	var d: Dictionary = NpcDB.get_npc(npc_id)
+	if d.is_empty():
+		push_warning("Npc: неизвестный npc_id %s" % String(npc_id))
+	if display_name == "":
+		display_name = String(d.get("name", String(npc_id)))
+	if faction == "":
+		faction = String(d.get("faction", "tribe"))
+	if job == "":
+		job = String(d.get("job", "idle"))
+	if not trader:
+		trader = bool(d.get("trader", false))
+	# Боязнь огня: в данных можно указать fears_fire, иначе остаётся значение из инспектора.
+	fears_fire = bool(d.get("fears_fire", fears_fire))
+	_hostile_start = bool(d.get("hostile", false))
+	var start_attitude: int = int(d.get("attitude", 0))
+	attitude = clampi(start_attitude if attitude_override == 999 else attitude_override, ATTITUDE_MIN, ATTITUDE_MAX)
+	# Жители не пьют из рек и не мёрзнут как игрок: голод идёт медленно,
+	# жажда и тепло не тратятся, а поев, житель восстанавливает голод.
+	if needs != null:
+		needs.hunger_drain_per_second = 0.03
+		needs.thirst_drain_per_second = 0.0
+		needs.warmth_drain_per_second = 0.0
+
+	damage = float(d.get("damage", 6.0))
+	attack_interval = maxf(0.3, float(d.get("attack_interval", 1.4)))
+	sight_radius = float(d.get("sight", 11.0))
+	move_speed = float(d.get("speed", 3.2))
+	loot = d.get("loot", {})
+	body_scale = float(d.get("scale", 1.0))
+
+	body_color = NpcDB.get_color(npc_id)
+	skin_color = NpcDB.get_skin(npc_id)
+
+	var hp: float = float(d.get("health", 70.0))
+	if needs != null:
+		needs.max_health = hp
+		needs.start_health = hp
+		needs.health = hp
+		needs.hunger = 75.0
+		needs.thirst = 75.0
+		needs.warmth = 85.0
+	if inventory != null:
+		inventory.capacity = maxi(9, int(d.get("inventory_size", 18)))
+
+
+func _build_visual() -> void:
+	if not build_custom_visual or visual == null:
+		return
+	for child in visual.get_children():
+		child.queue_free()
+	HumanoidVisual.build(visual, body_color, skin_color, body_scale)
+
+
+func _enter_state(new_state: int) -> void:
+	state = new_state
+	if new_state != State.WORK:
+		_work_node = null
+		_work_station = null
+		_work_progress = 0
+
+
+# ---------------------------------------------------------------- Вопросы о жителе
+
+## Радиус свободного места вокруг жителя (для спавнера ресурсов).
+func get_clear_radius() -> float:
+	return clear_radius
+
+
+func is_alive() -> bool:
+	return _alive
+
+
+func is_trader() -> bool:
+	return trader
+
+
+func get_display_name() -> String:
+	return display_name
+
+
+func get_faction_name() -> String:
+	match faction:
+		"tribe":
+			return "Племя"
+		"strangers":
+			return "Чужие"
+		"wild":
+			return "Дикари"
+	return faction
+
+
+## Нападает ли прямо сейчас.
+func is_hostile_now() -> bool:
+	if _hostile_start:
+		return attitude < 0
+	return attitude <= ATTITUDE_HOSTILE
+
+
+func is_friend() -> bool:
+	return attitude >= ATTITUDE_FRIEND
+
+
+func get_attitude_text() -> String:
+	if attitude > 0:
+		return "+%d" % attitude
+	return str(attitude)
+
+
+func get_attitude_title() -> String:
+	if attitude >= 60:
+		return "друг"
+	if attitude >= 20:
+		return "дружелюбный"
+	if attitude >= 0:
+		return "нейтральный"
+	if attitude > ATTITUDE_HOSTILE:
+		return "настороженный"
+	return "враждебный"
+
+
+func get_description() -> String:
+	return NpcDB.get_desc(npc_id)
+
+
+func get_state_name() -> String:
+	match state:
+		State.REST:
+			return "отдыхает у костра"
+		State.EAT:
+			return "ест"
+		State.WORK:
+			if _work_station != null:
+				return "работает за станком"
+			return "собирает ресурсы"
+		State.CARRY:
+			return "несёт добычу на склад"
+		State.DIALOG:
+			return "разговаривает с тобой"
+		State.FIGHT:
+			return "сражается"
+		State.FLEE:
+			return "убегает от огня"
+	return "гуляет"
+
+
+func get_job_name() -> String:
+	match job:
+		"gatherer":
+			return "сборщик"
+		"hunter":
+			return "охотник"
+		"worker":
+			return "работник"
+		"guard":
+			return "страж"
+		"trader":
+			return "торговец"
+		"none":
+			return "налётчик"
+	return "житель"
+
+
+# ---------------------------------------------------------------- Взаимодействие (ПКМ)
+
+func can_interact() -> bool:
+	return _alive and state != State.DIALOG
+
+
+func get_interaction_prompt(_actor: Node = null) -> String:
+	if not _alive:
+		return ""
+	if is_hostile_now():
+		return "ПКМ — пригрозить: %s (%s)" % [display_name, get_attitude_title()]
+	return "ПКМ — поговорить: %s (отношение %s)" % [display_name, get_attitude_text()]
+
+
+func interact(actor: Node) -> void:
+	if not _alive or state == State.DIALOG:
+		return
+	if not (actor is Actor):
+		return
+	var partner: Actor = actor as Actor
+	if is_hostile_now():
+		Events.action_failed.emit("%s: «%s»" % [display_name, _line("greet_angry")])
+		return
+	Events.npc_talked.emit(self, partner)
+	_begin_dialog(partner)
+
+
+func _begin_dialog(partner: Actor) -> void:
+	_dialog_partner = partner
+	_enter_state(State.DIALOG)
+	_state_timer = 90.0
+	velocity.x = 0.0
+	velocity.z = 0.0
+	_small_talk_index = 0
+	var panel: Node = get_tree().get_first_node_in_group("dialog_panel")
+	if panel != null and panel.has_method("open_for"):
+		panel.call("open_for", self)
+	else:
+		Events.notice.emit("%s: «%s»" % [display_name, get_greeting()])
+		_end_dialog()
+
+
+func _is_dialog_open() -> bool:
+	var panel: Node = get_tree().get_first_node_in_group("dialog_panel")
+	if panel == null or not panel.has_method("is_open_for"):
+		return false
+	return bool(panel.call("is_open_for", self))
+
+
+func on_dialog_closed() -> void:
+	if state == State.DIALOG:
+		_end_dialog()
+
+
+func _end_dialog() -> void:
+	_dialog_partner = null
+	if state == State.DIALOG:
+		_enter_state(State.IDLE)
+
+
+## Окно диалога закрылось со стороны игрока (далеко отошёл и т.п.) — тоже завершаем.
+func force_end_dialog() -> void:
+	_end_dialog()
+
+
+# ---------------------------------------------------------------- Отношение
+
+func add_attitude(delta: int) -> void:
+	if delta == 0:
+		return
+	var was_hostile: bool = is_hostile_now()
+	attitude = clampi(attitude + delta, ATTITUDE_MIN, ATTITUDE_MAX)
+	var now_hostile: bool = is_hostile_now()
+	if was_hostile and not now_hostile:
+		Events.notice.emit("%s больше не злится" % display_name)
+	elif not was_hostile and now_hostile:
+		Events.action_failed.emit("%s разозлился и нападает!" % display_name)
+	_agro_timer = 8.0
+
+
+## Повысить отношение за доброе слово / помощь. Возвращает, на сколько выросло.
+func improve_attitude(amount: int = 3) -> int:
+	var before: int = attitude
+	add_attitude(amount)
+	return attitude - before
+
+
+# ---------------------------------------------------------------- Реплики
+
+func _line(key: String) -> String:
+	var d: Dictionary = NpcDB.get_npc(npc_id)
+	return String(d.get(key, "..."))
+
+
+func get_greeting() -> String:
+	if attitude >= ATTITUDE_FRIEND:
+		return _line("greet_friend")
+	if attitude < 0:
+		return _line("greet_angry")
+	if attitude >= 20 and _line("greet") != "...":
+		return _line("greet")
+	return _line("greet_neutral")
+
+
+## Подойти и поговорить: возвращает торговую реплику для окна торговли.
+func get_trade_line() -> String:
+	return _line("trade_line")
+
+
+## Небольшой разговор в окне диалога. Каждая реплика чуть повышает отношение.
+func get_small_talk() -> String:
+	var lines: Array[String] = [
+		"Огонь — это жизнь. Без него ночью холодно и страшно.",
+		"Я видел в небе странные облака. Боги сердятся или радуются?",
+		"Вчера у ручья были следы оленя. Свежие.",
+		"Мой дед говорил: камень, который не боится воды, — самый крепкий.",
+		"Ты странно говоришь, но руки у тебя умелые.",
+		"В племени говорят, что ты знаешь много тайн. Расскажи ещё!",
+		"Кто сильнее — мамонт или человек? Человек, если с умом.",
+		"Травы помогают от боли. Только не все: красные ягоды лучше не есть.",
+		"Если собрать камни в круг и разжечь внутри огонь — станет уютно.",
+		"Когда людей больше, работа спорится быстрее.",
+	]
+	if faction == "wild":
+		lines = [
+			"Хм. Ты не похож на охотника. Чего тебе?",
+			"У нас свои законы. Чужакам тут не рады.",
+			"Ты крепкий. Но я крепче.",
+			"Уходи с нашей земли, пока я добрый.",
+		]
+	elif faction == "strangers":
+		lines = [
+			"Мы живём у дальней пещеры. Огонь у нас редкий гость.",
+			"Ты не такой, как мы. Но говоришь понятно.",
+			"Покажи, как ты разжигаешь огонь, и я, может быть, поверю тебе.",
+			"Не подходи к нашим запасам. Это по-честному.",
+			"Странно: ты знаешь слова, которых не знает никто в округе.",
+		]
+	elif job == "trader":
+		lines = [
+			"Хороший товар сам себя не продаст. Нужен глаз.",
+			"За монеты отдам всё что угодно. Почти.",
+			"У тебя есть шкуры? Возьму по хорошей цене.",
+			"Скупой платит дважды, а щедрый — получает скидку.",
+		]
+	elif job == "hunter":
+		lines = [
+			"Олень быстрый, но глупый. Волк — умный, но злой.",
+			"Охота кормит племя. Земледелие — ещё сытнее, но мы не умеем.",
+			"Шкура, мясо, кость — из всего можно сделать что-то нужное.",
+		]
+	elif job == "worker":
+		lines = [
+			"Пилорама скрипит, но доски выходят ровные.",
+			"В печи жарко, как в грозу. Зато слитки блестят.",
+			"Работа за станком — не то, что руками махать. Нужен глаз.",
+		]
+	elif job == "guard":
+		lines = [
+			"Я стою на страже, пока другие спят.",
+			"Дикари приходят по ночам. Но не сегодня.",
+			"Оружие должно быть всегда под рукой.",
+		]
+	elif job == "idle":
+		lines = [
+			"Духи предков смотрят на нас с неба.",
+			"Раньше мы грелись у костра и не знали, что бывает иначе.",
+			"Ты пришёл из мира, где всё по-другому. Расскажи.",
+		]
+	var line: String = lines[_small_talk_index % lines.size()]
+	_small_talk_index += 1
+	improve_attitude(3)
+	return line
+
+
+# ---------------------------------------------------------------- Бой и смерть
+
+func take_damage(amount: float, from: Node = null) -> void:
+	if not _alive or amount <= 0.0:
+		return
+	if needs != null:
+		needs.damage(amount)
+	_agro_timer = 8.0
+	if from is Actor:
+		_fight_target = from as Actor
+		add_attitude(-25 - int(amount))
+		if not is_hostile_now():
+			# Не враг, но обиделся — отбегает подальше.
+			_enter_state(State.FLEE)
+			_state_timer = 4.0
+			_dialog_partner = null
+	if needs != null and needs.health <= 0.0:
+		_die(from)
+
+
+func _on_needs_died() -> void:
+	_die(null)
+
+
+func _die(killer: Node) -> void:
+	if not _alive:
+		return
+	_alive = false
+	if killer != null and killer.has_method("add_xp"):
+		killer.add_xp(&"combat", float(maxf(1.0, needs.max_health * 0.08)) if needs != null else 4.0)
+		if killer.has_method("collect_resource"):
+			for item in loot.keys():
+				var count: int = int(loot[item])
+				if count > 0:
+					killer.collect_resource(StringName(String(item)), count)
+	Events.npc_died.emit(self, killer)
+	died.emit(self, killer)
+	Events.notice.emit("%s повержен" % display_name)
+	if not is_inside_tree():
+		return
+	var parent: Node = get_parent()
+	if parent != null:
+		parent.remove_child(self)
+	queue_free()
+
+
+# ---------------------------------------------------------------- Мозги: такт
+
+func _physics_process(delta: float) -> void:
+	if not _alive:
+		return
+	_attack_timer = maxf(0.0, _attack_timer - delta)
+	_state_timer = maxf(0.0, _state_timer - delta)
+	_work_timer = maxf(0.0, _work_timer - delta)
+	_agro_timer = maxf(0.0, _agro_timer - delta)
+	_think_timer -= delta
+	if _think_timer <= 0.0:
+		_think_timer = 0.35
+		_think(0.35)
+	_act(delta)
+	apply_gravity(delta)
+	move_and_slide()
+
+
+func _think(dt: float) -> void:
+	# Враждебный житель: гонится и бьёт.
+	if is_hostile_now():
+		if state == State.DIALOG:
+			force_end_dialog_panel()
+			_end_dialog()
+		if state != State.FIGHT:
+			_enter_state(State.FIGHT)
+			_fight_target = _find_player()
+		return
+	if state == State.FIGHT:
+		_fight_target = null
+		if _agro_timer <= 0.0:
+			_enter_state(State.IDLE)
+		return
+
+	# Страх огня: заметил горящий костёр рядом — бросает дело и отходит.
+	if state != State.FLEE and state != State.DIALOG and _should_flee_fire():
+		_start_flee()
+		return
+
+	match state:
+		State.DIALOG:
+			if not _is_dialog_open():
+				_end_dialog()
+			elif _dialog_partner != null and _flat_distance(_dialog_partner.global_position) > 7.0:
+				force_end_dialog_panel()
+				_end_dialog()
+		State.FLEE:
+			if _should_flee_fire():
+				_state_timer = maxf(_state_timer, 0.5)
+			if _state_timer <= 0.0:
+				_enter_state(State.IDLE)
+		State.EAT:
+			if _state_timer <= 0.0:
+				_enter_state(State.IDLE)
+		State.REST:
+			if _state_timer <= 0.0:
+				_enter_state(State.IDLE)
+		State.CARRY:
+			if _find_depot() == null or _state_timer <= 0.0:
+				_enter_state(State.IDLE)
+		State.WORK:
+			_validate_work()
+		State.IDLE:
+			_pick_activity()
+
+
+func _pick_activity() -> void:
+	# 1) Голоден и есть еда — поесть.
+	if needs != null and needs.hunger < 28.0 and _has_food():
+		_start_eat()
+		return
+	# 2) Боится огня — отойти.
+	if _should_flee_fire():
+		_start_flee()
+		return
+	# 3) Работа по профессии.
+	match job:
+		"gatherer", "hunter":
+			_start_work_gather()
+		"worker":
+			_start_work_station()
+		"trader", "idle":
+			_start_rest()
+		"guard":
+			_start_wander()
+		_:
+			if is_hostile_now():
+				return
+			_start_wander()
+
+
+func _act(delta: float) -> void:
+	match state:
+		State.IDLE:
+			_act_wander(delta)
+		State.REST:
+			_act_rest(delta)
+		State.EAT:
+			move_horizontal(Vector3.ZERO, delta)
+		State.DIALOG:
+			if _dialog_partner != null and is_instance_valid(_dialog_partner):
+				_face_point(_dialog_partner.global_position, delta)
+			move_horizontal(Vector3.ZERO, delta)
+		State.FLEE:
+			_act_flee(delta)
+		State.FIGHT:
+			_act_fight(delta)
+		State.WORK:
+			_act_work(delta)
+		State.CARRY:
+			_act_carry(delta)
+
+
+# ---------------------------------------------------------------- Походка и помощники
+
+func _flat_distance(point: Vector3) -> float:
+	var d: Vector3 = point - global_position
+	d.y = 0.0
+	return d.length()
+
+
+func _flat_direction(point: Vector3) -> Vector3:
+	var d: Vector3 = point - global_position
+	d.y = 0.0
+	if d.length_squared() < 0.0001:
+		return Vector3.ZERO
+	return d.normalized()
+
+
+func _move_to(point: Vector3, delta: float, speed_mult: float = 1.0) -> void:
+	var dir: Vector3 = _flat_direction(point)
+	if dir == Vector3.ZERO:
+		move_horizontal(Vector3.ZERO, delta)
+		return
+	move_horizontal(dir, delta, speed_mult * get_environment_speed_multiplier())
+
+
+func _stop(delta: float) -> void:
+	move_horizontal(Vector3.ZERO, delta)
+
+
+func _face_point(point: Vector3, delta: float) -> void:
+	var dir: Vector3 = _flat_direction(point)
+	if dir != Vector3.ZERO:
+		rotate_visual_toward(dir, delta)
+
+
+func _find_player() -> Actor:
+	var node: Node = get_tree().get_first_node_in_group("player")
+	if node is Actor:
+		return node as Actor
+	return null
+
+
+func _find_village() -> Node3D:
+	var node: Node = get_tree().get_first_node_in_group("village")
+	if node is Node3D:
+		return node as Node3D
+	return null
+
+
+func _find_depot() -> Node3D:
+	var village: Node3D = _find_village()
+	if village != null and village.has_method("get_depot"):
+		var depot: Variant = village.call("get_depot")
+		if depot is Node3D and is_instance_valid(depot):
+			return depot as Node3D
+	var node: Node = get_tree().get_first_node_in_group("village_storage")
+	if node is Node3D and is_instance_valid(node):
+		return node as Node3D
+	return null
+
+
+func _get_depot_storage(depot: Node3D) -> InventoryComponent:
+	if depot == null or not is_instance_valid(depot):
+		return null
+	if not depot.has_method("get_storage"):
+		return null
+	var storage: Variant = depot.call("get_storage")
+	if storage is InventoryComponent:
+		return storage as InventoryComponent
+	return null
+
+
+func _nearest_lit_campfire(max_dist: float = 40.0) -> Node3D:
+	var best: Node3D = null
+	var best_dist: float = max_dist
+	for node in get_tree().get_nodes_in_group("campfire"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
+			continue
+		var dist: float = _flat_distance((node as Node3D).global_position)
+		if dist < best_dist:
+			best_dist = dist
+			best = node as Node3D
+	return best
+
+
+# ---------------------------------------------------------------- Гуляние (IDLE)
+
+func _start_wander() -> void:
+	_pick_wander_target()
+
+
+func _pick_wander_target() -> void:
+	var radius: float = home_radius
+	var village: Node3D = _find_village()
+	if village != null and village.has_method("get_radius"):
+		radius = maxf(radius, float(village.call("get_radius")) * 0.7)
+	var angle: float = randf() * TAU
+	var r: float = randf() * maxf(1.0, radius)
+	_wander_target = _home + Vector3(cos(angle) * r, 0.0, sin(angle) * r)
+
+
+func _act_wander(delta: float) -> void:
+	if _wander_target == Vector3.ZERO or _flat_distance(_wander_target) < 0.8:
+		_pick_wander_target()
+		if randf() < 0.35:
+			_stop(delta)
+			return
+	_move_to(_wander_target, delta, 0.45)
+
+
+# ---------------------------------------------------------------- Отдых у костра (REST)
+
+func _start_rest() -> void:
+	_enter_state(State.REST)
+	_state_timer = randf_range(rest_min_time, rest_max_time)
+
+
+func _rest_point() -> Vector3:
+	var fire: Node3D = _nearest_lit_campfire()
+	if fire != null:
+		var away: Vector3 = _flat_direction(fire.global_position)
+		if away == Vector3.ZERO:
+			away = Vector3.FORWARD
+		return fire.global_position + away * 2.6
+	return _home
+
+
+func _act_rest(delta: float) -> void:
+	var point: Vector3 = _rest_point()
+	if _flat_distance(point) > 0.9:
+		_move_to(point, delta, 0.8)
+		return
+	_stop(delta)
+	var fire: Node3D = _nearest_lit_campfire()
+	if fire != null:
+		_face_point(fire.global_position, delta)
+
+
+# ---------------------------------------------------------------- Еда (EAT)
+
+func _has_food() -> bool:
+	if inventory == null:
+		return false
+	for slot in inventory.get_slots():
+		if ItemDB.is_food(slot["id"]):
+			return true
+	return false
+
+
+func _start_eat() -> void:
+	if inventory == null or needs == null:
+		return
+	for slot in inventory.get_slots():
+		var id: StringName = slot["id"]
+		if not ItemDB.is_food(id):
+			continue
+		var stats: Dictionary = ItemDB.get_food_stats(id)
+		if inventory.remove_item(id, 1):
+			needs.eat(
+				float(stats.get("hunger", 0.0)),
+				float(stats.get("thirst", 0.0)),
+				float(stats.get("health", 0.0))
+			)
+			_enter_state(State.EAT)
+			_state_timer = 1.5
+			return
+
+
+# ---------------------------------------------------------------- Страх огня (FLEE)
+
+func _should_flee_fire() -> bool:
+	if not fears_fire or is_friend():
+		return false
+	for node in get_tree().get_nodes_in_group("campfire"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
+			continue
+		var radius: float = 6.0
+		if node.has_method("get_heat_radius"):
+			radius = float(node.call("get_heat_radius")) + 1.5
+		if _flat_distance((node as Node3D).global_position) <= radius:
+			return true
+	return false
+
+
+func _start_flee() -> void:
+	_enter_state(State.FLEE)
+	_state_timer = 2.5
+	_dialog_partner = null
+
+
+func _act_flee(delta: float) -> void:
+	var fire: Node3D = _nearest_lit_campfire(12.0)
+	if fire == null:
+		_stop(delta)
+		return
+	var away: Vector3 = _flat_direction(fire.global_position)
+	if away == Vector3.ZERO:
+		away = Vector3.FORWARD
+	move_horizontal(-away, delta, 1.15)
+
+
+# ---------------------------------------------------------------- Работа: сбор ресурсов (WORK)
+
+## Добывает то, что берётся руками: палочки, малые камни, лианы, траву.
+## Деревья и камни жители без нужды не трогают — это добыча игрока.
+func _pick_gather_resource() -> ResourceNode:
+	if _work_node != null and is_instance_valid(_work_node) and not _work_node.is_depleted() and _work_node.can_interact():
+		return _work_node
+	var best: ResourceNode = null
+	var best_dist: float = INF
+	for node in get_tree().get_nodes_in_group("resource_node"):
+		if not is_instance_valid(node) or not (node is ResourceNode):
+			continue
+		var rn: ResourceNode = node as ResourceNode
+		if rn.is_depleted() or not rn.can_interact():
+			continue
+		if rn.required_tool_class != &"":
+			continue
+		match job:
+			"gatherer":
+				if rn.resource_id != &"vine" and rn.resource_id != &"herb" and rn.resource_id != &"small_stone" and rn.resource_id != &"sticks":
+					continue
+			"hunter":
+				if rn.resource_id != &"sticks" and rn.resource_id != &"small_stone":
+					continue
+		var d: float = _flat_distance(rn.global_position)
+		if d > work_radius or d >= best_dist:
+			continue
+		best_dist = d
+		best = rn
+	return best
+
+
+## Идёт к выбранному ресурсу и собирает его. Некуда идти — отдыхает.
+func _start_work_gather() -> void:
+	var node: ResourceNode = _pick_gather_resource()
+	if node == null:
+		if inventory != null and inventory.get_total_count() > 0 and _find_depot() != null:
+			# Собирать нечего, но в сумке что-то есть — несём на склад.
+			_depot_target = _find_depot()
+			_enter_state(State.CARRY)
+			_state_timer = 45.0
+			return
+		_start_rest()
+		return
+	_enter_state(State.WORK)
+	_work_node = node
+	_work_station = null
+	_work_timer = 0.6
+
+
+func _start_work_station() -> void:
+	var station: Node3D = _find_station_target()
+	if station == null:
+		_start_rest()
+		return
+	_enter_state(State.WORK)
+	_work_station = station
+	_work_node = null
+	_work_timer = 0.6
+	_work_progress = 0
+
+
+func _find_station_target() -> Node3D:
+	var best: Node3D = null
+	var best_dist: float = work_radius
+	for node in get_tree().get_nodes_in_group("station"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d < best_dist:
+			best_dist = d
+			best = node as Node3D
+	return best
+
+
+func _validate_work() -> void:
+	if job == "worker":
+		if _work_station == null or not is_instance_valid(_work_station):
+			_start_work_station()
+	else:
+		if _work_node == null or not is_instance_valid(_work_node):
+			_start_work_gather()
+			return
+		if _work_node.is_depleted() or not _work_node.can_interact():
+			_work_node = null
+			_start_work_gather()
+
+
+func _act_work(delta: float) -> void:
+	if job == "worker" and _work_station != null and is_instance_valid(_work_station):
+		var sp: Vector3 = _work_station.global_position
+		if _flat_distance(sp) > 2.7:
+			_move_to(sp, delta)
+			return
+		_stop(delta)
+		_face_point(sp, delta)
+		if _work_timer <= 0.0:
+			_work_timer = 1.2
+			_work_station_pulse()
+		return
+
+	if _work_node != null and is_instance_valid(_work_node):
+		var np: Vector3 = _work_node.global_position
+		if _flat_distance(np) > 2.2:
+			_move_to(np, delta)
+			return
+		_stop(delta)
+		_face_point(np, delta)
+		if _work_timer <= 0.0:
+			_work_timer = 1.3
+			_work_node.interact(self)
+			_check_inventory_after_gain()
+
+
+## Один «удар» за станком: опыт и постепенно — готовая вещь.
+func _work_station_pulse() -> void:
+	if skills != null:
+		skills.add_xp(&"crafting", 1.5)
+	_work_progress += 1
+	if _work_progress >= 6:
+		_work_progress = 0
+		_produce_station_item()
+	_check_inventory_after_gain()
+
+
+func _produce_station_item() -> void:
+	if inventory == null or _work_station == null:
+		return
+	var station_id: String = "workbench"
+	if _work_station.has_method("get_station_id"):
+		station_id = String(_work_station.call("get_station_id"))
+	var recipe: Dictionary = _find_station_recipe(station_id)
+	if recipe.is_empty():
+		return
+	var inputs: Dictionary = recipe.get("inputs", {})
+	# Если нужные материалы есть в сумке — тратим их. Нет — житель обходится подручным.
+	var has_all: bool = true
+	for item_id in inputs.keys():
+		if inventory.get_count(item_id) < int(inputs[item_id]):
+			has_all = false
+			break
+	if has_all and not inputs.is_empty():
+		for item_id in inputs.keys():
+			inventory.remove_item(item_id, int(inputs[item_id]))
+	var out: Dictionary = recipe.get("output", {})
+	var out_item: StringName = out.get("item", &"")
+	var out_count: int = int(out.get("count", 1))
+	if out_item != &"":
+		inventory.add_item(out_item, out_count)
+
+
+func _find_station_recipe(station_id: String) -> Dictionary:
+	var fallback: Dictionary = {}
+	for r in RecipeDB.get_all():
+		if String(r.get("station", "hand")) != station_id:
+			continue
+		if not EpochManager.is_epoch_reached(String(r.get("era", "stone_age"))):
+			continue
+		if not (r.get("requires_tool", {}) as Dictionary).is_empty():
+			continue
+		if fallback.is_empty():
+			fallback = r
+		if (r.get("requires_skills", {}) as Dictionary).is_empty() and (r.get("era", "stone_age") == "stone_age"):
+			return r
+	return fallback
+
+
+func _check_inventory_after_gain() -> void:
+	if inventory == null:
+		return
+	if inventory.get_total_count() >= carry_threshold:
+		var depot: Node3D = _find_depot()
+		if depot != null:
+			_depot_target = depot
+			_enter_state(State.CARRY)
+			_state_timer = 45.0
+		else:
+			# Склада нет — житель закончил работу и идёт отдыхать.
+			_start_rest()
+
+
+# ---------------------------------------------------------------- Переноска на склад (CARRY)
+
+func _act_carry(delta: float) -> void:
+	if _depot_target == null or not is_instance_valid(_depot_target):
+		_depot_target = _find_depot()
+		if _depot_target == null:
+			_enter_state(State.IDLE)
+			return
+	var p: Vector3 = _depot_target.global_position
+	if _flat_distance(p) > 3.0:
+		_move_to(p, delta)
+		return
+	_stop(delta)
+	_face_point(p, delta)
+	var storage: InventoryComponent = _get_depot_storage(_depot_target)
+	var delivered: int = 0
+	if storage != null:
+		delivered = _deposit_all(storage)
+	if delivered > 0:
+		Events.notice.emit("%s относит на склад" % display_name)
+	_state_timer = 0.0
+	_enter_state(State.REST)
+	_state_timer = randf_range(rest_min_time, rest_max_time)
+
+
+## Кладёт всё сырьё и еду из сумки на склад. Возвращает, сколько сдал.
+func _deposit_all(storage: InventoryComponent) -> int:
+	if inventory == null or storage == null:
+		return 0
+	var total: int = 0
+	var village: Node3D = _find_village()
+	var all: Dictionary = inventory.get_all()
+	for id in all.keys():
+		var item_id: StringName = id
+		if ItemDB.is_tool(item_id):
+			continue
+		var count: int = int(all[id])
+		if count <= 0:
+			continue
+		var before: int = storage.get_count(item_id)
+		storage.add_item(item_id, count)
+		var added: int = storage.get_count(item_id) - before
+		if added > 0:
+			inventory.remove_item(item_id, added)
+			total += added
+			Events.village_resource_delivered.emit(village, item_id, added)
+	return total
+
+
+# ---------------------------------------------------------------- Бой (FIGHT)
+
+func _act_fight(delta: float) -> void:
+	var target: Actor = _fight_target
+	if target == null or not is_instance_valid(target):
+		target = _find_player()
+		_fight_target = target
+	if target == null:
+		_stop(delta)
+		return
+	var flat: Vector3 = target.global_position - global_position
+	flat.y = 0.0
+	var dist: float = flat.length()
+	if dist > sight_radius and _agro_timer <= 0.0:
+		_stop(delta)
+		return
+	if dist <= attack_range:
+		if dist > 0.01:
+			rotate_visual_toward(flat, delta)
+		_stop(delta)
+		_do_attack(target)
+		return
+	if dist > 0.01:
+		move_horizontal(flat.normalized(), delta, 1.0)
+
+
+func _do_attack(target: Actor) -> void:
+	if _attack_timer > 0.0 or target == null:
+		return
+	_attack_timer = attack_interval
+	if target.needs != null:
+		target.needs.damage(damage)
+		Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(damage)])
+	add_xp(&"combat", 1.0)
+
+
+# ---------------------------------------------------------------- Окно диалога закрыли принудительно
+
+func force_end_dialog_panel() -> void:
+	var panel: Node = get_tree().get_first_node_in_group("dialog_panel")
+	if panel != null and panel.has_method("close_for") and panel.has_method("is_open_for"):
+		if bool(panel.call("is_open_for", self)):
+			panel.call("close_for", self)
+
+
+# ---------------------------------------------------------------- Сохранение
+
+func get_save_data() -> Dictionary:
+	var data: Dictionary = super.get_save_data()
+	data["npc_id"] = String(npc_id)
+	data["display_name"] = display_name
+	data["home_override"] = [home_position.x, home_position.y, home_position.z]
+	data["faction"] = faction
+	data["job"] = job
+	data["trader"] = trader
+	data["attitude"] = attitude
+	data["state"] = state
+	data["alive"] = _alive
+	data["home"] = [_home.x, _home.y, _home.z]
+	if inventory != null:
+		data["inventory"] = inventory.get_save_data()
+	if skills != null:
+		data["skills"] = skills.get_save_data()
+	if needs != null:
+		data["needs"] = needs.get_save_data()
+	return data
+
+
+func load_save_data(data: Dictionary) -> void:
+	super.load_save_data(data)
+	attitude = clampi(int(data.get("attitude", attitude)), ATTITUDE_MIN, ATTITUDE_MAX)
+	if data.has("display_name") and String(data["display_name"]) != "":
+		display_name = String(data["display_name"])
+	if data.has("trader"):
+		trader = bool(data["trader"])
+	if data.has("home"):
+		var h: Array = data["home"]
+		if h.size() >= 3:
+			_home = Vector3(float(h[0]), float(h[1]), float(h[2]))
+	else:
+		_home = global_position
+	if data.has("inventory") and inventory != null and typeof(data["inventory"]) == TYPE_DICTIONARY:
+		inventory.load_save_data(data["inventory"])
+	if data.has("skills") and skills != null and typeof(data["skills"]) == TYPE_DICTIONARY:
+		skills.load_save_data(data["skills"])
+	if data.has("needs") and needs != null and typeof(data["needs"]) == TYPE_DICTIONARY:
+		needs.load_save_data(data["needs"])
+	_enter_state(int(data.get("state", State.IDLE)))
+	if state == State.FIGHT or state == State.DIALOG or state == State.CARRY or state == State.WORK:
+		# После загрузки не начинаем посреди дела — житель спокойно решит сам.
+		_enter_state(State.IDLE)
+		_state_timer = 0.0
+	velocity = Vector3.ZERO

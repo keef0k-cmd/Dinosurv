@@ -32,10 +32,12 @@ const IRON_SCENE: String = "res://modules/resources/iron_rock.tscn"
 @export var world_seed: int = 20260101
 
 var _generated: bool = false
+var _clear_zones: Array = []
 
 
 func _ready() -> void:
 	add_to_group("saveable")
+	_clear_zones = _collect_clear_zones()
 	_generate()
 
 
@@ -53,6 +55,30 @@ func _generate() -> void:
 	_spawn_group(rng, GATHER_SCENE, "SmallStone", small_stone_count, 1.6, &"small_stone")
 	_spawn_group(rng, GATHER_SCENE, "Vine", vine_count, 1.8, &"vine")
 	_spawn_group(rng, GATHER_SCENE, "Herb", herb_count, 1.4, &"herb")
+
+
+## Собирает «пятна», которые нельзя занимать ресурсами: жители и постройки
+## из группы keep_clear (у каждого есть get_clear_radius()).
+func _collect_clear_zones() -> Array:
+	var zones: Array = []
+	for node in get_tree().get_nodes_in_group("keep_clear"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		var radius: float = 3.0
+		if node.has_method("get_clear_radius"):
+			radius = float(node.call("get_clear_radius"))
+		zones.append({"pos": (node as Node3D).global_position, "radius": radius})
+	return zones
+
+
+func _is_in_clear_zone(pos: Vector3) -> bool:
+	for i in range(_clear_zones.size()):
+		var z: Dictionary = _clear_zones[i]
+		var p: Vector3 = z["pos"]
+		var r: float = float(z["radius"])
+		if Vector2(pos.x - p.x, pos.z - p.z).length() < r:
+			return true
+	return false
 
 
 ## Ставит count объектов, разнося их на min_distance друг от друга.
@@ -80,6 +106,8 @@ func _spawn_group(
 	while placed.size() < count and attempts < max_attempts:
 		attempts += 1
 		var pos: Vector3 = _random_point(rng)
+		if _is_in_clear_zone(pos):
+			continue
 		var too_close: bool = false
 		for other in placed:
 			if other.distance_to(pos) < min_distance:
