@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://modules/world/world_spawner.gd" id="10_spawn"]
 [ext_resource type="PackedScene" path="res://modules/creatures/creature.tscn" id="11_creature"]
 [ext_resource type="Script" path="res://modules/world/water_volume.gd" id="12_water"]
+[ext_resource type="Script" path="res://modules/world/ground_surface.gd" id="13_surface"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -25,17 +26,19 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 2
 sky = SubResource("Sky_main")
-ambient_light_source = 3
-ambient_light_energy = 0.6
-tonemap_mode = 2
+ambient_light_source = 2
+ambient_light_color = Color(0.8, 0.85, 0.8, 1)
+ambient_light_energy = 0.4
+tonemap_mode = 0
 fog_enabled = true
 fog_light_color = Color(0.8117647, 0.9019608, 1, 1)
 fog_density = 0.0
 fog_sky_affect = 0.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_grass"]
-albedo_color = Color(0.43529412, 0.65882355, 0.2901961, 1)
-roughness = 0.9
+albedo_color = Color(0.34, 0.58, 0.2, 1)
+roughness = 1.0
+metallic_specular = 0.0
 
 [sub_resource type="CylinderMesh" id="Mesh_island"]
 material = SubResource("Mat_grass")
@@ -50,8 +53,9 @@ radius = 79.0
 height = 12.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
-albedo_color = Color(0.8039216, 0.7372549, 0.56078434, 1)
-roughness = 0.95
+albedo_color = Color(0.85, 0.76, 0.54, 1)
+roughness = 1.0
+metallic_specular = 0.0
 
 [sub_resource type="CylinderMesh" id="Mesh_beach"]
 material = SubResource("Mat_sand")
@@ -66,9 +70,9 @@ radius = 94.0
 height = 10.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_sea"]
-albedo_color = Color(0.24313726, 0.5058824, 0.69411767, 0.72)
-roughness = 0.15
-metallic = 0.2
+albedo_color = Color(0.16, 0.42, 0.62, 0.82)
+roughness = 0.35
+metallic = 0.0
 transparency = 1
 cull_mode = 2
 
@@ -87,7 +91,7 @@ environment = SubResource("Environment_main")
 [node name="Sun" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 20, 0)
 light_color = Color(1, 0.94509804, 0.8392157, 1)
-light_energy = 1.2
+light_energy = 1.25
 shadow_enabled = true
 shadow_normal_bias = 10.0
 directional_shadow_max_distance = 120.0
@@ -123,6 +127,9 @@ script = ExtResource("12_water")
 water_level = 0.0
 radius = 200.0
 depth = 14.0
+
+[node name="GroundSurface" type="Node" parent="World"]
+script = ExtResource("13_surface")
 
 [node name="Resources" type="Node3D" parent="World"]
 script = ExtResource("10_spawn")
