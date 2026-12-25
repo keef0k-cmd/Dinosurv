@@ -20,6 +20,21 @@ const MATTE_KEYS: Array[String] = ["grass", "sand", "dirt", "stone", "bark", "sn
 
 static var _cache: Dictionary = {}
 
+## Рисунок «шкуры кавмена» из атласа caveman_albedo.png (полосатый мех).
+## Атлас — палитра квадратиков + мех в правой нижней половине; берём только мех.
+static func get_caveman_skin() -> Texture2D:
+	var key: String = "_caveman_skin"
+	if _cache.has(key):
+		return _cache[key]
+	var atlas: Texture2D = get_albedo("caveman")
+	if atlas == null:
+		return null
+	var region: AtlasTexture = AtlasTexture.new()
+	region.atlas = atlas
+	region.region = Rect2(atlas.get_width() * 0.27, atlas.get_height() * 0.27, atlas.get_width() * 0.73, atlas.get_height() * 0.72)
+	_cache[key] = region
+	return region
+
 
 ## Цветная картинка поверхности: "grass", "sand", "stone", "bark", "dirt", "snow".
 static func get_albedo(key: String) -> Texture2D:

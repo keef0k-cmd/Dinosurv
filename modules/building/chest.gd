@@ -25,6 +25,7 @@ func _ready() -> void:
 	add_child(storage)
 
 	_build_visual()
+	SurfaceTextures.apply_auto(self, 1.4, 0.6)
 
 
 func _process(delta: float) -> void:

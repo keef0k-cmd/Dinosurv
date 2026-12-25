@@ -404,6 +404,8 @@ func _build_hut_mesh(hut: Node3D) -> void:
 	col.shape = shape
 	col.position = Vector3(0.0, 1.2 * s, 0.0)
 	hut.add_child(col)
+	# Деревянные части получают кору, тёмные — камень (цвет остаётся оттенком).
+	SurfaceTextures.apply_auto(hut, 1.6, 0.6)
 
 
 func _build_stations() -> void:

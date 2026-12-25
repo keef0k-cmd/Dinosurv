@@ -22,7 +22,8 @@ static func build(
 	parent: Node3D,
 	body_color: Color = Color("#4C8FD6"),
 	skin_color: Color = Color("#E8C39A"),
-	scale_factor: float = 1.0
+	scale_factor: float = 1.0,
+	clothes_texture: Texture2D = null
 ) -> Node3D:
 	var root: Node3D = Node3D.new()
 	root.name = "Model"
@@ -32,6 +33,13 @@ static func build(
 	var body_mat: StandardMaterial3D = _material(body_color)
 	var skin_mat: StandardMaterial3D = _material(skin_color)
 	var hair_mat: StandardMaterial3D = _material(Color("#3A2A20"))
+	# Текстура одежды/шкуры (например, рисунок кавмена): цвет остаётся оттенком.
+	if clothes_texture != null:
+		for m in [body_mat, leg_mat, hair_mat]:
+			var mat: StandardMaterial3D = m as StandardMaterial3D
+			mat.albedo_texture = clothes_texture
+			mat.uv1_scale = Vector3(2.0, 2.0, 1.0)
+			mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 	# Ноги.
 	_add_box(root, Vector3(0.15, 0.52, 0.17), Vector3(-0.11, 0.26, 0.0), leg_mat)

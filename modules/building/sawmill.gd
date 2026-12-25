@@ -17,6 +17,7 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("station")
 	_build_visual()
+	SurfaceTextures.apply_auto(self, 1.4, 0.6)
 
 
 func _process(delta: float) -> void:
