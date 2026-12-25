@@ -158,6 +158,8 @@ func _update_village_ui() -> void:
 	if village.has_method("get_storage_total"):
 		stored = int(village.call("get_storage_total"))
 	_village_label.text = "%s  ·  жителей племени: %d  ·  на складе: %d" % [title, villagers, stored]
+	if WorldClock != null:
+		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
 
 
 func _update_epoch_ui() -> void:

@@ -1,0 +1,429 @@
+extends Node
+## RaidManager — налёты дикарей на деревню (автозагрузка).
+##
+## Раз в raid_interval_days дней ночью из леса выходят волны дикарей (npc_id «raider»
+## и «raider_brute»). Они идут к деревне и нападают на жителей племени и на игрока.
+## Жители племени с работой «guard» (воин, страж) сами бросаются защищать деревню.
+## Игрок может помочь: убитые налётчики засчитываются ему в трофеи и в задания.
+##
+## События:
+##   Events.raid_started(raid_index, wave_size) — налёт начался, тревога;
+##   Events.raid_wave_started(wave_index, wave_size) — вышла очередная волна;
+##   Events.raid_ended(raid_index, repelled, raiders_killed, villagers_lost).
+##
+## Что даёт другим системам:
+##   is_raid_active() / get_raid_index() / get_raiders_alive() / get_raid_summary();
+##   start_raid(force_waves = -1) — запустить налёт вручную (отладка, тесты, сюжет);
+##   stop_raid() — прекратить налёт.
+##
+## Сохранение: get_save_data() / load_save_data() — номер следующего налёта
+## и день, в который он случится. Активный налёт при загрузке сбрасывается.
+
+const RAIDER_SCENE: String = "res://modules/npc/npc.tscn"
+const CREATURE_SCENE: String = "res://modules/creatures/creature.tscn"
+## Виды зверей из creatures_data.gd: как в игре называются те или иные виды.
+const SPECIES_BY_EPOCH: Dictionary = {
+	"stone_age": ["deer", "rabbit", "mammoth"],
+	"tribal": ["deer", "rabbit", "boar", "wolf"],
+	"bronze_age": ["wolf", "boar_angry", "cave_bear"],
+	"iron_age": ["wolf", "cave_bear"],
+}
+
+## Через сколько дней случается налёт.
+@export var raid_interval_days: int = 2
+## В какой день игры первый налёт.
+@export var first_raid_day: int = 2
+## В какой час начинается налёт (ночь).
+@export var raid_hour: int = 22
+## С какого расстояния от центра деревни выходят налётчики.
+@export var spawn_radius: float = 36.0
+## Сколько секунд длится налёт, прежде чем налётчики уходят (провал).
+@export var raid_timeout: float = 240.0
+## Пауза между волнами, секунд.
+@export var wave_delay: float = 25.0
+
+var _raid_active: bool = false
+var _raid_index: int = 0
+var _waves_left: int = 0
+var _wave_index: int = 0
+var _next_wave_timer: float = 0.0
+var _elapsed: float = 0.0
+var _raiders_killed: int = 0
+var _villagers_lost: int = 0
+var _next_raid_day: int = 2
+var _raid_spawned: Array = []
+
+
+func _ready() -> void:
+	_next_raid_day = first_raid_day
+	Events.npc_died.connect(_on_npc_died)
+	Events.game_loaded.connect(_on_game_loaded)
+	Events.epoch_changed.connect(_on_epoch_changed)
+	call_deferred("_apply_epoch_animals_deferred")
+	print("RaidManager: налёты каждые %d дн., первый в день %d" % [raid_interval_days, first_raid_day])
+
+
+func _on_epoch_changed(_epoch_id: String, _epoch_index: int, _epoch_name: String) -> void:
+	call_deferred("apply_epoch_animals")
+
+
+func _apply_epoch_animals_deferred() -> void:
+	await get_tree().process_frame
+	apply_epoch_animals()
+
+
+# ---------------------------------------------------------------- Вопросы
+
+func is_raid_active() -> bool:
+	return _raid_active
+
+
+func get_raid_index() -> int:
+	return _raid_index
+
+
+func get_report() -> Dictionary:
+	return {
+		"active": _raid_active,
+		"index": _raid_index,
+		"killed": _raiders_killed,
+		"lost": _villagers_lost,
+		"alive": get_raiders_alive(),
+		"waves_left": _waves_left,
+	}
+
+
+func get_raiders_alive() -> int:
+	var n: int = 0
+	for node in get_tree().get_nodes_in_group("raid_raider"):
+		if is_instance_valid(node) and node.get("_alive") != false:
+			n += 1
+	return n
+
+
+func get_raid_summary() -> String:
+	if not _raid_active:
+		return "Налётов нет"
+	return "Налёт: налётчиков живо %d, убито %d, жителей погибло %d" % [
+		get_raiders_alive(), _raiders_killed, _villagers_lost
+	]
+
+
+func get_next_raid_day() -> int:
+	return _next_raid_day
+
+
+# ---------------------------------------------------------------- Запуск и ход налёта
+
+## Запустить налёт. force_waves > 0 — ровно столько волн (отладка/тесты).
+func start_raid(force_waves: int = -1) -> bool:
+	if _raid_active:
+		return false
+	if get_tree() == null:
+		return false
+	_raid_active = true
+	_raid_index += 1
+	_raiders_killed = 0
+	_villagers_lost = 0
+	_elapsed = 0.0
+	_wave_index = 0
+	_raid_spawned.clear()
+	var waves: int = force_waves if force_waves > 0 else _waves_for_epoch()
+	_waves_left = waves
+	_next_wave_timer = 0.0
+	var size: int = _wave_size(_wave_index)
+	Events.raid_started.emit(_raid_index, size)
+	Events.notice.emit("ТРЕВОГА! Дикари идут на деревню! (налёт %d)" % _raid_index)
+	Events.action_failed.emit("Дикари идут на деревню! Помоги воинам!")
+	_spawn_wave()
+	return true
+
+
+func stop_raid() -> void:
+	if not _raid_active:
+		return
+	_clear_raiders()
+	_finish(false)
+
+
+func _waves_for_epoch() -> int:
+	if EpochManager == null:
+		return 1
+	match EpochManager.get_current_id():
+		"stone_age":
+			return 1
+		"tribal":
+			return 2
+		"bronze_age":
+			return 2
+		"iron_age":
+			return 3
+	return 1
+
+
+func _wave_size(wave_index: int) -> int:
+	var base: int = 3
+	if EpochManager != null:
+		base += EpochManager.get_current_index()
+	base += wave_index
+	return clampi(base, 1, 9)
+
+
+func _village_center() -> Vector3:
+	var v: Node = get_tree().get_first_node_in_group("village")
+	if v != null and v.has_method("get_center"):
+		var c: Variant = v.call("get_center")
+		if c is Vector3:
+			return c as Vector3
+	if v is Node3D:
+		return (v as Node3D).global_position
+	return Vector3(13.0, 0.0, 13.0)
+
+
+func _spawn_wave() -> void:
+	if not ResourceLoader.exists(RAIDER_SCENE):
+		return
+	var packed: PackedScene = load(RAIDER_SCENE) as PackedScene
+	if packed == null:
+		return
+	var center: Vector3 = _village_center()
+	var size: int = _wave_size(_wave_index)
+	_wave_index += 1
+	_waves_left -= 1
+	var base_angle: float = randf() * TAU
+	var has_brute: bool = _wave_index >= 2 or (EpochManager != null and EpochManager.get_current_index() >= 2)
+	for i in range(size):
+		var ang: float = base_angle + TAU * float(i) / float(size) + randf_range(-0.2, 0.2)
+		var pos: Vector3 = center + Vector3(cos(ang), 0.0, sin(ang)) * spawn_radius
+		if Vector2(pos.x, pos.z).length() > 360.0:
+			# Не за морем: подтягиваем к центру континента.
+			pos = center + (center - pos).limit_length(spawn_radius)
+		var npc: Node3D = packed.instantiate() as Node3D
+		if npc == null:
+			continue
+		var is_brute: bool = has_brute and i == 0
+		npc.set("npc_id", &"raider_brute" if is_brute else &"raider")
+		npc.set("display_name", ("Дикарь-громила" if is_brute else "Дикарь-налётчик"))
+		npc.set("home_position", pos)
+		npc.set("fears_fire", false)
+		npc.set("work_radius", 60.0)
+		npc.set("home_radius", 60.0)
+		npc.name = "Raid_%d_%d_%d" % [_raid_index, _wave_index, i]
+		var parent: Node = get_tree().current_scene
+		if parent == null:
+			parent = get_tree().root
+		parent.add_child(npc)
+		npc.global_position = pos
+		npc.set_meta("origin_raid", true)
+		npc.set_meta("origin_scene_path", RAIDER_SCENE)
+		npc.add_to_group("raid_raider")
+		npc.set("raid_target_point", center)
+		_raid_spawned.append(npc)
+	Events.raid_wave_started.emit(_wave_index, size)
+
+
+func _process(delta: float) -> void:
+	if not _raid_active:
+		_check_schedule()
+		return
+	_elapsed += delta
+	if get_raiders_alive() <= 0:
+		if _waves_left > 0:
+			_next_wave_timer -= delta
+			if _next_wave_timer <= 0.0:
+				_spawn_wave()
+				_next_wave_timer = wave_delay
+		else:
+			_finish(true)
+			return
+	if _elapsed >= raid_timeout:
+		_finish(false)
+
+
+func _check_schedule() -> void:
+	if WorldClock == null:
+		return
+	if not WorldClock.is_night():
+		return
+	if get_tree().get_first_node_in_group("village") == null:
+		return
+	var day: int = WorldClock.get_day()
+	if day < _next_raid_day:
+		return
+	if WorldClock.get_hour() < raid_hour and day == _next_raid_day:
+		return
+	_next_raid_day = day + maxi(1, raid_interval_days)
+	start_raid()
+
+
+func _on_npc_died(npc: Node, killer: Node) -> void:
+	if not _raid_active or npc == null:
+		return
+	var is_raider: bool = npc.is_in_group("raid_raider") or npc.is_in_group("npc_wild")
+	if is_raider:
+		_raiders_killed += 1
+		var killer_is_player: bool = killer != null and is_instance_valid(killer) and killer.is_in_group("player")
+		if killer_is_player:
+			Events.notice.emit("Трофей за налётчика: +%d монет" % 5)
+			if killer.get("inventory") != null:
+				killer.get("inventory").add_item(&"coin", 5)
+		if get_raiders_alive() <= 0 and _waves_left > 0:
+			_next_wave_timer = wave_delay
+			Events.notice.emit("Волна отбита! Следующая через %d с…" % int(wave_delay))
+	else:
+		var faction: String = String(npc.get("faction")) if npc.get("faction") != null else ""
+		if faction == "tribe":
+			_villagers_lost += 1
+			Events.action_failed.emit("Житель племени погиб в налёте! (потери: %d)" % _villagers_lost)
+
+
+func _clear_raiders() -> void:
+	for node in get_tree().get_nodes_in_group("raid_raider"):
+		if is_instance_valid(node):
+			var parent: Node = node.get_parent()
+			if parent != null:
+				parent.remove_child(node)
+			node.queue_free()
+	_raid_spawned.clear()
+
+
+func _finish(repelled: bool) -> void:
+	if not _raid_active:
+		return
+	_raid_active = false
+	var killed: int = _raiders_killed
+	var lost: int = _villagers_lost
+	var idx: int = _raid_index
+	_clear_raiders()
+	Events.raid_ended.emit(idx, repelled, killed, lost)
+	if repelled:
+		Events.notice.emit("Налёт отбит! Налётчиков побеждено: %d, потери племени: %d" % [killed, lost])
+		var player: Node = get_tree().get_first_node_in_group("player")
+		if player != null and player.get("inventory") != null:
+			player.get("inventory").add_item(&"coin", 10 + killed * 3)
+			Events.notice.emit("Награда за оборону: %d монет" % (10 + killed * 3))
+	else:
+		Events.action_failed.emit("Налёт не отбит: потери племени %d, налётчиков ушло %d" % [lost, get_raiders_alive()])
+
+
+# ---------------------------------------------------------------- Звери по эпохам
+
+## Заменить диких зверей на тех, кто водится в текущую эпоху (список species из
+## data/epochs/epochs_data.gd, поле animals). Домашние/стартовые звери возле стоянки
+## остаются: заменяются только те, кто в группе "epoch_animal" (ставит спавнер).
+func apply_epoch_animals() -> int:
+	if get_tree() == null or CreatureDB == null:
+		return 0
+	var species_list: Array = []
+	if EpochManager != null:
+		species_list = EpochManager.get_epoch_animals()
+	if species_list.is_empty():
+		return 0
+	var current_epoch: String = EpochManager.get_current_id() if EpochManager != null else "stone_age"
+	# Убираем прежних «диких по эпохам» зверей.
+	for node in get_tree().get_nodes_in_group("epoch_animal"):
+		if is_instance_valid(node):
+			node.queue_free()
+	var parent: Node3D = _find_animal_parent()
+	var spawned: int = 0
+	var count: int = _epoch_animal_count()
+	# Звери появляются на удалённых лугах континента, чтобы не толпиться у стоянки.
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = int(EpochManager.get_current_index()) * 7919 + 13 if EpochManager != null else 13
+	for i in range(count):
+		var species: String = String(species_list[i % species_list.size()])
+		if CreatureDB.get_creature(species).is_empty():
+			continue
+		var pos: Vector3 = _random_meadow(rng)
+		var node: Node3D = _spawn_animal(CREATURE_SCENE, species, pos, parent)
+		if node != null:
+			node.name = "EpochAnimal_%s_%d" % [species, spawned + 1]
+			node.add_to_group("epoch_animal")
+			node.set_meta("origin_epoch_animal", current_epoch)
+			spawned += 1
+	return spawned
+
+
+func _find_animal_parent() -> Node3D:
+	var scene: Node = get_tree().current_scene
+	if scene != null:
+		var w: Node = scene.get_node_or_null("World/Creatures")
+		if w is Node3D:
+			return w as Node3D
+	return null
+
+
+func _epoch_animal_count() -> int:
+	# Побольше зверей на большом континенте; растёт с эпохой.
+	if EpochManager == null:
+		return 12
+	return 10 + EpochManager.get_current_index() * 4
+
+
+func _random_meadow(rng: RandomNumberGenerator) -> Vector3:
+	for attempt in range(40):
+		var ang: float = rng.randf() * TAU
+		var r: float = sqrt(rng.randf_range(24.0 * 24.0, 330.0 * 330.0))
+		var p: Vector3 = Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+		if Vector2(p.x - 13.0, p.z - 13.0).length() > 24.0:
+			return p
+	return Vector3(0.0, 0.0, 0.0)
+
+
+## Спавн одного зверя по species (данные — в creatures_data.gd).
+func _spawn_animal(scene_path: String, species: String, pos: Vector3, parent: Node3D = null) -> Node3D:
+	if not ResourceLoader.exists(scene_path):
+		return null
+	var packed: PackedScene = load(scene_path) as PackedScene
+	if packed == null:
+		return null
+	var node: Node3D = packed.instantiate() as Node3D
+	if node == null:
+		return null
+	var d: Dictionary = CreatureDB.get_creature(species)
+	node.set("species", StringName(species))
+	node.set("display_name", String( d.get("name", species)))
+	node.set("hostile", bool(d.get("hostile", false)))
+	node.set("max_health", float(d.get("health", 40.0)))
+	node.set("damage", float(d.get("damage", 0.0)))
+	node.set("sight_radius", float(d.get("sight", 12.0)))
+	node.set("body_color", CreatureDB.get_color(species))
+	var drops: Dictionary = {}
+	var loot_raw: Dictionary = d.get("loot", {})
+	for k in loot_raw.keys():
+		drops[String(k)] = int(loot_raw[k])
+	node.set("drops", drops)
+	var sz: float = float(d.get("size", 1.0))
+	node.set("beast_length", 0.9 * sz)
+	node.set("beast_height", 0.5 * sz)
+	node.set("beast_width", 0.45 * sz)
+	node.set("wander_radius", 18.0)
+	var target_parent: Node = parent
+	if target_parent == null:
+		target_parent = get_tree().current_scene
+		if target_parent == null:
+			target_parent = get_tree().root
+	target_parent.add_child(node)
+	node.global_position = pos
+	return node
+
+
+# ---------------------------------------------------------------- Сохранение
+
+func get_save_data() -> Dictionary:
+	return {"raid_index": _raid_index, "next_raid_day": _next_raid_day}
+
+
+func load_save_data(data: Dictionary) -> void:
+	_clear_raiders()
+	_raid_active = false
+	_raid_index = int(data.get("raid_index", 0))
+	_next_raid_day = maxi(1, int(data.get("next_raid_day", first_raid_day)))
+	_waves_left = 0
+	_raiders_killed = 0
+	_villagers_lost = 0
+
+
+func _on_game_loaded(_slot: int) -> void:
+	_clear_raiders()
+	_raid_active = false

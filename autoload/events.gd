@@ -27,6 +27,9 @@ signal needs_changed(hunger: float, thirst: float, warmth: float)
 # --- Мир и время ---
 signal day_started(day: int)
 signal day_ended(day: int)
+## Наступила ночь / утро (WorldClock).
+signal night_began(day: int)
+signal day_began(day: int)
 
 # --- Строительство, жители, технологии ---
 signal building_placed(building: Node)
@@ -52,6 +55,22 @@ signal quest_accepted(quest_id: String)
 signal quest_completed(quest_id: String)
 ## Условия задания изменились (quest_id пустой — перерисовать всё).
 signal quest_progress(quest_id: String)
+
+# --- Ночь и задания ---
+## Игрок поспал у костра: сколько часов прошло.
+signal player_slept(hours: int)
+
+# --- Рост деревни ---
+## Эпоха сменилась — деревня выросла (что именно добавилось — в тексте).
+signal village_grew(epoch_id: String, summary: String)
+
+# --- Налёты дикарей ---
+## Налёт начался: номер налёта, размер первой волны.
+signal raid_started(raid_index: int, wave_size: int)
+## Вышла очередная волна: её номер и сколько налётчиков.
+signal raid_wave_started(wave_index: int, wave_size: int)
+## Налёт окончен: номер, отбит ли, убито налётчиков, погибло жителей племени.
+signal raid_ended(raid_index: int, repelled: bool, raiders_killed: int, villagers_lost: int)
 
 # --- Существа и охота ---
 signal creature_killed(creature_id: StringName, killer: Node)

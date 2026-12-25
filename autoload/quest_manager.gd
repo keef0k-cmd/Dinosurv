@@ -42,6 +42,8 @@ func _ready() -> void:
 	Events.building_placed.connect(_on_building_placed)
 	Events.npc_talked.connect(_on_npc_talked)
 	Events.game_loaded.connect(_on_game_loaded)
+	Events.player_slept.connect(_on_player_slept)
+	Events.raid_ended.connect(_on_raid_ended)
 	print("QuestManager: загружено заданий: %d" % _quests.size())
 
 
@@ -132,10 +134,19 @@ func _normalize(raw: Dictionary) -> Dictionary:
 				obj["radius"] = maxf(0.5, float(o.get("radius", 6.0)))
 			"kill":
 				obj["target"] = String(o.get("target", ""))
+			"kill_night":
+				obj["target"] = String(o.get("target", ""))
 			"trade":
 				pass
 			"build":
 				obj["item"] = String(o.get("item", ""))
+			"place":
+				obj["item"] = String(o.get("item", ""))
+				obj["at_night"] = bool(o.get("at_night", false))
+			"raid_defend":
+				pass
+			"sleep":
+				pass
 		if obj["text"] == "":
 			obj["text"] = _default_objective_text(obj)
 		objectives.append(obj)
@@ -177,10 +188,18 @@ func _default_objective_text(obj: Dictionary) -> String:
 			return "Дойти до места"
 		"kill":
 			return "Победить: %s ×%d" % [_kill_target_name(String(obj.get("target", ""))), need]
+		"kill_night":
+			return "Победить ночью: %s ×%d" % [_kill_target_name(String(obj.get("target", ""))), need]
 		"trade":
 			return "Совершить сделок: %d" % need
 		"build":
 			return "Поставить: %s ×%d" % [ItemDB.get_item_name(StringName(String(obj.get("item", "")))), need]
+		"place":
+			return "Поставить ночью: %s ×%d" % [ItemDB.get_item_name(StringName(String(obj.get("item", "")))), need]
+		"raid_defend":
+			return "Отбить налёт дикарей ×%d" % need
+		"sleep":
+			return "Поспать у костра ночью"
 	return "Выполнить условие"
 
 
@@ -564,6 +583,42 @@ func _on_creature_killed(creature_id: StringName, killer: Node) -> void:
 	if not _is_player(killer):
 		return
 	_advance_matching("kill", "target", String(creature_id))
+	# Ночная охота: волк в темноте — отдельное условие.
+	if _is_night_now():
+		_advance_matching("kill_night", "target", String(creature_id))
+
+
+func _is_night_now() -> bool:
+	return WorldClock != null and WorldClock.is_night()
+
+
+func _on_player_slept(hours: int) -> void:
+	if hours > 0:
+		_advance_matching("sleep", "", "")
+
+
+## Налёт отбит (все волны) — засчитываем условие raid_defend, если игрок был рядом с деревней.
+func _on_raid_ended(_raid_index: int, repelled: bool, _killed: int, _lost: int) -> void:
+	if not repelled:
+		return
+	var player: Node = _get_player()
+	if player == null or not (player is Node3D):
+		return
+	var pos: Vector3 = (player as Node3D).global_position
+	var village: Node = get_tree().get_first_node_in_group("village")
+	var center: Vector3 = Vector3(13.0, 0.0, 13.0)
+	var radius: float = 40.0
+	if village != null and village is Node3D:
+		center = (village as Node3D).global_position
+		if village.has_method("get_radius"):
+			radius = maxf(radius, float(village.call("get_radius")) + 20.0)
+	if Vector2(pos.x - center.x, pos.z - center.z).length() <= radius:
+		for qid in _active:
+			var q: Dictionary = get_quest(qid)
+			var objectives: Array = q.get("objectives", [])
+			for i in range(objectives.size()):
+				if String(objectives[i].get("type", "")) == "raid_defend":
+					_inc(qid, i, 1)
 
 
 func _on_npc_died(npc: Node, killer: Node) -> void:
@@ -595,6 +650,20 @@ func _on_building_placed(node: Node) -> void:
 	if item_id == "":
 		return
 	_advance_matching("build", "item", item_id)
+	# Условие «поставить ночью» (например, факел).
+	var night: bool = _is_night_now()
+	for qid in _active:
+		var q: Dictionary = get_quest(qid)
+		var objectives: Array = q.get("objectives", [])
+		for i in range(objectives.size()):
+			var obj: Dictionary = objectives[i]
+			if String(obj.get("type", "")) != "place":
+				continue
+			if String(obj.get("item", "")) != item_id:
+				continue
+			if bool(obj.get("at_night", false)) and not night:
+				continue
+			_inc(qid, i, 1)
 
 
 func _on_npc_talked(npc: Node, _player: Node) -> void:

@@ -9,8 +9,8 @@ extends Area3D
 
 @export var water_level: float = 0.0
 @export var surface_color: Color = Color("#58A6E0")
-@export var depth: float = 14.0
-@export var radius: float = 200.0
+@export var depth: float = 16.0
+@export var radius: float = 900.0
 ## Рисовать ли блик поверхности. По умолчанию ВЫКЛЮЧЕНО: прозрачный диск на уровне
 ## земли давал бледную плёнку и блик солнца по всему острову.
 @export var draw_surface: bool = false

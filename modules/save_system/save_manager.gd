@@ -136,6 +136,11 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	# --- Задания: что взято, что сдано, прогресс условий ---
 	if QuestManager != null and QuestManager.has_method("get_save_data"):
 		payload["quests"] = QuestManager.call("get_save_data")
+	# --- Часы мира и налёты ---
+	if WorldClock != null and WorldClock.has_method("get_save_data"):
+		payload["world_clock"] = WorldClock.call("get_save_data")
+	if RaidManager != null and RaidManager.has_method("get_save_data"):
+		payload["raids"] = RaidManager.call("get_save_data")
 
 	# --- Игрок и его компоненты ---
 	if player != null and is_instance_valid(player):
@@ -305,11 +310,19 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 				inst.call("load_save_data", entry_data)
 		restored_dynamic += 1
 
-	# 3.5) Задания: восстанавливаем до игрока, чтобы подсказки HUD сразу были верными.
+	# 3.5) Задания и часы мира: восстанавливаем до игрока, чтобы подсказки HUD сразу были верными.
 	if QuestManager != null and QuestManager.has_method("load_save_data"):
 		var quest_data: Variant = payload.get("quests", {})
 		if typeof(quest_data) == TYPE_DICTIONARY and not (quest_data as Dictionary).is_empty():
 			QuestManager.call("load_save_data", quest_data)
+	if WorldClock != null and WorldClock.has_method("load_save_data"):
+		var clock_data: Variant = payload.get("world_clock", {})
+		if typeof(clock_data) == TYPE_DICTIONARY and not (clock_data as Dictionary).is_empty():
+			WorldClock.call("load_save_data", clock_data)
+	if RaidManager != null and RaidManager.has_method("load_save_data"):
+		var raid_data: Variant = payload.get("raids", {})
+		if typeof(raid_data) == TYPE_DICTIONARY and not (raid_data as Dictionary).is_empty():
+			RaidManager.call("load_save_data", raid_data)
 
 	# 4) Восстанавливаем игрока: сначала компоненты, потом позицию.
 	var player: Node = get_tree().get_first_node_in_group("player")

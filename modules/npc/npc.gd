@@ -66,6 +66,8 @@ const ATTITUDE_HOSTILE: int = -50
 
 @export_group("Бой")
 @export var attack_range: float = 1.7
+## Куда идти налётчику (заполняет RaidManager при спавне волны).
+@export var raid_target_point: Vector3 = Vector3(99999.0, 0.0, 0.0)
 
 signal died(npc: Npc, killer: Node)
 
@@ -98,6 +100,8 @@ var _fight_target: Actor = null
 var _small_talk_index: int = 0
 var _quest_marker: Label3D = null
 var _quest_marker_timer: float = 0.0
+var _defend_target: Node3D = null
+var _defend_timer: float = 0.0
 
 
 ## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
@@ -587,14 +591,22 @@ func take_damage(amount: float, from: Node = null) -> void:
 	_agro_timer = 8.0
 	if from is Node3D:
 		push_from((from as Node3D).global_position, 5.5)
+	# Толчок не должен раскручивать: выравниваем по направлению удара.
+	_knockback.y = 0.0
 	if from is Actor:
-		_fight_target = from as Actor
-		add_attitude(-25 - int(amount))
-		if not is_hostile_now():
-			# Не враг, но обиделся — отбегает подальше.
-			_enter_state(State.FLEE)
-			_state_timer = 4.0
-			_dialog_partner = null
+		if _is_raid_raider() or (from as Node).is_in_group("raid_raider") or (from as Node).is_in_group("npc_wild"):
+			# Нападение дикаря: житель племени не обижается, а даёт сдачи.
+			_fight_target = from as Actor
+			_agro_timer = 8.0
+			_enter_state(State.FIGHT)
+		else:
+			_fight_target = from as Actor
+			add_attitude(-25 - int(amount))
+			if not is_hostile_now():
+				# Не враг, но обиделся — отбегает подальше.
+				_enter_state(State.FLEE)
+				_state_timer = 4.0
+				_dialog_partner = null
 	if needs != null and needs.health <= 0.0:
 		_die(from)
 
@@ -651,6 +663,11 @@ func _physics_process(delta: float) -> void:
 
 
 func _think(dt: float) -> void:
+	# НАЛЁТЧИК: идёт к деревне, бьёт всех своих врагов и игрока.
+	if _is_raid_raider():
+		_raid_think()
+		return
+
 	# Враждебный житель: гонится и бьёт.
 	if is_hostile_now():
 		if state == State.DIALOG:
@@ -664,6 +681,36 @@ func _think(dt: float) -> void:
 		_fight_target = null
 		if _agro_timer <= 0.0:
 			_enter_state(State.IDLE)
+		return
+
+	# Защита деревни: житель-воин ищет налётчика и вступает в бой.
+	if faction == "tribe" and _raid_nearby():
+		var enemy: Actor = _nearest_raid_enemy()
+		if enemy != null:
+			_fight_target = enemy
+			if state != State.FIGHT:
+				_enter_state(State.FIGHT)
+			return
+
+	# Защита деревни: воин и страж ищут налётчика даже издалека.
+	if faction == "tribe" and (job == "guard" or state == State.FIGHT):
+		var chase: Actor = _nearest_raid_enemy()
+		if chase != null:
+			_fight_target = chase
+			if state != State.FIGHT:
+				_enter_state(State.FIGHT)
+			return
+		if state == State.FIGHT:
+			_fight_target = null
+			if _agro_timer <= 0.0:
+				_enter_state(State.IDLE)
+			return
+
+	# Ночь: жители племени жмутся к костру и не работают (кроме стражи).
+	if _should_rest_at_night() and state != State.DIALOG and state != State.FLEE:
+		if state != State.REST:
+			_start_rest()
+			_state_timer = 30.0
 		return
 
 	# Страх огня: заметил горящий костёр рядом — бросает дело и отходит.
@@ -786,6 +833,105 @@ func _find_player() -> Actor:
 	return null
 
 
+# ---------------------------------------------------------------- Налёты (RaiderManager) и ночь
+
+## Это налётчик из волны RaidManager?
+func _is_raid_raider() -> bool:
+	return is_in_group("raid_raider")
+
+
+## Идёт ли сейчас налёт недалеко от этого жителя.
+func _raid_nearby() -> bool:
+	if get_tree() == null:
+		return false
+	for node in get_tree().get_nodes_in_group("raid_raider"):
+		if is_instance_valid(node) and node is Node3D:
+			if _flat_distance((node as Node3D).global_position) <= 45.0:
+				return true
+	return false
+
+
+## Ближайший живой налётчик в радиусе 45 м.
+func _nearest_raid_enemy() -> Actor:
+	var best: Actor = null
+	var best_d: float = 45.0
+	for node in get_tree().get_nodes_in_group("raid_raider"):
+		if not is_instance_valid(node) or not (node is Actor):
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node as Actor
+	return best
+
+
+## Жители племени ночью отдыхают у костра (кроме воинов-стражей и налётчиков).
+func _should_rest_at_night() -> bool:
+	if WorldClock == null or not WorldClock.is_night():
+		return false
+	if not _is_village_member():
+		return false
+	if job == "guard":
+		return false
+	if _is_raid_raider():
+		return false
+	return true
+
+
+## Мозги налётчика: бьёт ближайшего врага (жителя племени или игрока), иначе идёт к деревне.
+func _raid_think() -> void:
+	var target: Actor = _find_raid_victim()
+	if target != null:
+		_fight_target = target
+		if state != State.FIGHT:
+			_enter_state(State.FIGHT)
+		_agro_timer = 4.0
+		return
+	if state == State.FIGHT:
+		_fight_target = null
+		_enter_state(State.IDLE)
+	# Дошёл до деревни — бродит вокруг, ждёт добычу.
+	var goal: Vector3 = _raid_goal()
+	if _flat_distance(goal) > 2.0:
+		_wander_target = goal
+		if state != State.IDLE:
+			_enter_state(State.IDLE)
+
+
+func _find_raid_victim() -> Actor:
+	var best: Actor = null
+	var best_d: float = 16.0
+	var player: Actor = _find_player()
+	if player != null and is_instance_valid(player):
+		var dp: float = _flat_distance(player.global_position)
+		if dp < 13.0:
+			best = player
+			best_d = dp
+	for node in get_tree().get_nodes_in_group("npc_tribe"):
+		if not is_instance_valid(node) or not (node is Actor):
+			continue
+		if node == self:
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node as Actor
+	return best
+
+
+func _raid_goal() -> Vector3:
+	if raid_target_point.x < 9000.0:
+		return raid_target_point
+	var v: Node3D = _find_village()
+	if v != null:
+		return v.global_position
+	return _home
+
+
 func _find_village() -> Node3D:
 	var node: Node = get_tree().get_first_node_in_group("village")
 	if node is Node3D:
@@ -847,7 +993,19 @@ func _pick_wander_target() -> void:
 	_wander_target = _home + Vector3(cos(angle) * r, 0.0, sin(angle) * r)
 
 
+## Блуждание без дела. Налётчики идут к деревне, а дойдя — кружат вокруг неё.
 func _act_wander(delta: float) -> void:
+	if _is_raid_raider():
+		var goal: Vector3 = _raid_goal()
+		if _flat_distance(goal) > 4.0:
+			_move_to(goal, delta, 0.8)
+			return
+		if _wander_target == Vector3.ZERO or _flat_distance(_wander_target) < 0.8:
+			var ang: float = randf() * TAU
+			var r: float = randf_range(2.0, 9.0)
+			_wander_target = goal + Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+		_move_to(_wander_target, delta, 0.5)
+		return
 	if _wander_target == Vector3.ZERO or _flat_distance(_wander_target) < 0.8:
 		_pick_wander_target()
 		if randf() < 0.35:
@@ -1205,16 +1363,35 @@ func _deposit_all(storage: InventoryComponent) -> int:
 
 func _act_fight(delta: float) -> void:
 	var target: Actor = _fight_target
-	if target == null or not is_instance_valid(target):
-		target = _find_player()
+	if target != null and (not is_instance_valid(target) or (target.has_method("is_alive") and not bool(target.call("is_alive")))):
+		target = null
+		_fight_target = null
+	if target == null:
+		if _is_raid_raider():
+			target = _find_raid_victim()
+		elif faction == "tribe":
+			target = _nearest_raid_enemy()
+		else:
+			target = _find_player()
 		_fight_target = target
 	if target == null:
+		# Драться не с кем: налётчик идёт к деревне, житель возвращается к делам.
+		if _is_raid_raider():
+			var goal: Vector3 = _raid_goal()
+			if _flat_distance(goal) > 2.5:
+				_move_to(goal, delta)
+				return
 		_stop(delta)
 		return
 	var flat: Vector3 = target.global_position - global_position
 	flat.y = 0.0
 	var dist: float = flat.length()
-	if dist > sight_radius and _agro_timer <= 0.0:
+	if not _is_raid_raider() and target.is_in_group("player") and dist > sight_radius and _agro_timer <= 0.0:
+		_stop(delta)
+		return
+	# В бою с налётчиками (или у налётчика) не теряем цель из-за малого радиуса обзора.
+	if (_is_raid_raider() or target.is_in_group("raid_raider")) and dist > 70.0:
+		_fight_target = null
 		_stop(delta)
 		return
 	if dist <= attack_range:
@@ -1234,7 +1411,8 @@ func _do_attack(target: Actor) -> void:
 	play_attack_anim()
 	if target.needs != null:
 		target.needs.damage(damage)
-		Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(damage)])
+		if target.is_in_group("player"):
+			Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(damage)])
 		if target.has_method("flash_damage"):
 			target.call("flash_damage")
 		if target.has_method("push_from"):

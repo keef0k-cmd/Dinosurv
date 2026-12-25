@@ -65,7 +65,7 @@ func _apply_layout() -> void:
 	if camera == null or pivot == null:
 		return
 	camera.fov = camera_fov
-	camera.far = 300.0
+	camera.far = 1400.0
 	camera.current = true
 	if first_person:
 		position.y = eye_height
@@ -259,7 +259,7 @@ func get_aim_point(plane_height: float = 0.0) -> Vector3:
 		return Vector3(far.x, plane_height, far.z)
 
 	var t: float = (plane_height - origin.y) / dir.y
-	if t <= 0.0 or t > 200.0:
+	if t <= 0.0 or t > 600.0:
 		var far2: Vector3 = origin + dir * max_aim_distance
 		return Vector3(far2.x, plane_height, far2.z)
 	return Vector3(origin.x + dir.x * t, plane_height, origin.z + dir.z * t)
@@ -287,7 +287,7 @@ func _aim_from_screen(screen_pos: Vector2, plane_height: float) -> Vector3:
 	if dir.y > -0.001:
 		return _fallback_aim_point(plane_height)
 	var t: float = (plane_height - origin.y) / dir.y
-	if t < 0.0 or t > 200.0:
+	if t < 0.0 or t > 600.0:
 		return _fallback_aim_point(plane_height)
 	return Vector3(origin.x + dir.x * t, plane_height, origin.z + dir.z * t)
 

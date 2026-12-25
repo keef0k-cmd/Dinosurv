@@ -31,10 +31,22 @@ extends Node3D
 	{"scene": "res://modules/building/sawmill.tscn", "offset": Vector3(8.5, 0.0, 0.5), "rot_y": -90.0},
 ]
 
+@export_group("Рост деревни по эпохам")
+## Деревня растёт сама, когда игрок переходит в новую эпоху:
+##   tribal     — печь и ещё два жилища;
+##   bronze_age — верстак 2 и ещё одно жилище;
+##   iron_age   — кузня-наковальня (печь) и ещё два жилища.
+## Всё, что добавляется, ставится рядом с центром и не залезает на склад.
+@export var grow_with_epochs: bool = true
+## Какую эпоху деревня уже достигла (0 — каменный век, 3 — железо).
+@export var grown_epoch: int = 0
+
 var _depot: Node3D = null
 var _campfire: Node3D = null
 var _huts: Array = []
 var _stations: Array = []
+var _grown_stations: Array = []
+var _epoch_listener: bool = false
 
 
 func _enter_tree() -> void:
@@ -47,6 +59,176 @@ func _ready() -> void:
 	_build_depot()
 	_build_huts()
 	_build_stations()
+	_connect_epochs()
+
+
+func _connect_epochs() -> void:
+	if _epoch_listener:
+		return
+	_epoch_listener = true
+	Events.epoch_changed.connect(_on_epoch_changed)
+	Events.game_loaded.connect(_on_game_loaded)
+	if grow_with_epochs and EpochManager != null:
+		var idx: int = EpochManager.get_current_index()
+		if idx > grown_epoch:
+			_grow_to(idx, false)
+
+
+func _on_epoch_changed(_epoch_id: String, epoch_index: int, _epoch_name: String) -> void:
+	if grow_with_epochs and epoch_index > grown_epoch:
+		_grow_to(epoch_index, true)
+
+
+func _on_game_loaded(_slot: int) -> void:
+	if grow_with_epochs and EpochManager != null:
+		var idx: int = EpochManager.get_current_index()
+		if idx > grown_epoch:
+			_grow_to(idx, false)
+
+
+# ---------------------------------------------------------------- Рост деревни
+
+## Что появляется в деревне на каждой эпохе: жилища (смещения), станции (сцена, смещение, поворот)
+## и новые жители (npc_id, имя, точка, работа).
+func _growth_plan(epoch_index: int) -> Dictionary:
+	match epoch_index:
+		1:
+			return {
+				"huts": [Vector3(-7.5, 0.0, 3.0), Vector3(7.0, 0.0, 4.0)],
+				"stations": [
+					{"scene": "res://modules/building/furnace.tscn", "offset": Vector3(-2.0, 0.0, -9.0), "rot_y": 180.0},
+				],
+				"residents": [
+					{"npc_id": "tribesman", "name": "Кулак", "offset": Vector3(-2.6, 0.0, -7.4), "job": "worker"},
+					{"npc_id": "caveman", "name": "Рыжий", "offset": Vector3(7.0, 0.0, 8.5), "job": "gatherer"},
+				],
+			}
+		2:
+			return {
+				"huts": [Vector3(-9.5, 0.0, -7.5)],
+				"stations": [
+					{"scene": "res://modules/building/workbench.tscn", "offset": Vector3(9.0, 0.0, -4.5), "rot_y": -90.0},
+				],
+				"residents": [
+					{"npc_id": "warrior", "name": "Щит", "offset": Vector3(0.0, 0.0, -6.0), "job": "guard"},
+				],
+			}
+		3:
+			return {
+				"huts": [Vector3(9.5, 0.0, -8.0), Vector3(-6.0, 0.0, 8.5)],
+				"stations": [
+					{"scene": "res://modules/building/furnace.tscn", "offset": Vector3(3.0, 0.0, -10.0), "rot_y": 180.0},
+				],
+				"residents": [
+					{"npc_id": "shaman", "name": "Кремень", "offset": Vector3(-3.0, 0.0, -6.0), "job": "idle"},
+					{"npc_id": "tribesman", "name": "Кузнец", "offset": Vector3(3.0, 0.0, -8.0), "job": "worker"},
+				],
+			}
+	return {}
+
+
+## Вырастить деревню до указанной эпохи. announce — показать сообщение игроку.
+func _grow_to(epoch_index: int, announce: bool) -> void:
+	var added_huts: int = 0
+	var added_stations: int = 0
+	var added_residents: int = 0
+	for e in range(grown_epoch + 1, epoch_index + 1):
+		var plan: Dictionary = _growth_plan(e)
+		if plan.is_empty():
+			continue
+		for raw_off in (plan.get("huts", []) as Array):
+			var off: Vector3 = raw_off
+			if _add_hut(off):
+				added_huts += 1
+		for raw_slot in (plan.get("stations", []) as Array):
+			if typeof(raw_slot) != TYPE_DICTIONARY:
+				continue
+			if _add_station(raw_slot as Dictionary):
+				added_stations += 1
+		for raw_res in (plan.get("residents", []) as Array):
+			if typeof(raw_res) != TYPE_DICTIONARY:
+				continue
+			if _add_resident(raw_res as Dictionary):
+				added_residents += 1
+		# Расширяем радиус деревни под новые постройки.
+		village_radius = maxf(village_radius, 15.0 + float(e) * 1.5)
+	grown_epoch = epoch_index
+	if added_huts + added_stations + added_residents <= 0:
+		return
+	var summary: String = "Деревня выросла: жилищ +%d, станций +%d, жителей +%d" % [
+		added_huts, added_stations, added_residents
+	]
+	Events.village_grew.emit(EpochManager.get_current_id() if EpochManager != null else "", summary)
+	if announce:
+		Events.notice.emit(summary)
+
+
+func _add_hut(offset: Vector3) -> bool:
+	for z in _huts:
+		if is_instance_valid(z) and (z as Node3D).position.distance_to(offset) < 2.0:
+			return false
+	var hut: StaticBody3D = StaticBody3D.new()
+	hut.name = "Hut%d" % (_huts.size() + 1)
+	add_child(hut)
+	hut.position = offset
+	hut.rotation.y = atan2(-offset.x, -offset.z)
+	_build_hut_mesh(hut)
+	_huts.append(hut)
+	return true
+
+
+func _add_station(slot: Dictionary) -> bool:
+	var path: String = String(slot.get("scene", ""))
+	if path == "" or not ResourceLoader.exists(path):
+		return false
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		return false
+	var off: Vector3 = slot.get("offset", Vector3.ZERO)
+	for s in _stations:
+		if is_instance_valid(s) and (s as Node3D).position.distance_to(off) < 2.5:
+			return false
+	var station: Node3D = packed.instantiate() as Node3D
+	if station == null:
+		return false
+	station.name = "Station_%s_%d" % [station.name, _stations.size() + 1]
+	add_child(station)
+	station.position = off
+	station.rotation.y = deg_to_rad(float(slot.get("rot_y", 0.0)))
+	_stations.append(station)
+	_grown_stations.append(station)
+	return true
+
+
+func _add_resident(info: Dictionary) -> bool:
+	var path: String = "res://modules/npc/npc.tscn"
+	if not ResourceLoader.exists(path):
+		return false
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		return false
+	var npc: Node3D = packed.instantiate() as Node3D
+	if npc == null:
+		return false
+	var off: Vector3 = info.get("offset", Vector3.ZERO)
+	var world_pos: Vector3 = global_position + off
+	npc.name = "Resident_%s" % String(info.get("name", "Житель"))
+	var parent: Node = get_parent()
+	if parent == null:
+		parent = self
+	# Если такой житель уже есть (например, после загрузки) — второго не создаём.
+	if parent.get_node_or_null(NodePath(npc.name)) != null:
+		npc.free()
+		return false
+	npc.set("npc_id", StringName(String(info.get("npc_id", "tribesman"))))
+	npc.set("display_name", String(info.get("name", "Житель")))
+	npc.set("job", String(info.get("job", "idle")))
+	npc.set("home_position", world_pos)
+	parent.add_child(npc)
+	npc.global_position = world_pos
+	npc.set_meta("origin_village_grown", true)
+	npc.add_to_group("village_resident")
+	return true
 
 
 func _process(_delta: float) -> void:
@@ -282,7 +464,7 @@ func _add_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, c
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
-	return {"village": village_name, "radius": village_radius}
+	return {"village": village_name, "radius": village_radius, "grown_epoch": grown_epoch}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -290,3 +472,5 @@ func load_save_data(data: Dictionary) -> void:
 		village_name = String(data["village"])
 	if data.has("radius"):
 		village_radius = float(data["radius"])
+	if data.has("grown_epoch"):
+		grown_epoch = clampi(int(data["grown_epoch"]), 0, 3)

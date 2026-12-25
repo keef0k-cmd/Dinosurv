@@ -12,14 +12,15 @@ extends Node
 ## быть бесшовной: её края должны стыковаться друг с другом.
 
 @export var ground_key: String = "grass"
-@export var ground_tile: float = 22.0
+## Текстура травы повторяется по разу на ~7.3 м (континент 390 м → 107 повторов).
+@export var ground_tile: float = 107.0
 @export var ground_tint: Color = Color(1.0, 1.0, 1.0)
 @export var beach_key: String = "sand"
-@export var beach_tile: float = 24.0
+@export var beach_tile: float = 102.0
 ## Песок из набора светловат и под светом неба сереет — тёплый оттенок возвращает ему цвет.
 @export var beach_tint: Color = Color(1.0, 0.93, 0.78)
 @export var sea_key: String = "sea"
-@export var sea_tile: float = 26.0
+@export var sea_tile: float = 117.0
 ## Интенсивность рельефа (0 — без карты нормалей, 1 — как в файле).
 @export var normal_strength: float = 0.8
 

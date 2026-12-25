@@ -41,7 +41,18 @@ func get_heat_radius() -> float:
 	return heat_radius
 
 
+## Можно ли сейчас поспать у этого костра: ночь и огонь ещё горит.
+func can_sleep_here() -> bool:
+	if not lit or fuel < max_fuel * 0.25:
+		return false
+	if WorldClock == null or not WorldClock.is_night():
+		return false
+	return true
+
+
 func get_interaction_prompt(actor: Node = null) -> String:
+	if can_sleep_here():
+		return "ПКМ — спать до утра у костра (%s)" % WorldClock.get_time_text()
 	var wood: int = 0
 	if actor != null and actor.inventory != null:
 		wood = actor.inventory.get_count(&"wood")
@@ -57,6 +68,9 @@ func get_interaction_prompt(actor: Node = null) -> String:
 func _on_interact(actor: Node) -> void:
 	if actor == null or actor.inventory == null:
 		return
+	if can_sleep_here() and actor.is_in_group("player"):
+		_sleep_until_morning(actor)
+		return
 	if fuel >= max_fuel:
 		Events.action_failed.emit("Костёр уже полон")
 		return
@@ -71,6 +85,26 @@ func _on_interact(actor: Node) -> void:
 			actor.add_xp(&"survival", 2.0)
 		Events.notice.emit("Костёр разожжён")
 	_update_visual()
+
+
+## Сон у костра: время летит до 7 утра, здоровье и силы восстанавливаются.
+func _sleep_until_morning(actor: Node) -> void:
+	if WorldClock == null:
+		return
+	var hours: int = WorldClock.sleep_until_morning()
+	if hours <= 0:
+		Events.action_failed.emit("Ещё рано спать")
+		return
+	if actor.get("needs") != null:
+		var n = actor.get("needs")
+		n.heal(n.max_health)
+		n.hunger = clampf(n.hunger - 12.0, 0.0, n.max_hunger)
+		n.thirst = clampf(n.thirst - 15.0, 0.0, n.max_thirst)
+		n.warmth = clampf(n.max_warmth, 0.0, n.max_warmth)
+	if actor.has_method("add_xp"):
+		actor.add_xp(&"survival", 6.0)
+	Events.player_slept.emit(hours)
+	Events.notice.emit("Вы поспали у костра %d ч. Здоровье восстановлено." % hours)
 
 
 func _update_visual() -> void:
