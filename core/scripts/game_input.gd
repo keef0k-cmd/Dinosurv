@@ -18,6 +18,7 @@ static func ensure_defaults() -> void:
 	_ensure(&"eat")
 	_ensure(&"build")
 	_ensure(&"skills")
+	_ensure(&"quests")
 	_ensure(&"quick_save")
 	_ensure(&"quick_load")
 
@@ -40,6 +41,7 @@ static func ensure_defaults() -> void:
 	_add_key(&"eat", KEY_F)
 	_add_key(&"build", KEY_B)
 	_add_key(&"skills", KEY_H)
+	_add_key(&"quests", KEY_J)
 	_add_key(&"quick_save", KEY_F6)
 	_add_key(&"quick_load", KEY_F9)
 

@@ -20,6 +20,9 @@ var _epoch_refresh_timer: float = 0.0
 
 var _village_label: Label = null
 
+var _quest_label: Label = null
+var _quest_refresh_timer: float = 0.0
+
 
 func _ready() -> void:
 	Events.inventory_changed.connect(_refresh_counters)
@@ -35,13 +38,14 @@ func _ready() -> void:
 	_build_needs_panel()
 	_build_epoch_panel()
 	_build_village_panel()
+	_build_quest_panel()
 	call_deferred("_find_player")
 
 
 ## Строка с управлением внизу экрана: новичку не нужно вспоминать клавиши.
 func _build_controls_hint() -> void:
 	var hint: Label = Label.new()
-	hint.text = "WASD — идти · Shift — бег · Пробел — прыжок · ЛКМ — удар · ПКМ — действие · Tab — инвентарь и крафт · H — навыки · B — поставить · F — съесть"
+	hint.text = "WASD — идти · Shift — бег · Пробел — прыжок · ЛКМ — удар · ПКМ — действие · Tab — инвентарь и крафт · H — навыки · J — задания · B — поставить · F — съесть"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 13)
 	hint.add_theme_constant_override("outline_size", 4)
@@ -108,6 +112,32 @@ func _build_village_panel() -> void:
 	_village_label.modulate = Color(0.9, 0.93, 0.88)
 	_village_label.text = ""
 	add_child(_village_label)
+
+
+## Подсказка по текущему заданию: что делать прямо сейчас. Слева, под счётчиками предметов.
+func _build_quest_panel() -> void:
+	_quest_label = Label.new()
+	_quest_label.anchor_left = 0.0
+	_quest_label.anchor_right = 0.0
+	_quest_label.anchor_top = 0.0
+	_quest_label.offset_left = 20.0
+	_quest_label.offset_right = 420.0
+	_quest_label.offset_top = 260.0
+	_quest_label.offset_bottom = 400.0
+	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_quest_label.add_theme_font_size_override("font_size", 15)
+	_quest_label.add_theme_constant_override("outline_size", 5)
+	_quest_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_quest_label.modulate = Color(1.0, 0.94, 0.72)
+	_quest_label.text = ""
+	add_child(_quest_label)
+
+
+func _update_quest_ui() -> void:
+	if _quest_label == null or QuestManager == null:
+		return
+	var lines: Array[String] = QuestManager.get_tracker_lines(4)
+	_quest_label.text = "\n".join(lines)
 
 
 func _update_village_ui() -> void:
@@ -218,6 +248,7 @@ func _process(delta: float) -> void:
 		_epoch_refresh_timer = 0.25
 		_update_epoch_ui()
 		_update_village_ui()
+		_update_quest_ui()
 
 
 func _update_needs_ui() -> void:

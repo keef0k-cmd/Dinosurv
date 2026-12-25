@@ -51,7 +51,29 @@ func _ready() -> void:
 	_home = global_position
 	health = max_health
 	_build_visual()
+	_setup_creature_fx()
 	_pick_wander_target()
+
+
+## Полоска здоровья над зверем и ссылка на модель (для выпада при укусе).
+func _setup_creature_fx() -> void:
+	var bar_height: float = maxf(beast_height, 0.6) + 0.9
+	if _health_bar == null or not is_instance_valid(_health_bar):
+		_health_bar = HealthBar3D.new()
+		_health_bar.name = "HealthBar"
+		add_child(_health_bar)
+	_health_bar.position = Vector3(0.0, bar_height, 0.0)
+	refresh_health_bar()
+	if visual != null:
+		_model_root = visual.find_child("Model", true, false) as Node3D
+
+
+func get_health_current() -> float:
+	return health
+
+
+func get_health_max() -> float:
+	return max_health
 
 
 func _build_visual() -> void:
@@ -80,6 +102,10 @@ func take_damage(amount: float, from: Node = null) -> void:
 	health = maxf(0.0, health - amount)
 	_hurt_timer = 6.0
 	damaged.emit(self, amount)
+	refresh_health_bar()
+	flash_damage()
+	if from is Node3D:
+		push_from((from as Node3D).global_position, 7.0)
 
 	# Мирный зверь после удара убегает, враждебный — бросается в ответ.
 	if not hostile and is_instance_valid(from) and from is Actor:
@@ -152,6 +178,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		_act_peaceful(player, dist_to_player, delta)
 
+	apply_knockback(delta)
 	apply_gravity(delta)
 	move_and_slide()
 
@@ -210,9 +237,14 @@ func _attack(player: Actor) -> void:
 	if damage <= 0.0 or _attack_timer > 0.0:
 		return
 	_attack_timer = attack_interval
+	play_attack_anim()
 	if player.needs != null:
 		player.needs.damage(damage)
 		Events.action_failed.emit("%s укусил вас на %d" % [display_name, int(damage)])
+		if player.has_method("flash_damage"):
+			player.call("flash_damage")
+		if player.has_method("push_from"):
+			player.call("push_from", global_position, 4.0)
 
 
 func _face(point: Vector3, delta: float) -> void:
@@ -243,3 +275,4 @@ func load_save_data(data: Dictionary) -> void:
 	super.load_save_data(data)
 	health = float(data.get("health", max_health))
 	_alive = bool(data.get("alive", true))
+	refresh_health_bar()

@@ -93,6 +93,28 @@ func get_items() -> Dictionary:
 			"inventory_bonus": 9,
 			"desc": "Сшит из волокон и верёвки. Сразу добавляет 9 слотов инвентаря."},
 
+		# --- Оружие ---
+		# weapon_class — какую модель рисует WeaponVisual: "club", "spear", "knife", "axe", "pickaxe".
+		# damage — урон за удар по существу (если нет — берётся attack_damage игрока).
+		"club": {"name": "Дубина", "type": "tool", "weapon_class": "club", "weapon_kind": "club", "damage": 14.0,
+			"tier": 1, "durability": 70, "stack": 1, "price": 12,
+			"desc": "Толстая палка с камнем на конце. Бьёт сильнее кулака."},
+		"spear": {"name": "Копьё", "type": "tool", "weapon_class": "spear", "weapon_kind": "spear", "damage": 18.0,
+			"tier": 1, "durability": 80, "stack": 1, "price": 18,
+			"desc": "Длинное древко с каменным наконечником. Бьёт далеко."},
+		"stone_knife": {"name": "Каменный нож", "type": "tool", "weapon_class": "knife", "weapon_kind": "knife", "damage": 10.0,
+			"tier": 2, "durability": 60, "stack": 1, "price": 10,
+			"desc": "Острый каменный нож. Слабый в бою, зато режет шкуры."},
+		"bone_spear": {"name": "Костяное копьё", "type": "tool", "weapon_class": "spear", "weapon_kind": "spear", "damage": 24.0,
+			"tier": 2, "durability": 130, "stack": 1, "price": 36,
+			"desc": "Крепкое копьё с костяным наконечником. Против волка и налётчика."},
+		"iron_sword": {"name": "Железный меч", "type": "tool", "weapon_class": "knife", "weapon_kind": "knife", "damage": 36.0,
+			"tier": 3, "durability": 260, "stack": 1, "price": 110,
+			"desc": "В моём мире его звали бы «меч» — длинный железный клинок. Бьёт сильно и долго служит."},
+		"iron_spear": {"name": "Железное копьё", "type": "tool", "weapon_class": "spear", "weapon_kind": "spear", "damage": 42.0,
+			"tier": 3, "durability": 240, "stack": 1, "price": 120,
+			"desc": "Копьё с железным наконечником. Пробивает даже медведя."},
+
 		# --- Грубые инструменты (уровень 1) ---
 		"crude_axe": {"name": "Грубый топор", "type": "tool", "tool_class": "axe",
 			"tier": 1, "durability": 40, "stack": 1, "price": 16,

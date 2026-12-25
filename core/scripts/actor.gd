@@ -31,9 +31,135 @@ extends CharacterBody3D
 
 var facing_direction: Vector3 = Vector3.FORWARD
 
+# --- Боевые эффекты (общие для игрока, жителей и зверей) ---
+var _health_bar: HealthBar3D = null
+var _arm_pivot: Node3D = null
+var _model_root: Node3D = null
+var _flash_materials: Array = []
+var _flash_gen: int = 0
+var _knockback: Vector3 = Vector3.ZERO
+
 
 func _enter_tree() -> void:
 	add_to_group("saveable")
+
+
+# ---------------------------------------------------------------- Боевые эффекты
+
+## Создаёт полоску здоровья над головой и находит правую руку (для анимации удара).
+## Вызывать после того, как модель (Visual) уже построена.
+func setup_combat_fx(bar_height: float = 1.95) -> void:
+	if _health_bar != null and is_instance_valid(_health_bar):
+		_health_bar.queue_free()
+	_health_bar = HealthBar3D.new()
+	_health_bar.name = "HealthBar"
+	_health_bar.position = Vector3(0.0, bar_height, 0.0)
+	add_child(_health_bar)
+	_arm_pivot = HumanoidVisual.find_arm_pivot(visual)
+	_model_root = null
+	if visual != null:
+		_model_root = visual.find_child("Model", true, false) as Node3D
+	refresh_health_bar()
+
+
+## Текущее здоровье для полоски (у жителей и игрока оно в NeedsComponent).
+func get_health_current() -> float:
+	if needs != null:
+		return needs.health
+	return 0.0
+
+
+func get_health_max() -> float:
+	if needs != null:
+		return needs.max_health
+	return 0.0
+
+
+## Перерисовать полоску здоровья над головой.
+func refresh_health_bar() -> void:
+	if _health_bar == null or not is_instance_valid(_health_bar):
+		return
+	_health_bar.set_value(get_health_current(), get_health_max())
+
+
+## Короткая вспышка красным по всей модели, когда существо получило урон.
+func flash_damage() -> void:
+	_restore_flash_now()
+	if visual == null or not is_inside_tree():
+		return
+	var seen: Dictionary = {}
+	for n in visual.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi == null or not (mi.material_override is StandardMaterial3D):
+			continue
+		var mat: StandardMaterial3D = mi.material_override as StandardMaterial3D
+		if mat.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or mat.emission_enabled:
+			continue
+		if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			continue
+		if seen.has(mat.get_instance_id()):
+			continue
+		seen[mat.get_instance_id()] = true
+		_flash_materials.append({"mat": mat, "color": mat.albedo_color})
+		mat.albedo_color = mat.albedo_color.lerp(Color(1.0, 0.22, 0.18), 0.55)
+	if _flash_materials.is_empty():
+		return
+	_flash_gen += 1
+	var gen: int = _flash_gen
+	var tw: Tween = create_tween()
+	tw.tween_callback(_restore_flash.bind(gen)).set_delay(0.16)
+
+
+func _restore_flash(gen: int) -> void:
+	if gen == _flash_gen:
+		_restore_flash_now()
+
+
+func _restore_flash_now() -> void:
+	for entry in _flash_materials:
+		var mat: StandardMaterial3D = entry.get("mat", null)
+		var base_color: Color = entry.get("color", Color.WHITE)
+		if mat != null and is_instance_valid(mat):
+			mat.albedo_color = base_color
+	_flash_materials.clear()
+
+
+## Оттолкнуть от точки origin (например, от ударившего). strength — сила толчка.
+func push_from(origin: Vector3, strength: float) -> void:
+	if strength <= 0.0 or not is_inside_tree():
+		return
+	var dir: Vector3 = global_position - origin
+	dir.y = 0.0
+	if dir.length_squared() < 0.0001:
+		dir = Vector3.RIGHT
+	_knockback += dir.normalized() * strength
+
+
+## Добавить толчок в скорость перед move_and_slide (вызывать каждый физический кадр).
+func apply_knockback(delta: float) -> void:
+	if _knockback.length_squared() <= 0.0025:
+		_knockback = Vector3.ZERO
+		return
+	velocity.x += _knockback.x
+	velocity.z += _knockback.z
+	_knockback = _knockback.move_toward(Vector3.ZERO, 26.0 * delta)
+
+
+## Анимация удара: человек замахивается правой рукой, зверь делает выпад вперёд.
+func play_attack_anim() -> void:
+	if not is_inside_tree():
+		return
+	if _arm_pivot != null and is_instance_valid(_arm_pivot):
+		var tw: Tween = create_tween()
+		tw.tween_property(_arm_pivot, "rotation:x", -2.1, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(_arm_pivot, "rotation:x", 0.25, 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		tw.tween_property(_arm_pivot, "rotation:x", 0.0, 0.16)
+		return
+	if _model_root != null and is_instance_valid(_model_root):
+		var base_z: float = _model_root.position.z
+		var tw2: Tween = create_tween()
+		tw2.tween_property(_model_root, "position:z", base_z + 0.28, 0.08)
+		tw2.tween_property(_model_root, "position:z", base_z, 0.15)
 
 
 func apply_gravity(delta: float) -> void:

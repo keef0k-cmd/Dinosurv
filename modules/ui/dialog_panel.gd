@@ -25,6 +25,8 @@ var _speech_label: Label = null
 var _talk_btn: Button = null
 var _gift_btn: Button = null
 var _trade_btn: Button = null
+var _quest_title: Label = null
+var _quest_box: VBoxContainer = null
 
 var _open: bool = false
 var _npc: Npc = null
@@ -150,6 +152,18 @@ func _build_ui() -> void:
 	_speech_label.add_theme_font_size_override("font_size", 19)
 	_speech_label.modulate = Color(1.0, 0.96, 0.82)
 	vbox.add_child(_speech_label)
+
+	# Задания от этого жителя: взять новое или сдать выполненное.
+	_quest_title = Label.new()
+	_quest_title.text = "Задания"
+	_quest_title.add_theme_font_size_override("font_size", 17)
+	_quest_title.modulate = Color(0.95, 0.88, 0.6)
+	_quest_title.visible = false
+	vbox.add_child(_quest_title)
+
+	_quest_box = VBoxContainer.new()
+	_quest_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_quest_box)
 
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
@@ -298,3 +312,79 @@ func _refresh(first: bool) -> void:
 	_gift_btn.disabled = _find_food_in_inventory() == &""
 	if first:
 		_speech_label.text = "«%s»" % _npc.get_greeting()
+		var quest_hint: String = _quest_greeting_hint()
+		if quest_hint != "":
+			_speech_label.text = quest_hint
+	_refresh_quests()
+
+
+## Что житель скажет про задания при встрече.
+func _quest_greeting_hint() -> String:
+	if QuestManager == null or _npc == null or not is_instance_valid(_npc):
+		return ""
+	var turnin: Array[String] = QuestManager.turnin_for_npc(_npc)
+	if not turnin.is_empty():
+		var q: Dictionary = QuestManager.get_quest(turnin[0])
+		return "«%s»\n(Можно сдать: %s)" % [String(q.get("text_done", "")), String(q.get("name", turnin[0]))]
+	var avail: Array[String] = QuestManager.available_for_npc(_npc)
+	if not avail.is_empty():
+		var q2: Dictionary = QuestManager.get_quest(avail[0])
+		return "«%s»\n(Новое задание: %s)" % [String(q2.get("text_start", "")), String(q2.get("name", avail[0]))]
+	return ""
+
+
+# ---------------------------------------------------------------- Задания
+
+## Кнопки заданий этого жителя: «! Взять: …» и «✓ Сдать: …».
+func _refresh_quests() -> void:
+	if _quest_box == null:
+		return
+	for child in _quest_box.get_children():
+		_quest_box.remove_child(child)
+		child.queue_free()
+	var has_any: bool = false
+	if QuestManager != null and _npc != null and is_instance_valid(_npc):
+		var turnin: Array[String] = QuestManager.turnin_for_npc(_npc)
+		for qid in turnin:
+			var q: Dictionary = QuestManager.get_quest(qid)
+			var btn: Button = _make_button("✓ Сдать: %s" % String(q.get("name", qid)), _on_quest_turnin_pressed.bind(qid))
+			btn.custom_minimum_size = Vector2(420, 36)
+			btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			btn.modulate = Color(0.78, 1.0, 0.78)
+			btn.tooltip_text = "Награда: %s" % QuestManager.get_rewards_text(qid)
+			_quest_box.add_child(btn)
+			has_any = true
+		var avail: Array[String] = QuestManager.available_for_npc(_npc)
+		for qid in avail:
+			var q2: Dictionary = QuestManager.get_quest(qid)
+			var btn2: Button = _make_button("! Взять: %s" % String(q2.get("name", qid)), _on_quest_accept_pressed.bind(qid))
+			btn2.custom_minimum_size = Vector2(420, 36)
+			btn2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			btn2.modulate = Color(1.0, 0.92, 0.6)
+			btn2.tooltip_text = String(q2.get("desc", ""))
+			_quest_box.add_child(btn2)
+			has_any = true
+	_quest_title.visible = has_any
+
+
+func _on_quest_accept_pressed(quest_id: String) -> void:
+	if _npc == null or not is_instance_valid(_npc) or QuestManager == null:
+		return
+	if not QuestManager.accept_quest(quest_id):
+		return
+	var q: Dictionary = QuestManager.get_quest(quest_id)
+	_speech_label.text = "«%s»" % String(q.get("text_start", ""))
+	_refresh(false)
+
+
+func _on_quest_turnin_pressed(quest_id: String) -> void:
+	if _npc == null or not is_instance_valid(_npc) or QuestManager == null:
+		return
+	var q: Dictionary = QuestManager.get_quest(quest_id)
+	var reward_text: String = QuestManager.get_rewards_text(quest_id)
+	if not QuestManager.complete_quest(quest_id, _npc):
+		_refresh(false)
+		return
+	_speech_label.text = "«%s»\nНаграда: %s" % [String(q.get("text_done", "")), reward_text]
+	Events.notice.emit("Задание выполнено: %s" % String(q.get("name", quest_id)))
+	_refresh(false)

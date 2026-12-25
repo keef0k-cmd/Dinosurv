@@ -25,6 +25,9 @@ var _ghost_mat: StandardMaterial3D = null
 var _place_valid: bool = false
 var _interact_cooldown: float = 0.0
 var _attack_cooldown: float = 0.0
+var _viewmodel: Node3D = null
+var _viewmodel_item: StringName = &""
+var _viewmodel_camera: Camera3D = null
 
 
 func _ready() -> void:
@@ -36,7 +39,10 @@ func _ready() -> void:
 	_find_hotbar()
 	if needs != null:
 		needs.died.connect(_on_died)
+		needs.changed.connect(refresh_health_bar)
 	_give_starting_coins()
+	setup_combat_fx(2.0)
+	_refresh_held_weapon()
 
 
 ## Новый герой приходит в прошлое с горстью ракушек-монет: торговля должна работать
@@ -102,13 +108,14 @@ func _physics_process(delta: float) -> void:
 	var in_water: bool = is_in_water()
 
 	move_horizontal(direction, delta, speed_mult, false)
+	# Вода и бой: толчок от удара (в воде — тоже), гравитация и прыжок.
 	if in_water:
-		# На поверхности и в глубине — плавание вместо обычного падения.
 		apply_physics_vertical(delta, want_up)
 	else:
 		apply_gravity(delta)
 		if not ui_mode and Input.is_action_just_pressed("jump"):
 			try_jump()
+	apply_knockback(delta)
 	move_and_slide()
 
 	if _camera_rig != null and not _camera_rig.first_person:
@@ -120,6 +127,8 @@ func _physics_process(delta: float) -> void:
 
 	if _placing:
 		_update_ghost()
+
+	_refresh_held_weapon()
 
 	if ui_mode:
 		# Пока открыт интерфейс, держим задержку взаимодействия,
@@ -144,23 +153,117 @@ func _physics_process(delta: float) -> void:
 
 # ---------------------------------------------------------------- Бой
 
+## Урон выбранного в хотбаре оружия; без оружия — кулак (attack_damage).
+func get_attack_damage() -> float:
+	var selected: StringName = get_selected_item_id()
+	if selected != &"" and ItemDB.is_weapon(selected):
+		var d: float = ItemDB.get_weapon_damage(selected)
+		if d > 0.0:
+			return d
+	return attack_damage
+
+
 func _attack() -> void:
 	var target: Node3D = _find_attack_target()
 	if target == null:
 		return
 	_attack_cooldown = attack_interval
+	# Взгляд от первого лица: взмах оружием в руке. Модель для других тоже машет рукой.
+	_play_attack_anim()
+	play_attack_anim()
+	if target.is_in_group("npc") and not bool(target.call("is_hostile_now")):
+		Events.notice.emit("Зачем бить своих? Отношение упало.")
 
-	var damage: float = attack_damage
+	var damage: float = get_attack_damage()
 	damage *= 1.0 + float(get_modifier_total("kill_xp_bonus"))
 
 	if target.has_method("take_damage"):
+		var was_alive: bool = true
+		if target.has_method("is_alive"):
+			was_alive = bool(target.is_alive())
 		target.take_damage(damage, self)
+		# Оружие тупится: тратится 1 единица прочности.
+		var selected: StringName = get_selected_item_id()
+		var sel_class: StringName = ItemDB.get_tool_class(selected) if selected != &"" else &""
+		if sel_class != &"" and inventory != null:
+			inventory.use_tool(sel_class, 1, 1)
 		if target.has_method("is_alive") and not bool(target.is_alive()):
-			add_xp(&"combat", 6.0)
+			if was_alive:
+				add_xp(&"combat", 6.0)
 		else:
 			add_xp(&"combat", 1.0)
 	else:
 		Events.action_failed.emit("Этого нельзя ударить")
+
+
+# ---------------------------------------------------------------- Оружие в руке (вид от первого лица)
+
+## Показывает в руке выбранный в хотбаре инструмент или оружие.
+func _refresh_held_weapon() -> void:
+	if _camera_rig == null or not is_instance_valid(_camera_rig):
+		return
+	var cam: Camera3D = _camera_rig.camera
+	if cam == null or not is_instance_valid(cam):
+		return
+	if cam != _viewmodel_camera:
+		if _viewmodel != null and is_instance_valid(_viewmodel):
+			_viewmodel.queue_free()
+		_viewmodel = null
+		_viewmodel_item = &""
+		_viewmodel_camera = cam
+		_build_viewmodel()
+
+	var selected: StringName = get_selected_item_id()
+	var want: StringName = &""
+	if selected != &"" and ItemDB.is_tool(selected) and ItemDB.get_weapon_class(selected) != &"":
+		want = selected
+	if want == _viewmodel_item:
+		return
+	_viewmodel_item = want
+	_fill_viewmodel(want)
+
+
+func _build_viewmodel() -> void:
+	if _viewmodel_camera == null:
+		return
+	_viewmodel = Node3D.new()
+	_viewmodel.name = "ViewModel"
+	_viewmodel_camera.add_child(_viewmodel)
+	_viewmodel.position = Vector3(0.36, -0.34, -0.62)
+	_viewmodel.rotation_degrees = Vector3(8.0, -18.0, -10.0)
+	_viewmodel_item = &""
+	_fill_viewmodel(&"")
+
+
+func _fill_viewmodel(item_id: StringName) -> void:
+	if _viewmodel == null or not is_instance_valid(_viewmodel):
+		return
+	for child in _viewmodel.get_children():
+		_viewmodel.remove_child(child)
+		child.queue_free()
+	if item_id == &"":
+		return
+	# Кулак: маленький кубик кожи — чтобы было видно, что рука есть.
+	var fist: MeshInstance3D = MeshInstance3D.new()
+	var box: BoxMesh = BoxMesh.new()
+	box.size = Vector3(0.12, 0.12, 0.14)
+	fist.mesh = box
+	var fist_mat: StandardMaterial3D = StandardMaterial3D.new()
+	fist_mat.albedo_color = skin_color
+	SurfaceTextures.make_matte(fist_mat)
+	fist.material_override = fist_mat
+	_viewmodel.add_child(fist)
+	WeaponVisual.build(item_id, _viewmodel, 0.9)
+
+
+## Взмах оружием в руке при ударе.
+func _play_attack_anim() -> void:
+	if _viewmodel == null or not is_instance_valid(_viewmodel):
+		return
+	var tw: Tween = create_tween()
+	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(-35.0, -5.0, 18.0), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(35.0, -25.0, -22.0), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(8.0, -18.0, -10.0), 0.16)
 
 
 ## Ближайшее живое существо под перекрестием.

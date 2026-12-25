@@ -17,6 +17,7 @@
 [ext_resource type="PackedScene" path="res://modules/ui/dialog_panel.tscn" id="15_dialog"]
 [ext_resource type="PackedScene" path="res://modules/village/village.tscn" id="16_village"]
 [ext_resource type="PackedScene" path="res://modules/ui/trade_panel.tscn" id="17_trade"]
+[ext_resource type="PackedScene" path="res://modules/ui/quest_panel.tscn" id="18_quest"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -348,3 +349,5 @@ body_color = Color(0.243, 0.212, 0.188, 1)
 [node name="DialogPanel" parent="." unique_id=1078187987 instance=ExtResource("15_dialog")]
 
 [node name="TradePanel" parent="." unique_id=1535901548 instance=ExtResource("17_trade")]
+
+[node name="QuestPanel" parent="." unique_id=1702660431 instance=ExtResource("18_quest")]

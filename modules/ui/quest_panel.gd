@@ -1,0 +1,463 @@
+class_name QuestPanel
+extends CanvasLayer
+## Журнал заданий на клавише J.
+##
+## Слева — список заданий: «Активные», «Доступные», «Выполненные».
+## Справа — подробности выбранного задания: кто выдал, зачем, что сделать
+## (с прогрессом «сделано / нужно») и что дадут в награду.
+##
+## Кнопка «Взять» доступна, если задание уже готово к выдаче; обычно задания
+## берут и сдают в диалоге с жителем (ПКМ по нему).
+## Esc / J / Tab — закрыть.
+
+enum Filter { ACTIVE, AVAILABLE, DONE }
+
+const FILTER_NAMES: Array[String] = ["Активные", "Доступные", "Выполненные"]
+
+var _root: Control = null
+var _list_box: VBoxContainer = null
+var _detail_title: Label = null
+var _detail_giver: Label = null
+var _detail_desc: Label = null
+var _detail_objectives: VBoxContainer = null
+var _detail_rewards: Label = null
+var _detail_status: Label = null
+var _take_btn: Button = null
+var _filter_bar: HBoxContainer = null
+var _empty_label: Label = null
+
+var _open: bool = false
+var _filter: Filter = Filter.ACTIVE
+var _selected: String = ""
+var _player: Actor = null
+
+
+func _ready() -> void:
+	layer = 18
+	visible = false
+	add_to_group("quest_panel")
+	_build_ui()
+	Events.quest_progress.connect(_on_quest_changed)
+	Events.quest_accepted.connect(_on_quest_changed)
+	Events.quest_completed.connect(_on_quest_changed)
+	Events.inventory_changed.connect(_on_inventory_changed)
+	call_deferred("_find_player")
+
+
+func _find_player() -> void:
+	_player = get_tree().get_first_node_in_group("player") as Actor
+
+
+# ---------------------------------------------------------------- Публичное API
+
+func is_open() -> bool:
+	return _open
+
+
+func open_panel() -> void:
+	_set_open(true)
+
+
+func close_panel() -> void:
+	_set_open(false)
+
+
+# ---------------------------------------------------------------- Построение UI
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.45)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1100, 620)
+	center.add_child(panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	margin.add_child(vbox)
+
+	var header: HBoxContainer = HBoxContainer.new()
+	vbox.add_child(header)
+
+	var title: Label = Label.new()
+	title.text = "Журнал заданий"
+	title.add_theme_font_size_override("font_size", 27)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Закрыть (J)"
+	close_btn.custom_minimum_size = Vector2(150, 38)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.pressed.connect(close_panel)
+	header.add_child(close_btn)
+
+	_filter_bar = HBoxContainer.new()
+	_filter_bar.add_theme_constant_override("separation", 8)
+	vbox.add_child(_filter_bar)
+	for i in range(FILTER_NAMES.size()):
+		_add_filter_button(FILTER_NAMES[i], i)
+
+	var hint: Label = Label.new()
+	hint.text = "Задания берут и сдают в диалоге с жителем (ПКМ по нему). Зелёный значок над жителем — есть что сдать, жёлтый — есть новое задание."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 14)
+	hint.modulate = Color(0.8, 0.82, 0.8)
+	vbox.add_child(hint)
+
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(columns)
+
+	# --- Левая колонка: список ---
+	var left_scroll: ScrollContainer = ScrollContainer.new()
+	left_scroll.custom_minimum_size = Vector2(360, 430)
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(left_scroll)
+
+	_list_box = VBoxContainer.new()
+	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_box.add_theme_constant_override("separation", 6)
+	left_scroll.add_child(_list_box)
+
+	# --- Правая колонка: подробности ---
+	var right_scroll: ScrollContainer = ScrollContainer.new()
+	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(right_scroll)
+
+	var right: VBoxContainer = VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 8)
+	right_scroll.add_child(right)
+
+	_detail_title = Label.new()
+	_detail_title.add_theme_font_size_override("font_size", 25)
+	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right.add_child(_detail_title)
+
+	_detail_giver = Label.new()
+	_detail_giver.add_theme_font_size_override("font_size", 15)
+	_detail_giver.modulate = Color(0.9, 0.85, 0.6)
+	right.add_child(_detail_giver)
+
+	_detail_desc = Label.new()
+	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_desc.add_theme_font_size_override("font_size", 15)
+	_detail_desc.modulate = Color(0.82, 0.85, 0.88)
+	right.add_child(_detail_desc)
+
+	var obj_title: Label = Label.new()
+	obj_title.text = "Что сделать:"
+	obj_title.add_theme_font_size_override("font_size", 17)
+	right.add_child(obj_title)
+
+	_detail_objectives = VBoxContainer.new()
+	_detail_objectives.add_theme_constant_override("separation", 2)
+	right.add_child(_detail_objectives)
+
+	_empty_label = Label.new()
+	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_empty_label.add_theme_font_size_override("font_size", 15)
+	_empty_label.modulate = Color(0.85, 0.82, 0.7)
+	right.add_child(_empty_label)
+
+	_detail_rewards = Label.new()
+	_detail_rewards.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_rewards.add_theme_font_size_override("font_size", 15)
+	_detail_rewards.modulate = Color(0.78, 0.95, 0.78)
+	right.add_child(_detail_rewards)
+
+	_detail_status = Label.new()
+	_detail_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_status.add_theme_font_size_override("font_size", 16)
+	right.add_child(_detail_status)
+
+	_take_btn = Button.new()
+	_take_btn.text = "Взять задание"
+	_take_btn.custom_minimum_size = Vector2(200, 42)
+	_take_btn.focus_mode = Control.FOCUS_NONE
+	_take_btn.pressed.connect(_on_take_pressed)
+	right.add_child(_take_btn)
+
+
+func _add_filter_button(text: String, index: int) -> void:
+	var btn: Button = Button.new()
+	btn.text = text
+	btn.custom_minimum_size = Vector2(160, 34)
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.pressed.connect(_set_filter.bind(index))
+	_filter_bar.add_child(btn)
+
+
+func _set_filter(index: int) -> void:
+	_filter = index
+	if _filter_bar != null:
+		for i in range(_filter_bar.get_child_count()):
+			var btn: Button = _filter_bar.get_child(i) as Button
+			if btn == null:
+				continue
+			btn.modulate = Color(1, 1, 1) if i == index else Color(0.7, 0.7, 0.72)
+	_rebuild()
+
+
+# ---------------------------------------------------------------- Ввод
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("quests"):
+		if _open:
+			_set_open(false)
+		elif _can_open():
+			_set_open(true)
+		get_viewport().set_input_as_handled()
+		return
+	if _open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory")
+			or event.is_action_pressed("skills")):
+		_set_open(false)
+		get_viewport().set_input_as_handled()
+
+
+## Не открываться поверх других окон.
+func _can_open() -> bool:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if node is CanvasLayer and (node as CanvasLayer).visible:
+				return false
+	return true
+
+
+func _set_open(value: bool) -> void:
+	if value and _open_other_panel():
+		return
+	_open = value
+	visible = _open
+	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	if rig != null:
+		if _open:
+			rig.hold_ui(self)
+		else:
+			rig.release_ui(self)
+	if _open:
+		if _player == null:
+			_find_player()
+		_repick_selection()
+		_rebuild()
+
+
+func _open_other_panel() -> bool:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel"]:
+		for node in get_tree().get_nodes_in_group(group):
+			if node is CanvasLayer and (node as CanvasLayer).visible:
+				return true
+	return false
+
+
+# ---------------------------------------------------------------- Список
+
+func _quests_for_filter() -> Array[String]:
+	var result: Array[String] = []
+	if QuestManager == null:
+		return result
+	match _filter:
+		Filter.ACTIVE:
+			return QuestManager.get_active_quests()
+		Filter.AVAILABLE:
+			for q in QuestManager.get_all_quests():
+				var qid: String = String(q.get("id", ""))
+				if QuestManager.can_accept(qid):
+					result.append(qid)
+			return result
+		Filter.DONE:
+			return QuestManager.get_completed_quests()
+	return result
+
+
+func _repick_selection() -> void:
+	var ids: Array[String] = _quests_for_filter()
+	if ids.is_empty():
+		_selected = ""
+		return
+	if not ids.has(_selected):
+		_selected = ids[0]
+
+
+func _rebuild() -> void:
+	if _list_box == null or QuestManager == null:
+		return
+	for child in _list_box.get_children():
+		_list_box.remove_child(child)
+		child.queue_free()
+
+	var ids: Array[String] = _quests_for_filter()
+	if ids.is_empty():
+		var empty: Label = Label.new()
+		match _filter:
+			Filter.ACTIVE:
+				empty.text = "Пока нет взятых заданий. Поговорите с жителями племени (ПКМ)."
+			Filter.AVAILABLE:
+				empty.text = "Новых заданий нет — растите навыки и общайтесь с жителями."
+			Filter.DONE:
+				empty.text = "Пока ничего не сдано."
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty.add_theme_font_size_override("font_size", 15)
+		empty.modulate = Color(0.85, 0.85, 0.8)
+		_list_box.add_child(empty)
+		_selected = ""
+	else:
+		for qid in ids:
+			_list_box.add_child(_build_list_row(qid))
+		if _selected == "" or not ids.has(_selected):
+			_selected = ids[0]
+
+	_refresh_details()
+
+
+func _build_list_row(quest_id: String) -> Button:
+	var q: Dictionary = QuestManager.get_quest(quest_id)
+	var btn: Button = Button.new()
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.custom_minimum_size = Vector2(340, 48)
+	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn.add_theme_font_size_override("font_size", 15)
+
+	var mark: String = ""
+	var suffix: String = ""
+	if QuestManager.is_completed(quest_id):
+		mark = "✓ "
+	elif QuestManager.is_active(quest_id):
+		if QuestManager.is_quest_ready(quest_id):
+			mark = "◎ "
+			suffix = "  — можно сдать"
+		else:
+			mark = "• "
+	else:
+		mark = "! "
+		suffix = "  — доступно"
+	btn.text = "%s%s%s" % [mark, String(q.get("name", quest_id)), suffix]
+	btn.modulate = Color(1, 1, 1) if quest_id == _selected else Color(0.78, 0.78, 0.8)
+	btn.pressed.connect(_select_quest.bind(quest_id))
+	return btn
+
+
+func _select_quest(quest_id: String) -> void:
+	_selected = quest_id
+	_rebuild()
+
+
+# ---------------------------------------------------------------- Подробности
+
+func _refresh_details() -> void:
+	if QuestManager == null:
+		return
+	if _detail_objectives != null:
+		for child in _detail_objectives.get_children():
+			_detail_objectives.remove_child(child)
+			child.queue_free()
+
+	if _selected == "":
+		_detail_title.text = ""
+		_detail_giver.text = ""
+		_detail_desc.text = ""
+		_detail_rewards.text = ""
+		_detail_status.text = ""
+		_take_btn.visible = false
+		if _empty_label != null:
+			_empty_label.visible = false
+		return
+
+	var q: Dictionary = QuestManager.get_quest(_selected)
+	_detail_title.text = String(q.get("name", _selected))
+	var giver: String = QuestManager.get_giver_text(_selected)
+	var era_id: String = String(q.get("era", "stone_age"))
+	var era_name: String = EpochManager.get_epoch_name_by_id(era_id) if EpochManager != null else era_id
+	_detail_giver.text = "Выдаёт: %s  ·  Эпоха: %s" % [giver, era_name]
+	_detail_desc.text = String(q.get("desc", ""))
+	if _empty_label != null:
+		_empty_label.visible = false
+
+	var objectives: Array = QuestManager.get_objective_lines(_selected)
+	for line in objectives:
+		var row: Label = Label.new()
+		var current: int = int(line.get("current", 0))
+		var need: int = int(line.get("need", 1))
+		var done: bool = bool(line.get("done", false))
+		var prefix: String = "✓ " if done else "• "
+		row.text = "%s%s   (%d/%d)" % [prefix, String(line.get("text", "")), current, need]
+		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		row.add_theme_font_size_override("font_size", 16)
+		row.modulate = Color(0.72, 1.0, 0.72) if done else Color(0.95, 0.95, 0.92)
+		_detail_objectives.add_child(row)
+
+	_detail_rewards.text = "Награда: " + QuestManager.get_rewards_text(_selected)
+
+	var status: String = ""
+	var color: Color = Color(0.9, 0.9, 0.9)
+	if QuestManager.is_completed(_selected):
+		status = "Задание выполнено."
+		color = Color(0.72, 1.0, 0.72)
+	elif QuestManager.is_active(_selected):
+		if QuestManager.is_quest_ready(_selected):
+			status = "Всё сделано! Сдайте задание: поговорите с %s." % giver
+			color = Color(0.72, 1.0, 0.72)
+		else:
+			status = "В процессе. Сдать задание можно у %s." % giver
+			color = Color(0.95, 0.92, 0.75)
+	else:
+		var reason: String = QuestManager.get_lock_reason(_selected)
+		if reason == "":
+			status = "Задание готово к выдаче — возьмите его в диалоге с %s." % giver
+			color = Color(0.95, 0.92, 0.75)
+		else:
+			status = "Закрыто: %s" % reason
+			color = Color(1.0, 0.78, 0.68)
+	_detail_status.text = status
+	_detail_status.modulate = color
+
+	_take_btn.visible = QuestManager.can_accept(_selected)
+	_take_btn.disabled = not QuestManager.can_accept(_selected)
+
+
+# ---------------------------------------------------------------- Кнопка «Взять»
+
+func _on_take_pressed() -> void:
+	if _selected == "" or QuestManager == null:
+		return
+	if not QuestManager.accept_quest(_selected):
+		return
+	Events.notice.emit("Задание взято: %s" % String(QuestManager.get_quest(_selected).get("name", "")))
+	_set_filter(int(Filter.ACTIVE))
+
+
+# ---------------------------------------------------------------- События
+
+func _on_quest_changed(_quest_id: String) -> void:
+	if _open:
+		_repick_selection()
+		_rebuild()
+
+
+func _on_inventory_changed() -> void:
+	if _open and _filter == Filter.ACTIVE:
+		_rebuild()

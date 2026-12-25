@@ -45,6 +45,14 @@ signal trade_completed(npc: Node, item_id: StringName, count: int, bought: bool)
 ## Житель принёс ресурсы на склад деревни.
 signal village_resource_delivered(village: Node, item_id: StringName, count: int)
 
+# --- Задания (квесты) ---
+## Задание взято.
+signal quest_accepted(quest_id: String)
+## Задание сдано.
+signal quest_completed(quest_id: String)
+## Условия задания изменились (quest_id пустой — перерисовать всё).
+signal quest_progress(quest_id: String)
+
 # --- Существа и охота ---
 signal creature_killed(creature_id: StringName, killer: Node)
 signal creature_spawned(creature: Node)

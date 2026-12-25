@@ -5,9 +5,17 @@ extends RefCounted
 ## меняются только цвета и пропорции.
 ##
 ## Ноги стоят на y = 0, лицо смотрит в +Z — так же, как поворачивает Actor.
+##
+## Руки висят на шарнирах (Node3D), поэтому их можно поворачивать —
+## так делается анимация удара: поворот шарнира «ArmRightPivot».
+## В правой руке есть пустой узел «HandRight»: к нему цепляется оружие
+## (WeaponVisual), и оно двигается вместе с рукой.
 
 const FEET_Y: float = 0.0
 const TOTAL_HEIGHT: float = 1.5
+## Где находится правый плечевой шарнир (относительно ступней).
+const SHOULDER_RIGHT: Vector3 = Vector3(0.27, 1.02, 0.0)
+const SHOULDER_LEFT: Vector3 = Vector3(-0.27, 1.02, 0.0)
 
 
 static func build(
@@ -32,13 +40,27 @@ static func build(
 	# Туловище.
 	_add_box(root, Vector3(0.42, 0.48, 0.25), Vector3(0.0, 0.78, 0.0), body_mat)
 
-	# Руки.
+	# Левая рука — простая, не двигается.
 	_add_box(root, Vector3(0.12, 0.44, 0.13), Vector3(-0.27, 0.80, 0.0), body_mat)
-	_add_box(root, Vector3(0.12, 0.44, 0.13), Vector3(0.27, 0.80, 0.0), body_mat)
-
-	# Кисти.
 	_add_box(root, Vector3(0.11, 0.11, 0.11), Vector3(-0.27, 0.52, 0.0), skin_mat)
-	_add_box(root, Vector3(0.11, 0.11, 0.11), Vector3(0.27, 0.52, 0.0), skin_mat)
+
+	# Правая рука на шарнире: плечо сверху, кисть снизу.
+	var shoulder: Node3D = Node3D.new()
+	shoulder.name = "ArmRightPivot"
+	shoulder.position = SHOULDER_RIGHT
+	root.add_child(shoulder)
+
+	var arm: Node3D = Node3D.new()
+	arm.name = "ArmRight"
+	shoulder.add_child(arm)
+	_add_box(arm, Vector3(0.12, 0.44, 0.13), Vector3(0.0, -0.22, 0.0), body_mat)
+	_add_box(arm, Vector3(0.11, 0.11, 0.11), Vector3(0.0, -0.50, 0.0), skin_mat)
+
+	# Точка крепления оружия — в кисти.
+	var hand: Node3D = Node3D.new()
+	hand.name = "HandRight"
+	hand.position = Vector3(0.0, -0.50, 0.0)
+	arm.add_child(hand)
 
 	# Голова и волосы.
 	var head: MeshInstance3D = _add_sphere(root, 0.17, Vector3(0.0, 1.16, 0.0), skin_mat)
@@ -52,6 +74,20 @@ static func build(
 		root.scale = Vector3.ONE * scale_factor
 		root.position.y = FEET_Y
 	return root
+
+
+## Найти шарнир правой руки в готовой модели (null, если модели нет).
+static func find_arm_pivot(visual: Node3D) -> Node3D:
+	if visual == null:
+		return null
+	return visual.find_child("ArmRightPivot", true, false) as Node3D
+
+
+## Найти кисть правой руки (куда цепляется оружие).
+static func find_hand(visual: Node3D) -> Node3D:
+	if visual == null:
+		return null
+	return visual.find_child("HandRight", true, false) as Node3D
 
 
 static func _material(color: Color) -> StandardMaterial3D:

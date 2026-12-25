@@ -96,6 +96,28 @@ func get_tool_class(item_id: StringName) -> StringName:
 	return StringName(String(get_item(item_id).get("tool_class", "")))
 
 
+## Вид оружия для модели в руке: "club", "spear", "knife", "axe", "pickaxe".
+## Если weapon_class нет — берётся tool_class (у топора и кирки они совпадают).
+func get_weapon_class(item_id: StringName) -> StringName:
+	var item: Dictionary = get_item(item_id)
+	var cls: String = String(item.get("weapon_class", ""))
+	if cls == "":
+		cls = String(item.get("tool_class", ""))
+	return StringName(cls)
+
+
+## Урон оружия за один удар. 0 — это не оружие, бьём кулаком.
+func get_weapon_damage(item_id: StringName) -> float:
+	return float(get_item(item_id).get("damage", 0.0))
+
+
+## Является ли предмет оружием/инструментом, который можно взять в руку.
+func is_weapon(item_id: StringName) -> bool:
+	if not is_tool(item_id):
+		return false
+	return get_weapon_class(item_id) != &""
+
+
 func get_tool_tier(item_id: StringName) -> int:
 	return int(get_item(item_id).get("tier", 0))
 

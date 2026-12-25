@@ -79,6 +79,7 @@ var loot: Dictionary = {}
 var body_scale: float = 1.0
 
 var _alive: bool = true
+var _pending_killer: Node = null
 var _hostile_start: bool = false
 var _home: Vector3 = Vector3.ZERO
 var _wander_target: Vector3 = Vector3.ZERO
@@ -95,6 +96,8 @@ var _depot_target: Node3D = null
 var _dialog_partner: Actor = null
 var _fight_target: Actor = null
 var _small_talk_index: int = 0
+var _quest_marker: Label3D = null
+var _quest_marker_timer: float = 0.0
 
 
 ## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
@@ -112,6 +115,7 @@ func _ready() -> void:
 	_build_visual()
 	if needs != null:
 		needs.died.connect(_on_needs_died)
+		needs.changed.connect(refresh_health_bar)
 	add_to_group("npc_" + faction)
 	_enter_state(State.IDLE)
 
@@ -187,6 +191,72 @@ func _build_visual() -> void:
 	for child in visual.get_children():
 		child.queue_free()
 	HumanoidVisual.build(visual, body_color, skin_color, body_scale)
+	_build_quest_marker()
+	# Полоска здоровья над головой и правая рука для анимации удара.
+	setup_combat_fx(1.9 + 0.45 * body_scale)
+	_equip_weapon()
+
+
+## Оружие в правой руке: воин — дубина, налётчик — топор, громила — тяжёлая дубина,
+## охотник — копьё, остальные — нож. Живёт вместе с рукой, поэтому машет при ударе.
+func _equip_weapon() -> void:
+	var hand: Node3D = HumanoidVisual.find_hand(visual)
+	if hand == null:
+		return
+	var weapon_id: StringName = _weapon_for_npc()
+	if weapon_id == &"":
+		return
+	WeaponVisual.build(weapon_id, hand)
+
+
+func _weapon_for_npc() -> StringName:
+	match String(npc_id):
+		"warrior":
+			return &"club"
+		"raider":
+			return &"stone_axe"
+		"raider_brute":
+			return &"club"
+		"caveman_hunter":
+			return &"spear"
+		"caveman", "caveman_wary", "tribesman", "shaman", "trader", "elder":
+			return &"stone_knife"
+	return &""
+
+
+## Значок над головой: жёлтый «!» — есть новое задание, зелёный «✓» — можно сдать.
+func _build_quest_marker() -> void:
+	_quest_marker = Label3D.new()
+	_quest_marker.name = "QuestMarker"
+	_quest_marker.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_quest_marker.font_size = 96
+	_quest_marker.pixel_size = 0.006
+	_quest_marker.outline_size = 20
+	_quest_marker.outline_modulate = Color(0.08, 0.06, 0.04)
+	_quest_marker.no_depth_test = false
+	_quest_marker.position = Vector3(0.0, 2.15 + 0.2 * body_scale, 0.0)
+	_quest_marker.visible = false
+	add_child(_quest_marker)
+	_update_quest_marker()
+	_quest_marker_timer = 0.5
+
+
+func _update_quest_marker() -> void:
+	if _quest_marker == null:
+		return
+	if QuestManager == null or not _alive or not _is_village_member():
+		_quest_marker.visible = false
+		return
+	if QuestManager.has_turnin_for(self):
+		_quest_marker.text = "✓"
+		_quest_marker.modulate = Color(0.55, 1.0, 0.55)
+		_quest_marker.visible = true
+	elif QuestManager.has_available_for(self) and not is_hostile_now():
+		_quest_marker.text = "!"
+		_quest_marker.modulate = Color(1.0, 0.88, 0.35)
+		_quest_marker.visible = true
+	else:
+		_quest_marker.visible = false
 
 
 func _enter_state(new_state: int) -> void:
@@ -506,9 +576,17 @@ func get_small_talk() -> String:
 func take_damage(amount: float, from: Node = null) -> void:
 	if not _alive or amount <= 0.0:
 		return
+	_pending_killer = from
 	if needs != null:
 		needs.damage(amount)
+	_pending_killer = null
+	if not _alive:
+		return
+	refresh_health_bar()
+	flash_damage()
 	_agro_timer = 8.0
+	if from is Node3D:
+		push_from((from as Node3D).global_position, 5.5)
 	if from is Actor:
 		_fight_target = from as Actor
 		add_attitude(-25 - int(amount))
@@ -522,7 +600,9 @@ func take_damage(amount: float, from: Node = null) -> void:
 
 
 func _on_needs_died() -> void:
-	_die(null)
+	var killer: Node = _pending_killer
+	_pending_killer = null
+	_die(killer)
 
 
 func _die(killer: Node) -> void:
@@ -556,11 +636,16 @@ func _physics_process(delta: float) -> void:
 	_state_timer = maxf(0.0, _state_timer - delta)
 	_work_timer = maxf(0.0, _work_timer - delta)
 	_agro_timer = maxf(0.0, _agro_timer - delta)
+	_quest_marker_timer -= delta
+	if _quest_marker_timer <= 0.0:
+		_quest_marker_timer = 0.5
+		_update_quest_marker()
 	_think_timer -= delta
 	if _think_timer <= 0.0:
 		_think_timer = 0.35
 		_think(0.35)
 	_act(delta)
+	apply_knockback(delta)
 	apply_gravity(delta)
 	move_and_slide()
 
@@ -1146,9 +1231,14 @@ func _do_attack(target: Actor) -> void:
 	if _attack_timer > 0.0 or target == null:
 		return
 	_attack_timer = attack_interval
+	play_attack_anim()
 	if target.needs != null:
 		target.needs.damage(damage)
 		Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(damage)])
+		if target.has_method("flash_damage"):
+			target.call("flash_damage")
+		if target.has_method("push_from"):
+			target.call("push_from", global_position, 4.5)
 	add_xp(&"combat", 1.0)
 
 
@@ -1212,3 +1302,4 @@ func load_save_data(data: Dictionary) -> void:
 		_enter_state(State.IDLE)
 		_state_timer = 0.0
 	velocity = Vector3.ZERO
+	refresh_health_bar()
