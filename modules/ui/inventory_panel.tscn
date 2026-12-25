@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://kxms75dx5xog"]
+
+[ext_resource type="Script" uid="uid://c4gdbugsgm7y0" path="res://modules/ui/inventory_panel.gd" id="1_invpn"]
+
+[node name="InventoryPanel" type="CanvasLayer" unique_id=1693164299]
+script = ExtResource("1_invpn")

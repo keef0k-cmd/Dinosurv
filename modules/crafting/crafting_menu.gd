@@ -1,0 +1,526 @@
+extends CanvasLayer
+## Меню крафта по центру экрана + мини-игра «ковка в ритм».
+## C — открыть/закрыть меню (работа руками, станция "hand").
+## ПКМ по станции (пилорама, позже верстак/печь) — open_at_station("sawmill").
+## ПРОБЕЛ — удар в мини-игре, Esc или C — отмена/закрыть.
+
+const WORK_ACTION := "craft_hit"
+const PERFECT_WINDOW := 0.08
+const GOOD_WINDOW := 0.20
+
+var _center: CenterContainer
+var _panel: PanelContainer
+var _title_label: Label
+var _station_label: Label
+var _list: VBoxContainer
+var _feedback: Label
+var _open: bool = false
+var _active_station: String = "hand"
+var _player: Actor = null
+var _refresh_queued: bool = false
+
+# --- Мини-игра ---
+var _work_panel: PanelContainer
+var _work_title: Label
+var _work_step_label: Label
+var _work_result_label: Label
+var _work_hint: Label
+var _track: Control
+var _marker: ColorRect
+var _working: bool = false
+var _active_recipe: StringName = &""
+var _steps_total: int = 0
+var _step_index: int = 0
+var _score: int = 0
+var _marker_pos: float = 0.0
+var _marker_dir: float = 1.0
+var _marker_speed: float = 0.9
+
+
+func _ready() -> void:
+	GameInput.ensure_defaults()
+	add_to_group("crafting_menu")
+	layer = 20
+	visible = false
+	_build_ui()
+	Events.inventory_changed.connect(_request_refresh)
+	Events.skill_level_changed.connect(_on_skill_level_changed)
+	call_deferred("_find_player")
+
+
+func _find_player() -> void:
+	_player = get_tree().get_first_node_in_group("player") as Actor
+
+
+# ---------------------------------------------------------------- Публичное API
+
+## Открыть меню в режиме станции (вызывается станцией по ПКМ).
+func open_at_station(station_id: String) -> void:
+	if _working:
+		_cancel_work()
+	_active_station = station_id
+	_set_open(true)
+
+
+func is_open_at(station_id: String) -> bool:
+	return _open and _active_station == station_id
+
+
+func get_active_station() -> String:
+	return _active_station
+
+
+# ---------------------------------------------------------------- Построение UI
+
+func _build_ui() -> void:
+	_center = CenterContainer.new()
+	add_child(_center)
+	_center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	_build_list_panel()
+	_build_work_panel()
+
+
+func _build_list_panel() -> void:
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(900, 620)
+	_center.add_child(_panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	_panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 8)
+	margin.add_child(vbox)
+
+	_title_label = Label.new()
+	_title_label.text = "Крафт"
+	_title_label.add_theme_font_size_override("font_size", 28)
+	vbox.add_child(_title_label)
+
+	_station_label = Label.new()
+	_station_label.add_theme_font_size_override("font_size", 18)
+	_station_label.modulate = Color(0.85, 0.9, 0.95)
+	vbox.add_child(_station_label)
+
+	var hint: Label = Label.new()
+	hint.text = "C — закрыть.  Нажми «Создать» — начнётся ковка: бей по заготовке в ритм (ПРОБЕЛ). Точные удары повышают качество."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 16)
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	vbox.add_child(hint)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(840, 420)
+	vbox.add_child(scroll)
+
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", 8)
+	scroll.add_child(_list)
+
+	_feedback = Label.new()
+	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback.add_theme_font_size_override("font_size", 18)
+	_feedback.modulate = Color(1.0, 0.9, 0.6)
+	vbox.add_child(_feedback)
+
+
+func _build_work_panel() -> void:
+	_work_panel = PanelContainer.new()
+	_work_panel.custom_minimum_size = Vector2(840, 380)
+	_work_panel.visible = false
+	_center.add_child(_work_panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 22)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 22)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	_work_panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 14)
+	margin.add_child(vbox)
+
+	_work_title = Label.new()
+	_work_title.add_theme_font_size_override("font_size", 26)
+	vbox.add_child(_work_title)
+
+	_work_step_label = Label.new()
+	_work_step_label.add_theme_font_size_override("font_size", 20)
+	vbox.add_child(_work_step_label)
+
+	_track = Control.new()
+	_track.custom_minimum_size = Vector2(720, 48)
+	_track.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_track.clip_contents = true
+	vbox.add_child(_track)
+
+	var bg: ColorRect = ColorRect.new()
+	bg.color = Color(0.14, 0.15, 0.17)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_track.add_child(bg)
+
+	_add_track_zone(0.30, 0.70, Color(0.85, 0.72, 0.25, 0.85))
+	_add_track_zone(0.42, 0.58, Color(0.35, 0.82, 0.42, 0.95))
+
+	_marker = ColorRect.new()
+	_marker.color = Color("#F5F7FF")
+	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker.anchor_left = 0.0
+	_marker.anchor_right = 0.0
+	_marker.anchor_top = 0.0
+	_marker.anchor_bottom = 1.0
+	_marker.offset_left = 0.0
+	_marker.offset_right = 10.0
+	_marker.offset_top = 0.0
+	_marker.offset_bottom = 0.0
+	_track.add_child(_marker)
+
+	_work_result_label = Label.new()
+	_work_result_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_work_result_label.add_theme_font_size_override("font_size", 22)
+	vbox.add_child(_work_result_label)
+
+	_work_hint = Label.new()
+	_work_hint.text = "ПРОБЕЛ — ударить.  Зелёная зона — идеально, жёлтая — нормально, мимо — брак.  Esc / C — отмена, материалы не тратятся."
+	_work_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_work_hint.add_theme_font_size_override("font_size", 16)
+	_work_hint.modulate = Color(0.8, 0.8, 0.8)
+	vbox.add_child(_work_hint)
+
+	var cancel_btn: Button = Button.new()
+	cancel_btn.text = "Отмена"
+	cancel_btn.custom_minimum_size = Vector2(160, 40)
+	cancel_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cancel_btn.pressed.connect(_cancel_work)
+	vbox.add_child(cancel_btn)
+
+
+func _add_track_zone(left_anchor: float, right_anchor: float, color: Color) -> void:
+	var rect: ColorRect = ColorRect.new()
+	rect.color = color
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.anchor_left = left_anchor
+	rect.anchor_right = right_anchor
+	rect.anchor_top = 0.0
+	rect.anchor_bottom = 1.0
+	rect.offset_left = 0.0
+	rect.offset_right = 0.0
+	rect.offset_top = 0.0
+	rect.offset_bottom = 0.0
+	_track.add_child(rect)
+
+
+# ---------------------------------------------------------------- Ввод и процесс
+
+func _process(delta: float) -> void:
+	if not _working:
+		return
+	_marker_pos += _marker_dir * _marker_speed * delta
+	if _marker_pos >= 1.0:
+		_marker_pos = 1.0
+		_marker_dir = -1.0
+	elif _marker_pos <= 0.0:
+		_marker_pos = 0.0
+		_marker_dir = 1.0
+
+	if _track != null and _marker != null and _track.size.x > 20.0:
+		var usable: float = maxf(1.0, _track.size.x - _marker.size.x)
+		_marker.position.x = _marker_pos * usable
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _working:
+		if event.is_action_pressed(WORK_ACTION):
+			_do_hit()
+			get_viewport().set_input_as_handled()
+			return
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("craft"):
+			_cancel_work()
+			get_viewport().set_input_as_handled()
+			return
+		return
+
+	if event.is_action_pressed("craft"):
+		if _open:
+			_set_open(false)
+		else:
+			_active_station = "hand"
+			_set_open(true)
+		get_viewport().set_input_as_handled()
+		return
+	if _open and event.is_action_pressed("ui_cancel"):
+		_set_open(false)
+		get_viewport().set_input_as_handled()
+
+
+func _set_open(value: bool) -> void:
+	if not value and _working:
+		_cancel_work()
+	_open = value
+	visible = _open
+	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	if rig != null:
+		if _open:
+			rig.hold_ui(self)
+		else:
+			rig.release_ui(self)
+	if _open:
+		if _player == null:
+			_find_player()
+		_feedback.text = ""
+		_panel.visible = true
+		_work_panel.visible = false
+		_update_header()
+		_refresh()
+	else:
+		_working = false
+		_active_station = "hand"
+		_panel.visible = true
+		_work_panel.visible = false
+
+
+func _update_header() -> void:
+	if _title_label != null:
+		if _active_station == "hand":
+			_title_label.text = "Крафт"
+		else:
+			_title_label.text = "Работа на станции"
+	if _station_label != null:
+		_station_label.text = "Станция: %s" % RecipeDB.get_station_name(_active_station)
+
+
+# ---------------------------------------------------------------- Список рецептов
+
+func _request_refresh() -> void:
+	if not _open or _refresh_queued or _working:
+		return
+	_refresh_queued = true
+	call_deferred("_do_deferred_refresh")
+
+
+func _do_deferred_refresh() -> void:
+	_refresh_queued = false
+	if _open and not _working:
+		_refresh()
+
+
+func _on_skill_level_changed(_skill_id, _level) -> void:
+	_request_refresh()
+
+
+func _refresh() -> void:
+	if _player == null:
+		_find_player()
+	for child in _list.get_children():
+		_list.remove_child(child)
+		child.queue_free()
+	if _player == null:
+		return
+	for r in RecipeDB.get_all():
+		_list.add_child(_build_recipe_row(r))
+
+
+func _build_recipe_row(r: Dictionary) -> Control:
+	var row: PanelContainer = PanelContainer.new()
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	row.add_child(margin)
+
+	var hbox: HBoxContainer = HBoxContainer.new()
+	hbox.add_theme_constant_override("separation", 12)
+	margin.add_child(hbox)
+
+	var info: VBoxContainer = VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hbox.add_child(info)
+
+	var out: Dictionary = r["output"]
+	var station: String = String(r["station"])
+	var station_suffix: String = ""
+	if station != "hand":
+		station_suffix = "  [%s]" % RecipeDB.get_station_name(station)
+
+	var title: Label = Label.new()
+	title.text = "%s  →  %s ×%d%s" % [
+		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix
+	]
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title.add_theme_font_size_override("font_size", 20)
+	info.add_child(title)
+
+	var inputs: Label = Label.new()
+	inputs.text = "Нужно: " + _format_inputs(r)
+	inputs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	inputs.add_theme_font_size_override("font_size", 16)
+	info.add_child(inputs)
+
+	var reason: String = RecipeDB.get_block_reason(r["id"], _player.inventory, _player.skills, _active_station)
+	var status: Label = Label.new()
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.add_theme_font_size_override("font_size", 16)
+	if reason == "":
+		status.text = "Можно создать — ударов: %d, сложность %.1f" % [
+			RecipeDB.get_work_steps(r["id"]), RecipeDB.get_work_difficulty(r["id"])
+		]
+		status.modulate = Color(0.72, 1.0, 0.72)
+	else:
+		status.text = reason
+		status.modulate = Color(1.0, 0.75, 0.65)
+	info.add_child(status)
+
+	var button: Button = Button.new()
+	button.text = "Создать"
+	button.custom_minimum_size = Vector2(120, 44)
+	button.disabled = (reason != "")
+	button.pressed.connect(_on_start_pressed.bind(r["id"]))
+	hbox.add_child(button)
+
+	return row
+
+
+func _format_inputs(r: Dictionary) -> String:
+	var parts: Array[String] = []
+	for item_id in r["inputs"].keys():
+		var need: int = int(r["inputs"][item_id])
+		var have: int = 0
+		if _player != null and _player.inventory != null:
+			have = _player.inventory.get_count(item_id)
+		parts.append("%s %d (есть %d)" % [ItemDB.get_item_name(item_id), need, have])
+	return ", ".join(parts)
+
+
+# ---------------------------------------------------------------- Мини-игра
+
+func _on_start_pressed(recipe_id: StringName) -> void:
+	_start_work(recipe_id)
+
+
+func _start_work(recipe_id: StringName) -> void:
+	if _player == null:
+		return
+	var reason: String = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, _active_station)
+	if reason != "":
+		_feedback.text = reason
+		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		return
+
+	var r: Dictionary = RecipeDB.get_recipe(recipe_id)
+	_active_recipe = recipe_id
+	_steps_total = RecipeDB.get_work_steps(recipe_id)
+	_step_index = 0
+	_score = 0
+	_marker_pos = 0.0
+	_marker_dir = 1.0
+	_marker_speed = 0.75 + 0.30 * RecipeDB.get_work_difficulty(recipe_id)
+	_working = true
+
+	_panel.visible = false
+	_work_panel.visible = true
+
+	_work_title.text = "Работа: %s" % String(r.get("name", ""))
+	_work_step_label.text = "Удар %d из %d" % [1, _steps_total]
+	_work_result_label.text = ""
+	_work_result_label.modulate = Color(1, 1, 1)
+
+
+func _do_hit() -> void:
+	if not _working:
+		return
+
+	var distance: float = absf(_marker_pos - 0.5)
+	var points: int = 0
+	var note: String = "Мимо"
+	var note_color: Color = Color(1.0, 0.7, 0.6)
+
+	if distance <= PERFECT_WINDOW:
+		points = 3
+		note = "Идеально!"
+		note_color = Color(0.70, 1.0, 0.72)
+	elif distance <= GOOD_WINDOW:
+		points = 2
+		note = "Хорошо"
+		note_color = Color(1.0, 0.93, 0.65)
+
+	_score += points
+	_step_index += 1
+	_marker_pos = 0.0
+	_marker_dir = 1.0
+	_marker_speed *= 1.06
+
+	if _step_index >= _steps_total:
+		_work_result_label.text = note
+		_work_result_label.modulate = note_color
+		_finish_work()
+		return
+
+	_work_step_label.text = "Удар %d из %d" % [_step_index + 1, _steps_total]
+	_work_result_label.text = note
+	_work_result_label.modulate = note_color
+
+
+func _finish_work() -> void:
+	_working = false
+	var recipe_id: StringName = _active_recipe
+	_active_recipe = &""
+	var recipe: Dictionary = RecipeDB.get_recipe(recipe_id)
+
+	var max_score: float = float(_steps_total * 3)
+	var raw_quality: float = 0.0
+	if max_score > 0.0:
+		raw_quality = float(_score) / max_score * 100.0
+
+	var skill_bonus: float = 0.0
+	if _player != null and _player.skills != null:
+		skill_bonus = float(_player.skills.get_level(&"crafting")) * 2.0
+
+	var quality: int = clampi(int(round(raw_quality + skill_bonus)), 0, 100)
+
+	_work_panel.visible = false
+	_panel.visible = true
+
+	var ok: bool = RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, _active_station, quality)
+	if not ok:
+		_feedback.text = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, _active_station)
+		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		_request_refresh()
+		return
+
+	var out: Dictionary = recipe.get("output", {})
+	var item_id: StringName = out.get("item", &"")
+	if ItemDB.is_tool(item_id):
+		var max_dur: int = ItemDB.get_max_durability(item_id)
+		var durability: int = maxi(1, int(round(float(max_dur) * (0.6 + 0.4 * float(quality) / 100.0))))
+		_feedback.text = "Создано: %s — качество %d%%, прочность %d/%d" % [
+			ItemDB.get_item_name(item_id), quality, durability, max_dur
+		]
+	else:
+		_feedback.text = "Создано: %s — качество %d%%" % [
+			ItemDB.get_item_name(item_id), quality
+		]
+	_feedback.modulate = Color(0.72, 1.0, 0.72)
+	_request_refresh()
+
+
+func _cancel_work() -> void:
+	if not _working:
+		return
+	_working = false
+	_active_recipe = &""
+	_work_panel.visible = false
+	_panel.visible = true
+	_feedback.text = "Работа отменена — материалы не потрачены."
+	_feedback.modulate = Color(1.0, 0.9, 0.6)
+	_request_refresh()

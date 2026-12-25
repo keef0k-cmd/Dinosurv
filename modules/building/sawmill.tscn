@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://dn7fml1lralxk"]
+
+[ext_resource type="Script" uid="uid://bihjcx5imv0j7" path="res://modules/building/sawmill.gd" id="1_kwnou"]
+
+[node name="Sawmill" type="StaticBody3D" unique_id=1228277083]
+script = ExtResource("1_kwnou")
+display_name = "Пилорама"

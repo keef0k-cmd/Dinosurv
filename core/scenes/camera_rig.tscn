@@ -1,0 +1,14 @@
+[gd_scene format=3 uid="uid://56klbttay7mx"]
+
+[ext_resource type="Script" uid="uid://dbprc42y0w2ma" path="res://core/scripts/camera_rig.gd" id="1_gsthh"]
+
+[node name="CameraRig" type="Node3D" unique_id=418768395]
+script = ExtResource("1_gsthh")
+
+[node name="Pivot" type="Node3D" parent="." unique_id=1658022654]
+
+[node name="Camera" type="Camera3D" parent="Pivot" unique_id=328801713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 6)
+current = true
+fov = 60.0
+far = 200.0

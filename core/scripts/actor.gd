@@ -1,0 +1,108 @@
+class_name Actor
+extends CharacterBody3D
+## Общий предок всех существ: игрока, жителей, животных.
+
+@export var move_speed: float = 6.0
+@export var acceleration: float = 30.0
+@export var turn_speed: float = 12.0
+@export var gravity: float = 20.0
+
+@onready var visual: Node3D = get_node_or_null("Visual") as Node3D
+@onready var inventory: InventoryComponent = get_node_or_null("InventoryComponent") as InventoryComponent
+@onready var skills: SkillComponent = get_node_or_null("SkillComponent") as SkillComponent
+@onready var needs: NeedsComponent = get_node_or_null("NeedsComponent") as NeedsComponent
+
+var facing_direction: Vector3 = Vector3.FORWARD
+
+
+func _enter_tree() -> void:
+	add_to_group("saveable")
+
+
+func apply_gravity(delta: float) -> void:
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= gravity * delta
+
+
+func move_horizontal(
+	direction: Vector3,
+	delta: float,
+	speed_multiplier: float = 1.0,
+	rotate_to_movement: bool = true
+) -> void:
+	if direction.length_squared() > 0.0:
+		var dir: Vector3 = direction.normalized()
+		var target_speed: float = move_speed * speed_multiplier
+		velocity.x = move_toward(velocity.x, dir.x * target_speed, acceleration * delta)
+		velocity.z = move_toward(velocity.z, dir.z * target_speed, acceleration * delta)
+		if rotate_to_movement:
+			rotate_visual_toward(dir, delta)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+
+
+func rotate_visual_toward(direction: Vector3, delta: float) -> void:
+	if visual == null:
+		return
+	var flat: Vector3 = Vector3(direction.x, 0.0, direction.z)
+	if flat.length_squared() < 0.000001:
+		return
+	flat = flat.normalized()
+	facing_direction = flat
+	var target_angle: float = atan2(flat.x, flat.z)
+	visual.rotation.y = lerp_angle(visual.rotation.y, target_angle, turn_speed * delta)
+
+
+func collect_resource(resource_id: StringName, amount: int) -> bool:
+	if inventory == null:
+		return false
+	if not inventory.add_item(resource_id, amount):
+		return false
+	Events.resource_gathered.emit(resource_id, amount)
+	return true
+
+
+func has_tool(tool_class: StringName, min_tier: int = 1) -> bool:
+	return inventory != null and inventory.has_tool(tool_class, min_tier)
+
+
+func use_tool(tool_class: StringName, min_tier: int, durability_cost: int = 1) -> bool:
+	return inventory != null and inventory.use_tool(tool_class, min_tier, durability_cost)
+
+
+func add_xp(skill_id: StringName, amount: float) -> void:
+	if skills != null:
+		skills.add_xp(skill_id, amount)
+
+
+func get_modifier_total(modifier_key: String) -> float:
+	if skills != null:
+		return skills.get_modifier_total(modifier_key)
+	return 0.0
+
+
+func drink(amount: float) -> bool:
+	if needs == null:
+		return false
+	needs.drink(amount)
+	return true
+
+
+func get_save_data() -> Dictionary:
+	return {
+		"position": [global_position.x, global_position.y, global_position.z],
+		"facing": [facing_direction.x, facing_direction.z],
+	}
+
+
+func load_save_data(data: Dictionary) -> void:
+	if data.has("position"):
+		var p: Array = data["position"]
+		global_position = Vector3(float(p[0]), float(p[1]), float(p[2]))
+	if data.has("facing") and visual != null:
+		var f: Array = data["facing"]
+		facing_direction = Vector3(float(f[0]), 0.0, float(f[1])).normalized()
+		visual.rotation.y = atan2(facing_direction.x, facing_direction.z)

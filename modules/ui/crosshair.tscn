@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cn3pyt4yoito6"]
+
+[ext_resource type="Script" uid="uid://bravy6apo36yc" path="res://modules/ui/crosshair.gd" id="1_crshr"]
+
+[node name="Crosshair" type="CanvasLayer" unique_id=129051059]
+script = ExtResource("1_crshr")

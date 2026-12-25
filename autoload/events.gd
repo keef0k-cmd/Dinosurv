@@ -1,0 +1,40 @@
+extends Node
+## Events — общая шина сигналов PROJECT: ORIGIN.
+
+# --- Игрок и взаимодействие ---
+signal interact_target_changed(target: Node3D)
+signal action_failed(message: String)
+signal notice(message: String)
+
+# --- Ресурсы и инвентарь ---
+signal resource_gathered(resource_id: StringName, amount: int)
+signal item_added(item_id: StringName, amount: int)
+signal item_removed(item_id: StringName, amount: int)
+signal inventory_changed()
+signal tool_broken(item_id: StringName)
+
+# --- Крафт и навыки ---
+signal recipe_crafted(recipe_id: StringName, count: int)
+signal skill_xp_gained(skill_id: StringName, amount: float)
+signal skill_level_changed(skill_id: StringName, level: int)
+
+# --- Выживание ---
+signal health_changed(current: float, maximum: float)
+signal died()
+signal player_respawned()
+signal needs_changed(hunger: float, thirst: float, warmth: float)
+
+# --- Мир и время ---
+signal day_started(day: int)
+signal day_ended(day: int)
+
+# --- Строительство, жители, технологии ---
+signal building_placed(building: Node)
+signal npc_spawned(npc: Node)
+signal technology_unlocked(tech_id: StringName)
+
+# --- Сохранение ---
+signal request_save(slot: int)
+signal request_load(slot: int)
+signal game_saved(slot: int)
+signal game_loaded(slot: int)

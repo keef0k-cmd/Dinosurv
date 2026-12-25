@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://b5ee6n2hpnnt6"]
+
+[ext_resource type="Script" uid="uid://rhoak1yi7us1" path="res://modules/ui/storage_panel.gd" id="1_exq5l"]
+
+[node name="StoragePanel" type="CanvasLayer" unique_id=1006518960]
+script = ExtResource("1_exq5l")

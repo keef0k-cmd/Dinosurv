@@ -1,0 +1,65 @@
+extends RefCounted
+## ФАЙЛ ДАННЫХ ДЕРЕВА НАВЫКОВ.
+## Опыт растёт от действий. Уровень повышается автоматически при достижении порога.
+## effect_per_level — бонусы за каждый уровень. Другие системы читают их через
+## SkillComponent.get_modifier_total("имя_бонуса").
+
+func get_skills() -> Dictionary:
+	return {
+		"gathering": {
+			"name": "Собирательство",
+			"max_level": 20,
+			"base_xp": 8.0,
+			"xp_growth": 1.35,
+			"effect_per_level": {"gather_bonus": 0.02},
+		},
+		"woodcutting": {
+			"name": "Лесозаготовка",
+			"max_level": 20,
+			"base_xp": 10.0,
+			"xp_growth": 1.40,
+			"effect_per_level": {"wood_yield_bonus": 0.03, "tool_save_chance": 0.01},
+		},
+		"mining": {
+			"name": "Горное дело",
+			"max_level": 20,
+			"base_xp": 12.0,
+			"xp_growth": 1.40,
+			"effect_per_level": {"ore_yield_bonus": 0.03},
+		},
+		"crafting": {
+			"name": "Ремесло",
+			"max_level": 20,
+			"base_xp": 8.0,
+			"xp_growth": 1.35,
+			"effect_per_level": {"craft_xp_bonus": 0.05},
+		},
+		"building": {
+			"name": "Строительство",
+			"max_level": 20,
+			"base_xp": 12.0,
+			"xp_growth": 1.40,
+			"effect_per_level": {"build_speed_bonus": 0.03},
+		},
+		"survival": {
+			"name": "Выживание",
+			"max_level": 20,
+			"base_xp": 10.0,
+			"xp_growth": 1.40,
+			"effect_per_level": {"hunger_rate_reduction": 0.02},
+		},
+		"research": {
+			"name": "Исследование",
+			"max_level": 20,
+			"base_xp": 15.0,
+			"xp_growth": 1.50,
+			"effect_per_level": {"research_speed_bonus": 0.03},
+		},
+		"trade": {
+			"name": "Торговля",
+			"max_level": 20,
+			"base_xp": 15.0,
+			"xp_growth": 1.50,
+			"effect_per_level": {"trade_discount": 0.02},
+		},
+	}

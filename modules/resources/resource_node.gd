@@ -1,0 +1,336 @@
+class_name ResourceNode
+extends Interactable
+## Узел добычи: дерево, камень, палочки, лиана, руда.
+##
+## Геометрию и коллизию строит сам, если в сцене нет детей Visual и CollisionShape3D.
+## ПКМ — добыть (можно удерживать). Если задан required_tool_class, нужен инструмент
+## не ниже required_tool_tier; каждый удар тратит его прочность.
+## Навык даёт дополнительную добычу, а tool_save_chance иногда спасает инструмент от износа.
+## Когда запас кончился — объект сжимается и ждёт respawn_time секунд, потом восстанавливается.
+
+@export_group("Ресурс")
+@export var resource_id: StringName = &"sticks"
+@export var amount: int = 5
+## 0 — взять из amount при старте. Это «полный» запас, до которого идёт возрождение.
+@export var max_amount: int = 0
+@export var respawn_time: float = 120.0
+@export var depleted_scale: float = 0.35
+
+@export_group("Требования")
+@export var required_tool_class: StringName = &""
+@export var required_tool_tier: int = 1
+@export var tool_durability_cost: int = 1
+@export var action_verb: String = "собрать"
+
+@export_group("Опыт")
+@export var xp_skill: StringName = &"gathering"
+@export var xp_amount: float = 1.0
+
+@export_group("Дополнительный ресурс")
+@export var bonus_resource_id: StringName = &""
+@export var bonus_amount: int = 1
+@export var bonus_chance: float = 0.0
+
+var visual: Node3D = null
+var collision_shape: CollisionShape3D = null
+
+var _base_scale: Vector3 = Vector3.ONE
+var _respawn_timer: float = 0.0
+var _depleted: bool = false
+
+
+func _ready() -> void:
+	super._ready()
+	add_to_group("resource_node")
+
+	if max_amount <= 0:
+		max_amount = maxi(1, amount)
+
+	# Лиана сама даёт ягоды — чтобы не заполнять поля вручную у каждого куста.
+	if resource_id == &"vine" and bonus_resource_id == &"":
+		bonus_resource_id = &"berry"
+		bonus_amount = 1
+		bonus_chance = 0.6
+
+	if display_name == "Объект" or display_name == "":
+		display_name = ItemDB.get_item_name(resource_id)
+
+	_ensure_visual()
+	_ensure_collision()
+	_base_scale = visual.scale if visual != null else Vector3.ONE
+
+	if amount <= 0:
+		_depleted = true
+		_respawn_timer = maxf(0.0, respawn_time)
+	_apply_depleted_visual(false)
+
+
+func _process(delta: float) -> void:
+	if not _depleted or respawn_time <= 0.0:
+		return
+	_respawn_timer -= delta
+	if _respawn_timer <= 0.0:
+		_respawn()
+
+
+# ---------------------------------------------------------------- Взаимодействие
+
+func can_interact() -> bool:
+	return not _depleted
+
+
+func is_depleted() -> bool:
+	return _depleted
+
+
+func get_interaction_prompt(actor: Node = null) -> String:
+	if _depleted:
+		return ""
+	if not _tool_ok(actor):
+		return "Нужен инструмент: %s (уровень %d) — %s" % [
+			ItemDB.get_tool_class_name(required_tool_class),
+			required_tool_tier,
+			display_name,
+		]
+	return "ПКМ — %s: %s (%d)" % [action_verb, display_name, amount]
+
+
+func _on_interact(actor: Node) -> void:
+	if actor == null or _depleted:
+		return
+
+	if not _tool_ok(actor):
+		Events.action_failed.emit("Нужен инструмент: %s" % ItemDB.get_tool_class_name(required_tool_class))
+		return
+
+	var inv: Variant = actor.get("inventory")
+	if inv == null:
+		Events.action_failed.emit("Некуда положить добычу")
+		return
+
+	# Основная добыча: 1 шт. плюс бонус навыка (иногда на единицу больше).
+	var yield_count: int = 1 + _skill_bonus_units(actor)
+	var gained: int = _give(inv, resource_id, yield_count)
+	if gained <= 0:
+		Events.action_failed.emit("Инвентарь полон")
+		return
+	Events.resource_gathered.emit(resource_id, gained)
+
+	# Дополнительный ресурс по шансу (ягоды с лианы).
+	if bonus_resource_id != &"" and bonus_chance > 0.0 and randf() < bonus_chance:
+		var bonus_gained: int = _give(inv, bonus_resource_id, bonus_amount)
+		if bonus_gained > 0:
+			Events.notice.emit("Дополнительно: %s ×%d" % [
+				ItemDB.get_item_name(bonus_resource_id),
+				bonus_gained,
+			])
+
+	# Износ инструмента. Навык иногда полностью его компенсирует.
+	if required_tool_class != &"" and not _tool_saved(actor):
+		actor.use_tool(required_tool_class, required_tool_tier, tool_durability_cost)
+
+	if xp_amount > 0.0 and xp_skill != &"" and actor.has_method("add_xp"):
+		actor.add_xp(xp_skill, xp_amount)
+
+	amount = maxi(0, amount - 1)
+	if amount <= 0:
+		_deplete()
+	else:
+		_punch_visual()
+
+
+func _tool_ok(actor: Node) -> bool:
+	if required_tool_class == &"":
+		return true
+	if actor == null or not actor.has_method("has_tool"):
+		return false
+	return bool(actor.has_tool(required_tool_class, required_tool_tier))
+
+
+func _tool_saved(actor: Node) -> bool:
+	if actor == null or not actor.has_method("get_modifier_total"):
+		return false
+	var chance: float = float(actor.get_modifier_total("tool_save_chance"))
+	return chance > 0.0 and randf() < chance
+
+
+## Суммарный бонус навыка под текущий тип добычи.
+func _skill_bonus_total(actor: Node) -> float:
+	if actor == null or not actor.has_method("get_modifier_total"):
+		return 0.0
+	var key: String = "gather_bonus"
+	match String(xp_skill):
+		"woodcutting":
+			key = "wood_yield_bonus"
+		"mining":
+			key = "ore_yield_bonus"
+		"gathering":
+			key = "gather_bonus"
+	return maxf(0.0, float(actor.get_modifier_total(key)))
+
+
+## Целые единицы бонуса, а дробный остаток — как шанс на ещё одну.
+func _skill_bonus_units(actor: Node) -> int:
+	var total: float = _skill_bonus_total(actor)
+	var units: int = int(floor(total))
+	if randf() < (total - float(units)):
+		units += 1
+	return units
+
+
+## Кладёт предметы и возвращает, сколько реально поместилось.
+func _give(inv: Variant, id: StringName, count: int) -> int:
+	if inv == null or count <= 0 or id == &"":
+		return 0
+	var before: int = int(inv.get_count(id))
+	inv.add_item(id, count)
+	return int(inv.get_count(id)) - before
+
+
+# ---------------------------------------------------------------- Истощение и возрождение
+
+func _deplete() -> void:
+	_depleted = true
+	amount = 0
+	_respawn_timer = maxf(0.0, respawn_time)
+	_apply_depleted_visual(true)
+
+
+func _respawn() -> void:
+	_depleted = false
+	_respawn_timer = 0.0
+	amount = maxi(1, max_amount)
+	_apply_depleted_visual(true)
+
+
+func _apply_depleted_visual(animated: bool) -> void:
+	if visual != null:
+		var target: Vector3 = _base_scale * (depleted_scale if _depleted else 1.0)
+		if animated and is_inside_tree():
+			var tw: Tween = create_tween()
+			tw.tween_property(visual, "scale", target, 0.2)
+		else:
+			visual.scale = target
+	if collision_shape != null:
+		collision_shape.set_deferred("disabled", _depleted)
+
+
+func _punch_visual() -> void:
+	if visual == null or not is_inside_tree():
+		return
+	var tw: Tween = create_tween()
+	tw.tween_property(visual, "scale", _base_scale * 0.9, 0.06)
+	tw.tween_property(visual, "scale", _base_scale, 0.12)
+
+
+# ---------------------------------------------------------------- Модель
+
+func _ensure_visual() -> void:
+	visual = get_node_or_null("Visual") as Node3D
+	if visual != null:
+		return
+	_build_default_visual()
+
+
+func _ensure_collision() -> void:
+	collision_shape = get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision_shape != null:
+		return
+	_build_default_collision()
+
+
+func _build_default_visual() -> void:
+	visual = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+
+	match String(resource_id):
+		"sticks":
+			_add_cylinder(Vector3(-0.12, 0.06, 0.0), 0.04, 0.05, 0.9, Color("#8A6238"), Vector3(0.0, 20.0, 82.0))
+			_add_cylinder(Vector3(0.15, 0.05, 0.08), 0.035, 0.045, 0.8, Color("#7A5530"), Vector3(0.0, -35.0, 74.0))
+			_add_cylinder(Vector3(0.0, 0.04, -0.15), 0.035, 0.045, 0.7, Color("#916B40"), Vector3(0.0, 65.0, 88.0))
+		"small_stone":
+			_add_sphere(Vector3(0.0, 0.13, 0.0), 0.2, Color("#8B9098"))
+			_add_sphere(Vector3(0.22, 0.1, 0.1), 0.14, Color("#7C818A"))
+			_add_sphere(Vector3(-0.18, 0.09, -0.06), 0.12, Color("#9AA0A8"))
+		"vine":
+			_add_cylinder(Vector3(0.0, 0.45, 0.0), 0.06, 0.08, 0.9, Color("#4C7A3E"))
+			_add_cylinder(Vector3(0.17, 0.4, 0.02), 0.05, 0.07, 0.8, Color("#5B8A46"), Vector3(0.0, 0.0, 18.0))
+			_add_cylinder(Vector3(-0.16, 0.4, -0.05), 0.05, 0.07, 0.82, Color("#456F38"), Vector3(0.0, 0.0, -16.0))
+			_add_sphere(Vector3(0.2, 0.62, 0.06), 0.06, Color("#C8382F"))
+			_add_sphere(Vector3(-0.13, 0.5, -0.1), 0.055, Color("#D9433A"))
+			_add_sphere(Vector3(0.02, 0.74, -0.04), 0.05, Color("#B73028"))
+		_:
+			_add_sphere(Vector3(0.0, 0.2, 0.0), 0.25, Color("#8B9098"))
+
+
+func _build_default_collision() -> void:
+	collision_shape = CollisionShape3D.new()
+	collision_shape.name = "CollisionShape3D"
+	var shape: CylinderShape3D = CylinderShape3D.new()
+	shape.radius = 0.38
+	shape.height = 0.9
+	collision_shape.shape = shape
+	collision_shape.position = Vector3(0.0, 0.45, 0.0)
+	add_child(collision_shape)
+
+
+func _make_material(color: Color) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 0.9
+	return mat
+
+
+func _add_sphere(pos: Vector3, radius: float, color: Color) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var mesh: SphereMesh = SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2.0
+	mesh.radial_segments = 8
+	mesh.rings = 4
+	mi.mesh = mesh
+	mi.material_override = _make_material(color)
+	mi.position = pos
+	if visual != null:
+		visual.add_child(mi)
+	return mi
+
+
+func _add_cylinder(
+	pos: Vector3,
+	top_radius: float,
+	bottom_radius: float,
+	height: float,
+	color: Color,
+	rotation_deg: Vector3 = Vector3.ZERO
+) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var mesh: CylinderMesh = CylinderMesh.new()
+	mesh.top_radius = top_radius
+	mesh.bottom_radius = bottom_radius
+	mesh.height = height
+	mesh.radial_segments = 8
+	mesh.rings = 1
+	mi.mesh = mesh
+	mi.material_override = _make_material(color)
+	mi.position = pos
+	mi.rotation_degrees = rotation_deg
+	if visual != null:
+		visual.add_child(mi)
+	return mi
+
+
+# ---------------------------------------------------------------- Сохранение
+
+func get_save_data() -> Dictionary:
+	return {"amount": amount, "respawn_timer": _respawn_timer}
+
+
+func load_save_data(data: Dictionary) -> void:
+	amount = clampi(int(data.get("amount", amount)), 0, maxi(1, max_amount))
+	_respawn_timer = float(data.get("respawn_timer", 0.0))
+	_depleted = amount <= 0
+	if _depleted and _respawn_timer <= 0.0:
+		_respawn_timer = maxf(0.0, respawn_time)
+	_apply_depleted_visual(false)

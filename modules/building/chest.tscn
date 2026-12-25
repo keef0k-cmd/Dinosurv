@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://de8dks4m6b75p"]
+
+[ext_resource type="Script" uid="uid://57mp3wj271lc" path="res://modules/building/chest.gd" id="1_22fom"]
+
+[node name="Chest" type="StaticBody3D" unique_id=1459323212]
+script = ExtResource("1_22fom")

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://1dl1dewdfuil"]
+
+[ext_resource type="Script" uid="uid://1imiraqyoi80" path="res://modules/crafting/crafting_menu.gd" id="1_qoyv8"]
+
+[node name="CraftingMenu" type="CanvasLayer" unique_id=590085259]
+script = ExtResource("1_qoyv8")

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://mugk0dka517b"]
+
+[ext_resource type="Script" uid="uid://chuglyx71u7m0" path="res://modules/building/torch.gd" id="1_trch1"]
+
+[node name="Torch" type="StaticBody3D" unique_id=603103626]
+script = ExtResource("1_trch1")

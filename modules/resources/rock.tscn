@@ -1,0 +1,42 @@
+[gd_scene format=3 uid="uid://ck2h6uen1wq6w"]
+
+[ext_resource type="Script" uid="uid://bqbd34w80tob8" path="res://modules/resources/resource_node.gd" id="1_3hi8h"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
+albedo_color = Color(0.54509807, 0.5647059, 0.59607846, 1)
+roughness = 0.95
+
+[sub_resource type="SphereMesh" id="SphereMesh_f6a36"]
+material = SubResource("StandardMaterial3D_t5jfb")
+radius = 0.75
+height = 0.9
+radial_segments = 7
+rings = 3
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_f6a36"]
+radius = 0.6
+
+[node name="Rock" type="StaticBody3D" unique_id=838239229]
+script = ExtResource("1_3hi8h")
+resource_id = &"stone"
+amount = 5
+respawn_time = 150.0
+depleted_scale = 0.35
+required_tool_class = &"pickaxe"
+required_tool_tier = 1
+tool_durability_cost = 1
+action_verb = "добыть"
+xp_skill = &"mining"
+xp_amount = 2.0
+display_name = "Камень"
+
+[node name="Visual" type="Node3D" parent="." unique_id=1932052837]
+transform = Transform3D(0.9396926, 0, 0.34202012, 0, 1, 0, -0.34202012, 0, 0.9396926, 0, 0, 0.035)
+
+[node name="Mesh" type="MeshInstance3D" parent="Visual" unique_id=1480872232]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+mesh = SubResource("SphereMesh_f6a36")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=592210905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+shape = SubResource("SphereShape3D_f6a36")

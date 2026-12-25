@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://c2hat71yla2yq"]
+
+[ext_resource type="Script" uid="uid://cj85lvbuoxoh0" path="res://modules/building/workbench.gd" id="1_45rnq"]
+
+[node name="Workbench" type="StaticBody3D" unique_id=1874819117]
+script = ExtResource("1_45rnq")
+display_name = "Инженерный стол"

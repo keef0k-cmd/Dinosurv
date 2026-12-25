@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bsq7h6fghtvp1"]
+
+[ext_resource type="Script" uid="uid://bmanqctap53ul" path="res://modules/ui/hotbar.gd" id="1_358ko"]
+
+[node name="Hotbar" type="CanvasLayer" unique_id=2098937792]
+script = ExtResource("1_358ko")

@@ -1,0 +1,103 @@
+extends Node
+## ItemDB — читает res://data/items/items_data.gd и отвечает на вопросы о предметах.
+
+var _items: Dictionary = {}
+
+
+func _ready() -> void:
+	_load_items()
+
+
+func _load_items() -> void:
+	var path: String = "res://data/items/items_data.gd"
+	if not ResourceLoader.exists(path):
+		push_error("ItemDB: не найден файл данных: " + path)
+		return
+	var scr = load(path)
+	if scr == null:
+		push_error("ItemDB: не удалось загрузить: " + path)
+		return
+	var data_obj = scr.new()
+	if data_obj == null or not data_obj.has_method("get_items"):
+		push_error("ItemDB: в файле данных нет метода get_items()")
+		return
+	_items = data_obj.call("get_items")
+	print("ItemDB: загружено предметов: %d" % _items.size())
+
+
+func has_item(item_id: StringName) -> bool:
+	return _items.has(String(item_id))
+
+
+func get_item(item_id: StringName) -> Dictionary:
+	return _items.get(String(item_id), {})
+
+
+func get_item_name(item_id: StringName) -> String:
+	var item: Dictionary = get_item(item_id)
+	return String(item.get("name", String(item_id)))
+
+
+func get_type(item_id: StringName) -> String:
+	return String(get_item(item_id).get("type", "resource"))
+
+
+func is_tool(item_id: StringName) -> bool:
+	return get_type(item_id) == "tool"
+
+
+func is_placeable(item_id: StringName) -> bool:
+	return get_type(item_id) == "placeable"
+
+
+func is_upgrade(item_id: StringName) -> bool:
+	return get_type(item_id) == "upgrade"
+
+
+func get_place_scene(item_id: StringName) -> String:
+	return String(get_item(item_id).get("place_scene", ""))
+
+
+func get_inventory_bonus(item_id: StringName) -> int:
+	return int(get_item(item_id).get("inventory_bonus", 0))
+
+
+func is_food(item_id: StringName) -> bool:
+	return get_item(item_id).has("food")
+
+
+func get_food_stats(item_id: StringName) -> Dictionary:
+	return get_item(item_id).get("food", {})
+
+
+func get_tool_class(item_id: StringName) -> StringName:
+	return StringName(String(get_item(item_id).get("tool_class", "")))
+
+
+func get_tool_tier(item_id: StringName) -> int:
+	return int(get_item(item_id).get("tier", 0))
+
+
+func get_max_durability(item_id: StringName) -> int:
+	return int(get_item(item_id).get("durability", 0))
+
+
+func get_max_stack(item_id: StringName) -> int:
+	return maxi(1, int(get_item(item_id).get("stack", 1)))
+
+
+func get_all_ids() -> Array:
+	return _items.keys()
+
+
+func get_tool_class_name(tool_class: StringName) -> String:
+	match String(tool_class):
+		"axe":
+			return "Топор"
+		"pickaxe":
+			return "Кирка"
+		"knife":
+			return "Нож"
+		"hammer":
+			return "Молот"
+	return String(tool_class)

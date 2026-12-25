@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://c2w8v6h4wxgwl"]
+
+[ext_resource type="Script" uid="uid://dpw7tmpoiir5m" path="res://modules/building/campfire.gd" id="1_cmpfr"]
+
+[node name="Campfire" type="StaticBody3D" unique_id=1462079167]
+script = ExtResource("1_cmpfr")

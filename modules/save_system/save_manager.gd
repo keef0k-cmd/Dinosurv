@@ -1,0 +1,366 @@
+extends Node
+## SaveManager — сохранение и загрузка игры в JSON.
+##
+## Что сохраняется:
+##  - игрок (позиция, поворот, точка возрождения) через player.get_save_data();
+##  - его компоненты: InventoryComponent, SkillComponent, NeedsComponent;
+##  - все статические объекты в группе "saveable" (деревья, камни, кусты, водоёмы);
+##  - поставленные объекты с меткой "origin_dynamic" (костры и будущие постройки)
+##    вместе с путём к сцене, позицией и данными объекта.
+##
+## Клавиши: F6 — сохранить, F9 — загрузить (слот 1).
+
+signal saved(slot: int)
+signal loaded(slot: int)
+signal save_failed(slot: int, reason: String)
+signal load_failed(slot: int, reason: String)
+
+const SAVE_VERSION: int = 1
+const SAVE_DIR: String = "user://saves"
+const DEFAULT_SLOT: int = 1
+const DYNAMIC_META: String = "origin_dynamic"
+const SCENE_META: String = "origin_scene_path"
+const COMPONENT_NAMES: Array = ["inventory", "skills", "needs"]
+
+
+func _ready() -> void:
+	Events.request_save.connect(_on_request_save)
+	Events.request_load.connect(_on_request_load)
+	print("SaveManager: готов. F6 — сохранить, F9 — загрузить")
+
+
+# ---------------------------------------------------------------- Ввод
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _is_ui_mode():
+		return
+	if InputMap.has_action("quick_save") and event.is_action_pressed("quick_save"):
+		save_game(DEFAULT_SLOT)
+		get_viewport().set_input_as_handled()
+		return
+	if InputMap.has_action("quick_load") and event.is_action_pressed("quick_load"):
+		# Загрузку откладываем на следующий кадр, чтобы не менять сцену внутри обработки ввода.
+		call_deferred("_deferred_load", DEFAULT_SLOT)
+		get_viewport().set_input_as_handled()
+		return
+
+
+func _deferred_load(slot: int) -> void:
+	load_game(slot)
+
+
+func _is_ui_mode() -> bool:
+	var rig: Variant = get_tree().get_first_node_in_group("camera_rig")
+	if rig != null and rig.has_method("is_ui_mode"):
+		return bool(rig.call("is_ui_mode"))
+	return false
+
+
+func _on_request_save(slot: int) -> void:
+	save_game(slot)
+
+
+func _on_request_load(slot: int) -> void:
+	call_deferred("_deferred_load", slot)
+
+
+# ---------------------------------------------------------------- Публичное API
+
+func get_save_path(slot: int = DEFAULT_SLOT) -> String:
+	return "%s/slot_%d.json" % [SAVE_DIR, slot]
+
+
+func has_save(slot: int = DEFAULT_SLOT) -> bool:
+	return FileAccess.file_exists(get_save_path(slot))
+
+
+func delete_save(slot: int = DEFAULT_SLOT) -> bool:
+	var path: String = get_save_path(slot)
+	if not FileAccess.file_exists(path):
+		return false
+	var err: int = DirAccess.remove_absolute(path)
+	return err == OK
+
+
+## Краткая информация о сохранении (для будущего меню загрузки).
+func get_slot_info(slot: int = DEFAULT_SLOT) -> Dictionary:
+	var path: String = get_save_path(slot)
+	if not FileAccess.file_exists(path):
+		return {"exists": false}
+
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return {"exists": false}
+	var text: String = file.get_as_text()
+	file.close()
+
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		return {"exists": true, "valid": false}
+
+	var payload: Dictionary = parsed
+	return {
+		"exists": true,
+		"valid": true,
+		"version": int(payload.get("version", 0)),
+		"saved_at": String(payload.get("saved_at", "")),
+		"unix": float(payload.get("unix", 0.0)),
+	}
+
+
+# ---------------------------------------------------------------- Сохранение
+
+func save_game(slot: int = DEFAULT_SLOT) -> bool:
+	if not _ensure_dir():
+		_fail_save(slot, "Не удалось создать папку сохранений")
+		return false
+
+	var scene: Node = get_tree().current_scene
+	if scene == null:
+		_fail_save(slot, "Нет активной сцены")
+		return false
+
+	var player: Node = get_tree().get_first_node_in_group("player")
+
+	var payload: Dictionary = {
+		"version": SAVE_VERSION,
+		"saved_at": Time.get_datetime_string_from_system(),
+		"unix": Time.get_unix_time_from_system(),
+		"scene": scene.name,
+		"player": {},
+		"player_components": {},
+		"static_nodes": {},
+		"dynamic_nodes": [],
+	}
+
+	# --- Игрок и его компоненты ---
+	if player != null and is_instance_valid(player):
+		if player.has_method("get_save_data"):
+			payload["player"] = player.call("get_save_data")
+
+		var comps: Dictionary = {}
+		for comp_name in COMPONENT_NAMES:
+			var comp: Variant = player.get(String(comp_name))
+			if comp == null:
+				continue
+			if not is_instance_valid(comp):
+				continue
+			if comp.has_method("get_save_data"):
+				comps[String(comp_name)] = comp.call("get_save_data")
+		payload["player_components"] = comps
+
+	# --- Мир: статические и поставленные объекты ---
+	var static_nodes: Dictionary = {}
+	var dynamic_nodes: Array = []
+
+	for node in get_tree().get_nodes_in_group("saveable"):
+		if not is_instance_valid(node):
+			continue
+		if node == player:
+			continue
+		if not node.has_method("get_save_data"):
+			continue
+
+		var node_data: Variant = node.call("get_save_data")
+		var safe_data: Dictionary = {}
+		if typeof(node_data) == TYPE_DICTIONARY:
+			safe_data = node_data as Dictionary
+
+		if node.has_meta(DYNAMIC_META):
+			var scene_path: String = String(node.get_meta(SCENE_META, ""))
+			if scene_path == "":
+				continue
+			var pos: Vector3 = Vector3.ZERO
+			var rot_y: float = 0.0
+			if node is Node3D:
+				pos = (node as Node3D).global_position
+				rot_y = (node as Node3D).global_rotation.y
+			dynamic_nodes.append({
+				"scene_path": scene_path,
+				"position": _vec3_to_array(pos),
+				"rotation_y": rot_y,
+				"data": safe_data,
+			})
+		else:
+			var rel_path: String = _relative_path(scene, node)
+			if rel_path == "":
+				continue
+			static_nodes[rel_path] = safe_data
+
+	payload["static_nodes"] = static_nodes
+	payload["dynamic_nodes"] = dynamic_nodes
+
+	# --- Запись файла ---
+	var text: String = JSON.stringify(payload, "\t")
+	var file: FileAccess = FileAccess.open(get_save_path(slot), FileAccess.WRITE)
+	if file == null:
+		_fail_save(slot, "Не удалось открыть файл для записи")
+		return false
+	file.store_string(text)
+	file.close()
+
+	Events.game_saved.emit(slot)
+	saved.emit(slot)
+	Events.notice.emit("Игра сохранена (слот %d) — объектов в мире: %d" % [
+		slot, static_nodes.size() + dynamic_nodes.size()
+	])
+	print("SaveManager: сохранено в %s" % get_save_path(slot))
+	return true
+
+
+# ---------------------------------------------------------------- Загрузка
+
+func load_game(slot: int = DEFAULT_SLOT) -> bool:
+	var path: String = get_save_path(slot)
+	if not FileAccess.file_exists(path):
+		_fail_load(slot, "Сохранение не найдено")
+		return false
+
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		_fail_load(slot, "Не удалось открыть файл")
+		return false
+	var text: String = file.get_as_text()
+	file.close()
+
+	var parsed: Variant = JSON.parse_string(text)
+	if typeof(parsed) != TYPE_DICTIONARY:
+		_fail_load(slot, "Файл сохранения повреждён")
+		return false
+
+	var payload: Dictionary = parsed
+	var version: int = int(payload.get("version", 0))
+	if version > SAVE_VERSION:
+		_fail_load(slot, "Сохранение сделано более новой версией игры")
+		return false
+
+	var scene: Node = get_tree().current_scene
+	if scene == null:
+		_fail_load(slot, "Нет активной сцены")
+		return false
+
+	# 1) Удаляем ранее поставленные (динамические) объекты.
+	var to_remove: Array = []
+	for node in get_tree().get_nodes_in_group("saveable"):
+		if is_instance_valid(node) and node.has_meta(DYNAMIC_META):
+			to_remove.append(node)
+	for node in to_remove:
+		if not is_instance_valid(node):
+			continue
+		var parent: Node = node.get_parent()
+		if parent != null:
+			parent.remove_child(node)
+		node.queue_free()
+
+	# 2) Восстанавливаем статические объекты сцены по их пути.
+	var static_nodes: Dictionary = payload.get("static_nodes", {})
+	var restored_static: int = 0
+	for path_key in static_nodes.keys():
+		var node: Node = scene.get_node_or_null(NodePath(String(path_key)))
+		if node == null:
+			continue
+		if not node.has_method("load_save_data"):
+			continue
+		var node_data: Variant = static_nodes[path_key]
+		if typeof(node_data) == TYPE_DICTIONARY:
+			node.call("load_save_data", node_data)
+			restored_static += 1
+
+	# 3) Восстанавливаем поставленные объекты (костры и будущие постройки).
+	var dynamic_nodes: Array = payload.get("dynamic_nodes", [])
+	var restored_dynamic: int = 0
+	for entry_raw in dynamic_nodes:
+		if typeof(entry_raw) != TYPE_DICTIONARY:
+			continue
+		var entry: Dictionary = entry_raw
+		var scene_path: String = String(entry.get("scene_path", ""))
+		if scene_path == "" or not ResourceLoader.exists(scene_path):
+			continue
+		var packed: PackedScene = load(scene_path) as PackedScene
+		if packed == null:
+			continue
+		var inst: Node = packed.instantiate()
+		if inst == null:
+			continue
+		scene.add_child(inst)
+
+		if inst is Node3D:
+			var pos_arr: Array = entry.get("position", [0.0, 0.0, 0.0])
+			var x: float = float(pos_arr[0]) if pos_arr.size() > 0 else 0.0
+			var y: float = float(pos_arr[1]) if pos_arr.size() > 1 else 0.0
+			var z: float = float(pos_arr[2]) if pos_arr.size() > 2 else 0.0
+			(inst as Node3D).global_position = Vector3(x, y, z)
+			(inst as Node3D).global_rotation.y = float(entry.get("rotation_y", 0.0))
+
+		inst.set_meta(DYNAMIC_META, true)
+		inst.set_meta(SCENE_META, scene_path)
+
+		if inst.has_method("load_save_data"):
+			var entry_data: Variant = entry.get("data", {})
+			if typeof(entry_data) == TYPE_DICTIONARY:
+				inst.call("load_save_data", entry_data)
+		restored_dynamic += 1
+
+	# 4) Восстанавливаем игрока: сначала компоненты, потом позицию.
+	var player: Node = get_tree().get_first_node_in_group("player")
+	if player != null and is_instance_valid(player):
+		var comps: Dictionary = payload.get("player_components", {})
+		for comp_key in comps.keys():
+			var comp: Variant = player.get(String(comp_key))
+			if comp == null or not is_instance_valid(comp):
+				continue
+			if not comp.has_method("load_save_data"):
+				continue
+			var comp_data: Variant = comps[comp_key]
+			if typeof(comp_data) == TYPE_DICTIONARY:
+				comp.call("load_save_data", comp_data)
+
+		var player_data: Dictionary = payload.get("player", {})
+		if not player_data.is_empty() and player.has_method("load_save_data"):
+			player.call("load_save_data", player_data)
+
+		if player is CharacterBody3D:
+			(player as CharacterBody3D).velocity = Vector3.ZERO
+
+	Events.game_loaded.emit(slot)
+	loaded.emit(slot)
+	Events.notice.emit("Игра загружена (слот %d) — объектов восстановлено: %d" % [
+		slot, restored_static + restored_dynamic
+	])
+	print("SaveManager: загружено из %s" % path)
+	return true
+
+
+# ---------------------------------------------------------------- Вспомогательное
+
+func _ensure_dir() -> bool:
+	if DirAccess.dir_exists_absolute(SAVE_DIR):
+		return true
+	var err: int = DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	return err == OK or DirAccess.dir_exists_absolute(SAVE_DIR)
+
+
+func _relative_path(root: Node, node: Node) -> String:
+	if root == null or node == null:
+		return ""
+	if root == node:
+		return ""
+	if not root.is_ancestor_of(node):
+		return ""
+	return str(root.get_path_to(node))
+
+
+func _vec3_to_array(v: Vector3) -> Array:
+	return [v.x, v.y, v.z]
+
+
+func _fail_save(slot: int, reason: String) -> void:
+	push_warning("SaveManager: сохранение не выполнено — " + reason)
+	Events.action_failed.emit("Сохранение не выполнено: " + reason)
+	save_failed.emit(slot, reason)
+
+
+func _fail_load(slot: int, reason: String) -> void:
+	push_warning("SaveManager: загрузка не выполнена — " + reason)
+	Events.action_failed.emit("Загрузка не выполнена: " + reason)
+	load_failed.emit(slot, reason)

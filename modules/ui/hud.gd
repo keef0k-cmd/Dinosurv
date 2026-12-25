@@ -1,0 +1,200 @@
+extends CanvasLayer
+## HUD: счётчики предметов, прочность инструментов, навыки,
+## полоски потребностей, подсказка взаимодействия и сообщения.
+
+@onready var counter_label: Label = $CounterLabel
+@onready var prompt_label: Label = $PromptLabel
+
+var _player: Actor = null
+var _message_label: Label = null
+var _message_time: float = 0.0
+
+var _needs_box: VBoxContainer = null
+var _need_bars: Dictionary = {}
+var _need_labels: Dictionary = {}
+var _need_titles: Dictionary = {}
+
+
+func _ready() -> void:
+	Events.inventory_changed.connect(_refresh_counters)
+	Events.interact_target_changed.connect(_on_target_changed)
+	Events.action_failed.connect(_on_action_failed)
+	Events.tool_broken.connect(_on_tool_broken)
+	Events.skill_level_changed.connect(_on_skill_level_changed)
+	Events.notice.connect(_on_notice)
+	prompt_label.text = ""
+	_build_message_label()
+	_build_needs_panel()
+	call_deferred("_find_player")
+
+
+func _build_message_label() -> void:
+	_message_label = Label.new()
+	_message_label.position = Vector2(340, 80)
+	_message_label.size = Vector2(600, 50)
+	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message_label.add_theme_font_size_override("font_size", 26)
+	_message_label.add_theme_constant_override("outline_size", 6)
+	_message_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
+	_message_label.visible = false
+	add_child(_message_label)
+
+
+func _build_needs_panel() -> void:
+	_needs_box = VBoxContainer.new()
+	_needs_box.position = Vector2(20, 544)
+	_needs_box.size = Vector2(260, 160)
+	_needs_box.add_theme_constant_override("separation", 2)
+	add_child(_needs_box)
+
+	_add_need_row(&"health", "Здоровье", Color("#D9534F"))
+	_add_need_row(&"hunger", "Голод", Color("#D9A441"))
+	_add_need_row(&"thirst", "Жажда", Color("#4AA3D9"))
+	_add_need_row(&"warmth", "Тепло", Color("#E0783C"))
+
+
+func _add_need_row(key: StringName, title: String, color: Color) -> void:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_needs_box.add_child(row)
+
+	var label: Label = Label.new()
+	label.custom_minimum_size = Vector2(122, 22)
+	label.add_theme_font_size_override("font_size", 15)
+	label.add_theme_constant_override("outline_size", 4)
+	label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
+	label.text = "%s 100" % title
+	row.add_child(label)
+
+	var bar: ProgressBar = ProgressBar.new()
+	bar.custom_minimum_size = Vector2(126, 16)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.step = 0.1
+	bar.show_percentage = false
+
+	var bg: StyleBoxFlat = StyleBoxFlat.new()
+	bg.bg_color = Color(0.08, 0.08, 0.08, 0.75)
+	bg.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("background", bg)
+
+	var fill: StyleBoxFlat = StyleBoxFlat.new()
+	fill.bg_color = color
+	fill.set_corner_radius_all(3)
+	bar.add_theme_stylebox_override("fill", fill)
+
+	row.add_child(bar)
+	_need_bars[key] = bar
+	_need_labels[key] = label
+	_need_titles[key] = title
+
+
+func _process(delta: float) -> void:
+	if _message_time > 0.0:
+		_message_time -= delta
+		if _message_time <= 0.0 and _message_label != null:
+			_message_label.visible = false
+	_update_needs_ui()
+
+
+func _update_needs_ui() -> void:
+	if _player == null or _player.needs == null:
+		return
+	var n: NeedsComponent = _player.needs
+	_set_need(&"health", n.health, n.max_health)
+	_set_need(&"hunger", n.hunger, n.max_hunger)
+	_set_need(&"thirst", n.thirst, n.max_thirst)
+	_set_need(&"warmth", n.warmth, n.max_warmth)
+
+
+func _set_need(key: StringName, value: float, maximum: float) -> void:
+	var bar: ProgressBar = _need_bars.get(key, null)
+	var label: Label = _need_labels.get(key, null)
+	if bar == null or label == null:
+		return
+	bar.max_value = maximum
+	bar.value = value
+	label.text = "%s %d" % [String(_need_titles.get(key, "")), int(round(value))]
+
+
+func _find_player() -> void:
+	_player = get_tree().get_first_node_in_group("player") as Actor
+	_refresh_counters()
+
+
+func _refresh_counters() -> void:
+	var counts: Dictionary = {}
+	var tool_lines: Array[String] = []
+
+	if _player != null and _player.inventory != null:
+		for slot in _player.inventory.get_slots():
+			var id: StringName = slot["id"]
+			if ItemDB.is_tool(id):
+				var data: Dictionary = slot.get("data", {})
+				var dur: int = int(data.get("durability", 0))
+				var max_dur: int = ItemDB.get_max_durability(id)
+				tool_lines.append("%s  %d/%d" % [ItemDB.get_item_name(id), dur, max_dur])
+			else:
+				var key: String = String(id)
+				counts[key] = int(counts.get(key, 0)) + int(slot["count"])
+
+	var parts: Array[String] = []
+	for id_str in ItemDB.get_all_ids():
+		if counts.has(String(id_str)):
+			parts.append("%s: %d" % [
+				ItemDB.get_item_name(StringName(String(id_str))),
+				int(counts[String(id_str)])
+			])
+
+	var lines: Array[String] = []
+	if not parts.is_empty():
+		lines.append("  ".join(parts))
+	for t in tool_lines:
+		lines.append(t)
+
+	if _player != null and _player.skills != null:
+		var skill_parts: Array[String] = []
+		for id in SkillDB.get_all_ids():
+			var lvl: int = _player.skills.get_level(StringName(String(id)))
+			if lvl > 0:
+				skill_parts.append("%s %d" % [SkillDB.get_skill_name(StringName(String(id))), lvl])
+		if not skill_parts.is_empty():
+			lines.append("Навыки: " + ", ".join(skill_parts))
+
+	counter_label.text = "\n".join(lines)
+
+
+func _on_target_changed(target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		prompt_label.text = ""
+		return
+	if target.has_method("get_interaction_prompt"):
+		prompt_label.text = target.get_interaction_prompt(_player)
+	else:
+		prompt_label.text = "ПКМ — взаимодействовать"
+
+
+func _show_message(text: String, color: Color) -> void:
+	if _message_label == null:
+		return
+	_message_label.text = text
+	_message_label.modulate = color
+	_message_label.visible = true
+	_message_time = 2.6
+
+
+func _on_action_failed(message: String) -> void:
+	_show_message(message, Color(1.0, 0.72, 0.62))
+
+
+func _on_notice(message: String) -> void:
+	_show_message(message, Color(0.95, 0.95, 0.85))
+
+
+func _on_tool_broken(item_id: StringName) -> void:
+	_show_message("Инструмент сломался: %s" % ItemDB.get_item_name(item_id), Color(1.0, 0.72, 0.62))
+
+
+func _on_skill_level_changed(skill_id: StringName, level: int) -> void:
+	_show_message("Навык повышен: %s — уровень %d" % [SkillDB.get_skill_name(skill_id), level], Color(0.8, 1.0, 0.75))

@@ -1,0 +1,31 @@
+[gd_scene format=3 uid="uid://dpedoep8yshvi"]
+
+[ext_resource type="Script" uid="uid://d2gx7h452te3s" path="res://modules/ui/hud.gd" id="1_4uoov"]
+
+[sub_resource type="LabelSettings" id="LabelSettings_f6a36"]
+font_size = 22
+font_color = Color(0.101960786, 0.101960786, 0.101960786, 1)
+outline_size = 4
+outline_color = Color(0.101960786, 0.101960786, 0.101960786, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_t5jfb"]
+font_size = 24
+outline_size = 4
+outline_color = Color(0.101960786, 0.101960786, 0.101960786, 1)
+
+[node name="HUD" type="CanvasLayer" unique_id=909681141]
+script = ExtResource("1_4uoov")
+
+[node name="CounterLabel" type="Label" parent="." unique_id=973946446]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 240.0
+offset_bottom = 51.0
+text = "Дерево: 0 Камень: 0"
+label_settings = SubResource("LabelSettings_f6a36")
+
+[node name="PromptLabel" type="Label" parent="." unique_id=168697007]
+offset_right = 40.0
+offset_bottom = 23.0
+label_settings = SubResource("LabelSettings_t5jfb")
+horizontal_alignment = 1

@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://cbwnr21p0j27r"]
+
+[ext_resource type="Script" uid="uid://c32jbqvbde22d" path="res://modules/resources/ore_node.gd" id="1_oemso"]
+
+[node name="IronRock" type="StaticBody3D" unique_id=356120056]
+script = ExtResource("1_oemso")
+resource_id = &"iron_ore"
+amount = 5
+respawn_time = 300.0
+depleted_scale = 0.35
+required_tool_class = &"pickaxe"
+required_tool_tier = 2
+tool_durability_cost = 2
+action_verb = "добыть"
+xp_skill = &"mining"
+xp_amount = 4.0
+display_name = "Железная руда"

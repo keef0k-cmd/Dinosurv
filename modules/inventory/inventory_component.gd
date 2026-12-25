@@ -1,0 +1,268 @@
+class_name InventoryComponent
+extends Node
+## Инвентарь на слотах. Первые 9 слотов показываются в хотбаре.
+## Предметы типа upgrade (например, рюкзак) применяются сразу и расширяют capacity.
+
+signal changed
+signal tool_broken(item_id: StringName)
+
+@export var capacity: int = 9
+
+var _slots: Array = []
+
+
+func add_item(item_id: StringName, amount: int = 1, data: Dictionary = {}) -> bool:
+	if amount <= 0:
+		return false
+	if not ItemDB.has_item(item_id):
+		push_warning("InventoryComponent: неизвестный предмет %s" % String(item_id))
+		return false
+
+	# Улучшения (рюкзак) применяются сразу и не занимают слот.
+	if ItemDB.is_upgrade(item_id):
+		var bonus: int = ItemDB.get_inventory_bonus(item_id)
+		if bonus > 0:
+			capacity += bonus
+			Events.item_added.emit(item_id, amount)
+			_emit_changed()
+			Events.notice.emit("Улучшение: %s — +%d слотов" % [ItemDB.get_item_name(item_id), bonus])
+			return true
+
+	var max_stack: int = ItemDB.get_max_stack(item_id)
+	var remaining: int = amount
+
+	while remaining > 0:
+		if max_stack > 1:
+			for slot in _slots:
+				if slot["id"] == item_id and int(slot["count"]) < max_stack:
+					var space: int = max_stack - int(slot["count"])
+					var put: int = mini(space, remaining)
+					slot["count"] = int(slot["count"]) + put
+					remaining -= put
+					if remaining <= 0:
+						break
+			if remaining <= 0:
+				break
+			if capacity > 0 and _slots.size() >= capacity:
+				break
+			var put_new: int = mini(max_stack, remaining)
+			_slots.append({"id": item_id, "count": put_new, "data": data.duplicate(true)})
+			remaining -= put_new
+		else:
+			if capacity > 0 and _slots.size() >= capacity:
+				break
+			var slot_data: Dictionary = data.duplicate(true)
+			if ItemDB.is_tool(item_id) and not slot_data.has("durability"):
+				slot_data["durability"] = ItemDB.get_max_durability(item_id)
+			_slots.append({"id": item_id, "count": 1, "data": slot_data})
+			remaining -= 1
+
+	var added: int = amount - remaining
+	if added > 0:
+		_emit_changed()
+		Events.item_added.emit(item_id, added)
+	return remaining == 0
+
+
+func remove_item(item_id: StringName, amount: int = 1) -> bool:
+	if amount <= 0:
+		return false
+	if get_count(item_id) < amount:
+		return false
+
+	var remaining: int = amount
+	var i: int = _slots.size() - 1
+	while i >= 0 and remaining > 0:
+		var slot: Dictionary = _slots[i]
+		if slot["id"] == item_id:
+			var take: int = mini(int(slot["count"]), remaining)
+			slot["count"] = int(slot["count"]) - take
+			remaining -= take
+			if int(slot["count"]) <= 0:
+				_slots.remove_at(i)
+		i -= 1
+
+	_emit_changed()
+	Events.item_removed.emit(item_id, amount)
+	return true
+
+
+func get_count(item_id: StringName) -> int:
+	var total: int = 0
+	for slot in _slots:
+		if slot["id"] == item_id:
+			total += int(slot["count"])
+	return total
+
+
+func has_item(item_id: StringName, amount: int = 1) -> bool:
+	return get_count(item_id) >= amount
+
+
+func get_total_count() -> int:
+	var total: int = 0
+	for slot in _slots:
+		total += int(slot["count"])
+	return total
+
+
+## Суммарно по предметам: {"wood": 5, ...}.
+func get_all() -> Dictionary:
+	var result: Dictionary = {}
+	for slot in _slots:
+		var id: StringName = slot["id"]
+		result[id] = int(result.get(id, 0)) + int(slot["count"])
+	return result
+
+
+## Полный список слотов с данными (прочность, качество). Для UI и сохранения.
+func get_slots() -> Array:
+	return _slots.duplicate(true)
+
+
+func get_capacity() -> int:
+	return capacity
+
+
+## Слот по индексу. Пустой словарь, если такого слота нет.
+func get_slot(index: int) -> Dictionary:
+	if index < 0 or index >= _slots.size():
+		return {}
+	return _slots[index].duplicate(true)
+
+
+## Перемещает предмет в другой слот (используется при выборе из инвентаря в хотбар).
+func move_slot(from_index: int, to_index: int) -> bool:
+	if from_index < 0 or from_index >= _slots.size():
+		return false
+	if to_index < 0 or to_index >= capacity:
+		return false
+	if from_index == to_index:
+		return false
+	var item: Dictionary = _slots[from_index]
+	_slots.remove_at(from_index)
+	var insert_at: int = clampi(to_index, 0, _slots.size())
+	_slots.insert(insert_at, item)
+	_emit_changed()
+	return true
+
+
+func has_tool(tool_class: StringName, min_tier: int = 1) -> bool:
+	for slot in _slots:
+		var id: StringName = slot["id"]
+		if not ItemDB.is_tool(id):
+			continue
+		if ItemDB.get_tool_class(id) != tool_class:
+			continue
+		if ItemDB.get_tool_tier(id) < min_tier:
+			continue
+		var data: Dictionary = slot.get("data", {})
+		var dur: int = int(data.get("durability", ItemDB.get_max_durability(id)))
+		if dur > 0:
+			return true
+	return false
+
+
+## Тратит прочность лучшего подходящего инструмента. Сломавшийся удаляется.
+func use_tool(tool_class: StringName, min_tier: int, durability_cost: int = 1) -> bool:
+	var best_index: int = -1
+	var best_tier: int = -1
+
+	for i in range(_slots.size()):
+		var slot: Dictionary = _slots[i]
+		var id: StringName = slot["id"]
+		if not ItemDB.is_tool(id):
+			continue
+		if ItemDB.get_tool_class(id) != tool_class:
+			continue
+		var tier: int = ItemDB.get_tool_tier(id)
+		if tier < min_tier or tier <= best_tier:
+			continue
+		var data: Dictionary = slot.get("data", {})
+		var dur: int = int(data.get("durability", ItemDB.get_max_durability(id)))
+		if dur <= 0:
+			continue
+		best_tier = tier
+		best_index = i
+
+	if best_index < 0:
+		return false
+
+	var chosen: Dictionary = _slots[best_index]
+	var chosen_id: StringName = chosen["id"]
+	var chosen_data: Dictionary = chosen.get("data", {})
+	if not chosen_data.has("durability"):
+		chosen_data["durability"] = ItemDB.get_max_durability(chosen_id)
+	chosen_data["durability"] = int(chosen_data["durability"]) - durability_cost
+	chosen["data"] = chosen_data
+
+	if int(chosen_data["durability"]) <= 0:
+		_slots.remove_at(best_index)
+		tool_broken.emit(chosen_id)
+		Events.tool_broken.emit(chosen_id)
+
+	_emit_changed()
+	return true
+
+
+func _emit_changed() -> void:
+	changed.emit()
+	Events.inventory_changed.emit()
+
+
+func get_save_data() -> Dictionary:
+	var slots_copy: Array = []
+	for slot in _slots:
+		var data_copy: Dictionary = slot.get("data", {}).duplicate(true)
+		slots_copy.append({
+			"id": String(slot["id"]),
+			"count": int(slot["count"]),
+			"data": data_copy,
+		})
+	return {"slots": slots_copy, "capacity": capacity}
+
+
+func load_save_data(data: Dictionary) -> void:
+	_slots.clear()
+	var saved_slots: Array = data.get("slots", [])
+	for s in saved_slots:
+		_slots.append({
+			"id": StringName(String(s.get("id", ""))),
+			"count": int(s.get("count", 1)),
+			"data": s.get("data", {}).duplicate(true),
+		})
+	if data.has("capacity"):
+		capacity = int(data["capacity"])
+	_emit_changed()
+
+## Переносит предмет из слота index в другой инвентарь (сундук, игрок, склад).
+## Сохраняет прочность и качество инструментов. Безопасен при переполнении:
+## из исходного слота убирается ровно столько, сколько реально поместилось.
+func transfer_slot_to(target, index: int) -> bool:
+	if target == null:
+		return false
+	if index < 0 or index >= _slots.size():
+		return false
+
+	var slot: Dictionary = _slots[index]
+	var id: StringName = slot["id"]
+	var count: int = int(slot["count"])
+	if count <= 0:
+		return false
+	var data: Dictionary = (slot.get("data", {}) as Dictionary).duplicate(true)
+
+	var before_total: int = target.get_count(id)
+	target.add_item(id, count, data)
+	var after_total: int = target.get_count(id)
+	var added: int = after_total - before_total
+	if added <= 0:
+		return false
+
+	var remaining: int = int(slot["count"]) - added
+	if remaining <= 0:
+		_slots.remove_at(index)
+	else:
+		_slots[index]["count"] = remaining
+
+	_emit_changed()
+	return true

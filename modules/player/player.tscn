@@ -1,0 +1,64 @@
+[gd_scene format=3 uid="uid://cw6hr6mfecade"]
+
+[ext_resource type="Script" uid="uid://b3j442t182bwt" path="res://modules/player/player.gd" id="1_rqo18"]
+[ext_resource type="Script" uid="uid://cv6ligd481xbq" path="res://modules/inventory/inventory_component.gd" id="2_qgxqk"]
+[ext_resource type="PackedScene" uid="uid://56klbttay7mx" path="res://core/scenes/camera_rig.tscn" id="3_m7q0d"]
+[ext_resource type="Script" uid="uid://coiwnb113d1q4" path="res://core/components/skill_component.gd" id="4_55gox"]
+[ext_resource type="Script" uid="uid://dnq1r5726253n" path="res://core/components/needs_component.gd" id="5_ue0ku"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
+albedo_color = Color(0.29803923, 0.56078434, 0.8392157, 1)
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_f6a36"]
+material = SubResource("StandardMaterial3D_t5jfb")
+radius = 0.35
+height = 1.4
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_jbx4g"]
+albedo_color = Color(0.9490196, 0.8862745, 0.6901961, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_f6a36"]
+material = SubResource("StandardMaterial3D_jbx4g")
+size = Vector3(0.2, 0.2, 0.25)
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_f6a36"]
+radius = 0.35
+height = 1.4
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_f6a36"]
+radius = 2.6
+height = 4.0
+
+[node name="Player" type="CharacterBody3D" unique_id=1733764051]
+script = ExtResource("1_rqo18")
+
+[node name="Visual" type="Node3D" parent="." unique_id=791536301]
+
+[node name="Body" type="MeshInstance3D" parent="Visual" unique_id=1730484519]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+mesh = SubResource("CapsuleMesh_f6a36")
+
+[node name="Nose" type="MeshInstance3D" parent="Visual" unique_id=1384141893]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0.32)
+mesh = SubResource("BoxMesh_f6a36")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=368245153]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
+shape = SubResource("CapsuleShape3D_f6a36")
+
+[node name="InteractArea" type="Area3D" parent="." unique_id=569758295]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="InteractArea" unique_id=121147505]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("CylinderShape3D_f6a36")
+
+[node name="InventoryComponent" type="Node" parent="." unique_id=197936808]
+script = ExtResource("2_qgxqk")
+
+[node name="CameraRig" parent="." unique_id=418768395 instance=ExtResource("3_m7q0d")]
+
+[node name="SkillComponent" type="Node" parent="." unique_id=1348390081]
+script = ExtResource("4_55gox")
+
+[node name="NeedsComponent" type="Node" parent="." unique_id=370236649]
+script = ExtResource("5_ue0ku")

@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bnio118wefltv"]
+
+[ext_resource type="Script" uid="uid://bo6olm5km4ppc" path="res://modules/world/water_source.gd" id="1_ewtvu"]
+
+[node name="WaterSource" type="StaticBody3D" unique_id=1811239727]
+script = ExtResource("1_ewtvu")

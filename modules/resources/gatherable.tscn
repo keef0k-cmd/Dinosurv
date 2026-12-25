@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://ctbf44070wl6y"]
+
+[ext_resource type="Script" uid="uid://bqbd34w80tob8" path="res://modules/resources/resource_node.gd" id="1_jwh4j"]
+
+[node name="Gatherable" type="StaticBody3D" unique_id=1707844297]
+script = ExtResource("1_jwh4j")
+action_verb = "собрать"
