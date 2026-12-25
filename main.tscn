@@ -16,6 +16,7 @@
 [ext_resource type="PackedScene" path="res://modules/npc/npc.tscn" id="14_npc"]
 [ext_resource type="PackedScene" path="res://modules/ui/dialog_panel.tscn" id="15_dialog"]
 [ext_resource type="PackedScene" path="res://modules/village/village.tscn" id="16_village"]
+[ext_resource type="PackedScene" path="res://modules/ui/trade_panel.tscn" id="17_trade"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -337,3 +338,5 @@ drops = {"meat": 6, "hide": 4, "bone": 2}
 [node name="SkillsPanel" parent="." instance=ExtResource("9_skills")]
 
 [node name="DialogPanel" parent="." instance=ExtResource("15_dialog")]
+
+[node name="TradePanel" parent="." instance=ExtResource("17_trade")]

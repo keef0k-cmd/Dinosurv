@@ -1,0 +1,378 @@
+class_name TradePanel
+extends CanvasLayer
+## Окно торговли с жителем-торговцем (открывается из диалога кнопкой «Торговать»).
+##
+## Слева — товары торговца (кнопка «Купить»), справа — ваш инвентарь
+## (кнопка «Продать»). Внизу — «Продать всё сырьё» и монеты с обеих сторон.
+## Цены считает Economy: они зависят от эпохи и от навыка «Торговля».
+## Esc / Tab — закрыть.
+
+var _root: Control = null
+var _title: Label = null
+var _shop_info: Label = null
+var _player_info: Label = null
+var _shop_grid: GridContainer = null
+var _player_grid: GridContainer = null
+var _feedback: Label = null
+
+var _open: bool = false
+var _npc: Npc = null
+var _player: Actor = null
+var _refresh_queued: bool = false
+
+
+func _ready() -> void:
+	layer = 19
+	visible = false
+	add_to_group("trade_panel")
+	_build_ui()
+	Events.inventory_changed.connect(_request_refresh)
+	call_deferred("_find_player")
+
+
+func _find_player() -> void:
+	_player = get_tree().get_first_node_in_group("player") as Actor
+
+
+# ---------------------------------------------------------------- Публичное API
+
+func open_for(npc: Npc, player: Actor = null) -> void:
+	if npc == null or not is_instance_valid(npc):
+		return
+	_npc = npc
+	if player != null:
+		_player = player
+	_set_open(true)
+	_refresh()
+
+
+func is_open_for(npc: Node) -> bool:
+	return _open and _npc == npc
+
+
+func is_open() -> bool:
+	return _open
+
+
+func close_panel() -> void:
+	_set_open(false)
+
+
+# ---------------------------------------------------------------- UI
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.45)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(1160, 560)
+	center.add_child(panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 20)
+	margin.add_theme_constant_override("margin_top", 16)
+	margin.add_theme_constant_override("margin_right", 20)
+	margin.add_theme_constant_override("margin_bottom", 16)
+	panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	margin.add_child(vbox)
+
+	_title = Label.new()
+	_title.text = "Торговля"
+	_title.add_theme_font_size_override("font_size", 28)
+	vbox.add_child(_title)
+
+	var hint: Label = Label.new()
+	hint.text = "Клик по товару — купить. Клик по своему предмету — продать. Esc или Tab — закрыть."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 15)
+	hint.modulate = Color(0.8, 0.8, 0.8)
+	vbox.add_child(hint)
+
+	var columns: HBoxContainer = HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 24)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vbox.add_child(columns)
+
+	# --- Левая колонка: товары торговца ---
+	var left: VBoxContainer = VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(left)
+
+	_shop_info = Label.new()
+	_shop_info.add_theme_font_size_override("font_size", 18)
+	_shop_info.modulate = Color(0.92, 0.94, 0.9)
+	left.add_child(_shop_info)
+
+	var left_scroll: ScrollContainer = ScrollContainer.new()
+	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left_scroll.custom_minimum_size = Vector2(540, 330)
+	left.add_child(left_scroll)
+
+	_shop_grid = GridContainer.new()
+	_shop_grid.columns = 1
+	_shop_grid.add_theme_constant_override("v_separation", 6)
+	_shop_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left_scroll.add_child(_shop_grid)
+
+	# --- Правая колонка: инвентарь игрока ---
+	var right: VBoxContainer = VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	columns.add_child(right)
+
+	_player_info = Label.new()
+	_player_info.add_theme_font_size_override("font_size", 18)
+	_player_info.modulate = Color(0.92, 0.94, 0.9)
+	right.add_child(_player_info)
+
+	var right_scroll: ScrollContainer = ScrollContainer.new()
+	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_scroll.custom_minimum_size = Vector2(540, 330)
+	right.add_child(right_scroll)
+
+	_player_grid = GridContainer.new()
+	_player_grid.columns = 1
+	_player_grid.add_theme_constant_override("v_separation", 6)
+	_player_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_scroll.add_child(_player_grid)
+
+	var bottom: HBoxContainer = HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 10)
+	vbox.add_child(bottom)
+
+	_feedback = Label.new()
+	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_feedback.add_theme_font_size_override("font_size", 17)
+	_feedback.modulate = Color(1.0, 0.92, 0.65)
+	_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bottom.add_child(_feedback)
+
+	var sell_all: Button = Button.new()
+	sell_all.text = "Продать всё сырьё"
+	sell_all.custom_minimum_size = Vector2(190, 42)
+	sell_all.focus_mode = Control.FOCUS_NONE
+	sell_all.pressed.connect(_on_sell_all_pressed)
+	bottom.add_child(sell_all)
+
+	var close_btn: Button = Button.new()
+	close_btn.text = "Закрыть (Tab)"
+	close_btn.custom_minimum_size = Vector2(150, 42)
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.pressed.connect(close_panel)
+	bottom.add_child(close_btn)
+
+
+# ---------------------------------------------------------------- Ввод и открытие
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _open:
+		return
+	if event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory"):
+		_set_open(false)
+		get_viewport().set_input_as_handled()
+
+
+func _set_open(value: bool) -> void:
+	if _open == value:
+		return
+	_open = value
+	visible = _open
+	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	if rig != null:
+		if _open:
+			rig.hold_ui(self)
+		else:
+			rig.release_ui(self)
+	if _open:
+		if _player == null:
+			_find_player()
+		_feedback.text = ""
+	else:
+		_npc = null
+
+
+# ---------------------------------------------------------------- Обновление
+
+func _request_refresh() -> void:
+	if not _open or _refresh_queued:
+		return
+	_refresh_queued = true
+	call_deferred("_do_deferred_refresh")
+
+
+func _do_deferred_refresh() -> void:
+	_refresh_queued = false
+	if _open:
+		_refresh()
+
+
+func _refresh() -> void:
+	if _player == null or not is_instance_valid(_player):
+		_find_player()
+	if _player == null or _player.inventory == null:
+		return
+	if _npc == null or not is_instance_valid(_npc):
+		return
+
+	for child in _shop_grid.get_children():
+		_shop_grid.remove_child(child)
+		child.queue_free()
+	for child in _player_grid.get_children():
+		_player_grid.remove_child(child)
+		child.queue_free()
+
+	_title.text = "Торговля: %s" % _npc.get_display_name()
+	_shop_info.text = "У торговца: %d монет  ·  ваша скидка: %d%%" % [
+		_npc.trader_coins, int(round(Economy.get_discount_of(_player) * 100.0))
+	]
+	_player_info.text = "У вас: %d монет" % _player.inventory.get_count(Economy.CURRENCY_ITEM)
+
+	for item_id in _npc.get_shop_items():
+		_shop_grid.add_child(_build_shop_row(item_id))
+
+	var slots: Array = _player.inventory.get_slots()
+	if slots.is_empty():
+		var empty_label: Label = Label.new()
+		empty_label.text = "Инвентарь пуст"
+		empty_label.modulate = Color(0.8, 0.8, 0.8)
+		_player_grid.add_child(empty_label)
+	for i in range(slots.size()):
+		_player_grid.add_child(_build_sell_row(i))
+
+
+func _build_shop_row(item_id: StringName) -> Button:
+	var button: Button = Button.new()
+	button.custom_minimum_size = Vector2(520, 46)
+	button.focus_mode = Control.FOCUS_NONE
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.add_theme_font_size_override("font_size", 14)
+	var stock: int = _npc.inventory.get_count(item_id) if _npc.inventory != null else 0
+	var price: int = _npc.get_buy_price(item_id)
+	button.text = "%s  —  %d монет   (у торговца: %d)\n%s" % [
+		ItemDB.get_item_name(item_id), price, stock, String(ItemDB.get_item(item_id).get("desc", ""))
+	]
+	var can_afford: bool = _player.inventory.get_count(Economy.CURRENCY_ITEM) >= price
+	button.disabled = not can_afford or stock <= 0
+	button.modulate = Color(1.0, 1.0, 1.0) if not button.disabled else Color(0.75, 0.72, 0.72)
+	button.pressed.connect(_on_buy_pressed.bind(item_id))
+	return button
+
+
+func _build_sell_row(index: int) -> Button:
+	var button: Button = Button.new()
+	button.custom_minimum_size = Vector2(520, 40)
+	button.focus_mode = Control.FOCUS_NONE
+	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	button.add_theme_font_size_override("font_size", 14)
+
+	var slot: Dictionary = _player.inventory.get_slot(index)
+	var id: StringName = slot["id"]
+	var count: int = int(slot.get("count", 1))
+	if id == Economy.CURRENCY_ITEM:
+		button.text = "%s ×%d — это деньги, их не продают" % [ItemDB.get_item_name(id), count]
+		button.disabled = true
+		return button
+	var price: int = _npc.get_sell_price(id)
+	button.text = "%s ×%d  —  продать по %d" % [ItemDB.get_item_name(id), count, price]
+	if _npc.trader_coins < price:
+		button.disabled = true
+		button.modulate = Color(0.75, 0.72, 0.72)
+		button.tooltip_text = "У торговца не хватает монет"
+	button.pressed.connect(_on_sell_pressed.bind(index))
+	return button
+
+
+# ---------------------------------------------------------------- Кнопки
+
+func _on_buy_pressed(item_id: StringName) -> void:
+	if _npc == null or _player == null:
+		return
+	var price: int = _npc.get_buy_price(item_id)
+	if _npc.inventory == null:
+		_feedback.text = "У торговца пусто"
+		return
+	if _npc.inventory.get_count(item_id) <= 0:
+		_feedback.text = "Этот товар закончился — приходите позже"
+		return
+	if _npc.trader_coins < 0:
+		_npc.trader_coins = 0
+	var reason: String = Economy.buy(_player, item_id, 1)
+	if reason != "":
+		_feedback.text = reason
+		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		return
+	# Товар уходит со склада торговца, монеты — к нему.
+	_npc.inventory.remove_item(item_id, 1)
+	_npc.trader_coins += price
+	_npc.improve_attitude(1)
+	_feedback.text = "Куплено: %s за %d монет" % [ItemDB.get_item_name(item_id), price]
+	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	if _player.has_method("add_xp"):
+		_player.add_xp(&"trade", 2.0)
+	_refresh()
+
+
+func _on_sell_pressed(index: int) -> void:
+	if _npc == null or _player == null:
+		return
+	var slot: Dictionary = _player.inventory.get_slot(index)
+	if slot.is_empty():
+		return
+	var id: StringName = slot["id"]
+	var count: int = int(slot.get("count", 1))
+	var price: int = _npc.get_sell_price(id) * count
+	if _npc.trader_coins < price:
+		_feedback.text = "У торговца не хватает монет на такую покупку"
+		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		return
+	var reason: String = Economy.sell(_player, id, count)
+	if reason != "":
+		_feedback.text = reason
+		_feedback.modulate = Color(1.0, 0.7, 0.6)
+		return
+	_npc.trader_coins -= price
+	# Купленное торговец выставляет на продажу.
+	if _npc.inventory != null:
+		_npc.inventory.add_item(id, count)
+	_npc.improve_attitude(1)
+	_feedback.text = "Продано: %s ×%d за %d монет" % [ItemDB.get_item_name(id), count, price]
+	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	if _player.has_method("add_xp"):
+		_player.add_xp(&"trade", 2.0)
+	_refresh()
+
+
+func _on_sell_all_pressed() -> void:
+	if _npc == null or _player == null:
+		return
+	var result: Array = Economy.sell_all_junk(_player)
+	var coins: int = int(result[0])
+	var items: int = int(result[1])
+	if items <= 0:
+		_feedback.text = "Продавать нечего"
+		_feedback.modulate = Color(1.0, 0.85, 0.6)
+		return
+	_npc.trader_coins = maxi(0, _npc.trader_coins - coins)
+	_feedback.text = "Продано предметов: %d, получено %d монет" % [items, coins]
+	_feedback.modulate = Color(0.75, 1.0, 0.75)
+	if _player.has_method("add_xp"):
+		_player.add_xp(&"trade", float(items))
+	_refresh()

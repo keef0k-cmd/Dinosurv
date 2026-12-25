@@ -56,6 +56,14 @@ const ATTITUDE_HOSTILE: int = -50
 @export var rest_min_time: float = 10.0
 @export var rest_max_time: float = 20.0
 
+@export_group("Торговля")
+## Что продаёт (id предметов из items_data.gd). Пусто — берётся из npcs_data.gd.
+@export var shop_items: Array[StringName] = []
+## Стартовые монеты торговца.
+@export var trader_coins: int = 120
+## Наценка «своего» торговца поверх общих правил: 1.0 — как у всех, 0.9 — дешевле.
+@export var price_multiplier: float = 1.0
+
 @export_group("Бой")
 @export var attack_range: float = 1.7
 
@@ -152,6 +160,25 @@ func _load_from_data() -> void:
 		needs.warmth = 85.0
 	if inventory != null:
 		inventory.capacity = maxi(9, int(d.get("inventory_size", 18)))
+	if trader:
+		_fill_trader_stock()
+
+
+## Торговец приходит с товаром: по 2–4 штуки каждого товара из своего списка.
+func _fill_trader_stock() -> void:
+	if inventory == null:
+		return
+	if inventory.get_total_count() > 0:
+		return
+	if trader_coins <= 0:
+		trader_coins = Economy.DEFAULT_TRADER_COINS if Economy != null else 120
+	for item_id in get_shop_items():
+		var stock: int = 2
+		if ItemDB.is_tool(item_id) or ItemDB.is_upgrade(item_id):
+			stock = 1
+		elif ItemDB.get_max_stack(item_id) >= 20:
+			stock = 4
+		inventory.add_item(item_id, stock)
 
 
 func _build_visual() -> void:
@@ -183,6 +210,34 @@ func is_alive() -> bool:
 
 func is_trader() -> bool:
 	return trader
+
+
+## Товары торговца списком id.
+func get_shop_items() -> Array[StringName]:
+	var result: Array[StringName] = []
+	if not shop_items.is_empty():
+		for id in shop_items:
+			if ItemDB.has_item(id):
+				result.append(id)
+		return result
+	for raw in NpcDB.get_shop(npc_id):
+		var id2: StringName = StringName(String(raw))
+		if ItemDB.has_item(id2):
+			result.append(id2)
+	return result
+
+
+## Цена покупки у этого торговца (с его наценкой и скидкой игрока).
+func get_buy_price(item_id: StringName) -> int:
+	var base: int = Economy.get_buy_price(item_id) if Economy != null else ItemDB.get_price(item_id)
+	return maxi(1, int(round(float(base) * price_multiplier)))
+
+
+## Цена продажи этому торговцу.
+func get_sell_price(item_id: StringName) -> int:
+	if Economy == null:
+		return maxi(1, int(floor(float(ItemDB.get_price(item_id)) * 0.5)))
+	return Economy.get_sell_price(item_id)
 
 
 func get_display_name() -> String:
@@ -1116,6 +1171,7 @@ func get_save_data() -> Dictionary:
 	data["faction"] = faction
 	data["job"] = job
 	data["trader"] = trader
+	data["trader_coins"] = trader_coins
 	data["attitude"] = attitude
 	data["state"] = state
 	data["alive"] = _alive
@@ -1136,6 +1192,8 @@ func load_save_data(data: Dictionary) -> void:
 		display_name = String(data["display_name"])
 	if data.has("trader"):
 		trader = bool(data["trader"])
+	if data.has("trader_coins"):
+		trader_coins = int(data["trader_coins"])
 	if data.has("home"):
 		var h: Array = data["home"]
 		if h.size() >= 3:

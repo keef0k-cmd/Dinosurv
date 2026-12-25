@@ -54,6 +54,28 @@ func is_upgrade(item_id: StringName) -> bool:
 	return get_type(item_id) == "upgrade"
 
 
+func is_currency(item_id: StringName) -> bool:
+	return get_type(item_id) == "currency"
+
+
+## Базовая цена предмета в монетах. Если в данных нет price — считаем по редкости.
+func get_price(item_id: StringName) -> int:
+	var item: Dictionary = get_item(item_id)
+	if item.has("price"):
+		return maxi(1, int(item["price"]))
+	# Запасной расчёт: инструменты дороже сырья, постройки — дороже инструментов.
+	match get_type(item_id):
+		"tool":
+			return maxi(4, get_tool_tier(item_id) * 12)
+		"placeable":
+			return 20
+		"upgrade":
+			return maxi(10, get_inventory_bonus(item_id) * 3)
+		"currency":
+			return 1
+	return maxi(1, get_max_stack(item_id) / 10)
+
+
 func get_place_scene(item_id: StringName) -> String:
 	return String(get_item(item_id).get("place_scene", ""))
 

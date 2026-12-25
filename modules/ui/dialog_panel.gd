@@ -252,8 +252,9 @@ func _on_trade_pressed() -> void:
 	var trade_panel: Node = get_tree().get_first_node_in_group("trade_panel")
 	if trade_panel != null and trade_panel.has_method("open_for"):
 		var npc: Npc = _npc
+		var player: Actor = _player
 		_set_open(false)
-		trade_panel.call("open_for", npc, _player)
+		trade_panel.call("open_for", npc, player)
 	else:
 		_speech_label.text = "«%s»" % _npc.get_trade_line()
 		Events.action_failed.emit("Торговля скоро появится")

@@ -1,7 +1,7 @@
 Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 EpochManager: загружено эпох: 4 (текущая: Каменный век)
-ItemDB: загружено предметов: 27
+ItemDB: загружено предметов: 28
 SkillDB: загружено навыков: 10
 RecipeDB: загружено рецептов: 17
 ProfessionDB: загружено ремёсел: 9

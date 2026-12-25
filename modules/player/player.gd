@@ -9,6 +9,8 @@ extends Actor
 @export var interact_interval: float = 0.45
 @export var attack_damage: float = 12.0
 @export var attack_interval: float = 0.5
+## Монеты на старте новой игры: чтобы можно было сразу что-то купить у торговца.
+@export var starting_coins: int = 25
 
 @onready var interact_area: Area3D = $InteractArea
 
@@ -34,6 +36,17 @@ func _ready() -> void:
 	_find_hotbar()
 	if needs != null:
 		needs.died.connect(_on_died)
+	_give_starting_coins()
+
+
+## Новый герой приходит в прошлое с горстью ракушек-монет: торговля должна работать
+## с первых минут. Если монеты уже есть (загрузка сохранения) — ничего не добавляем.
+func _give_starting_coins() -> void:
+	if inventory == null or starting_coins <= 0:
+		return
+	if inventory.get_count(&"coin") > 0:
+		return
+	inventory.add_item(&"coin", starting_coins)
 
 
 ## Капсулу заменяем человечком. Модель собирается кодом, чтобы её же
