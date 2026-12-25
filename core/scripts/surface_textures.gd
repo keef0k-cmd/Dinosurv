@@ -1,0 +1,161 @@
+class_name SurfaceTextures
+extends RefCounted
+## Готовые текстуры мира (травы, песка, камня, коры и т.д.) — один вход для всех систем.
+##
+## Файлы лежат в res://assets/textures/:
+##   grass_albedo.jpg  + grass_normal.jpg  — газон
+##   sand_albedo.jpg   + sand_normal.jpg   — песок
+##   dirt_albedo.jpg                       — земля (пока не используется на острове)
+##   stone_albedo.jpg  + stone_normal.jpg  — камни, валуны
+##   bark_albedo.jpg   + bark_normal.jpg   — кора деревьев
+##   snow_albedo.jpg   + snow_normal.jpg   — снег (запас на зиму)
+##
+## Расширения можно менять (.png/.jpg/.jpeg/.webp) — ищется по порядку.
+## Если файла нет — get_* вернёт null, и остаётся прежний цвет материала.
+
+const TEX_DIR: String = "res://assets/textures/"
+const EXTENSIONS: Array[String] = [".png", ".jpg", ".jpeg", ".webp"]
+## Землистые поверхности — без бликов и отражений (матовые).
+const MATTE_KEYS: Array[String] = ["grass", "sand", "dirt", "stone", "bark", "snow"]
+
+static var _cache: Dictionary = {}
+
+
+## Цветная картинка поверхности: "grass", "sand", "stone", "bark", "dirt", "snow".
+static func get_albedo(key: String) -> Texture2D:
+	return _load_texture(key + "_albedo")
+
+
+## Карта рельефа поверхности (может отсутствовать — вернётся null).
+static func get_normal(key: String) -> Texture2D:
+	return _load_texture(key + "_normal")
+
+
+static func has_surface(key: String) -> bool:
+	return get_albedo(key) != null
+
+
+## Карту рельефа нормалей можно приглушить (0 — без рельефа, 1 — как в файле).
+static func _load_texture(base_name: String) -> Texture2D:
+	if _cache.has(base_name):
+		return _cache[base_name] as Texture2D
+	var found: Texture2D = null
+	# Сначала — обычная загрузка ресурса (файл уже импортирован редактором Godot).
+	for ext in EXTENSIONS:
+		var file_path: String = TEX_DIR + base_name + ext
+		if ResourceLoader.exists(file_path):
+			var res: Resource = load(file_path)
+			if res is Texture2D:
+				found = res as Texture2D
+				break
+	# Запасной путь: файл лежит в папке, но ещё не импортирован — читаем картинку напрямую.
+	if found == null:
+		for ext in EXTENSIONS:
+			var file_path2: String = TEX_DIR + base_name + ext
+			var abs_path: String = ProjectSettings.globalize_path(file_path2)
+			if not FileAccess.file_exists(abs_path):
+				continue
+			var img: Image = Image.load_from_file(abs_path)
+			if img == null or img.is_empty():
+				continue
+			img.generate_mipmaps()
+			var tex: ImageTexture = ImageTexture.create_from_image(img)
+			if tex != null:
+				found = tex
+			break
+	_cache[base_name] = found
+	return found
+
+
+## Настраивает материал: вешает текстуру цвета, рельеф и ставит повторение.
+## tile_u / tile_v — сколько раз текстура повторяется по ширине и высоте.
+## tint — цветовой множитель (белый — как в файле, тёплый — подкрасить).
+static func apply_to_material(
+	mat: StandardMaterial3D,
+	key: String,
+	tile_u: float = 1.0,
+	tile_v: float = 1.0,
+	normal_strength: float = 1.0,
+	tint: Color = Color(1.0, 1.0, 1.0)
+) -> bool:
+	if mat == null:
+		return false
+	var albedo: Texture2D = get_albedo(key)
+	if albedo == null:
+		return false
+	mat.albedo_texture = albedo
+	# Цвет материала умножается на текстуру: белый — цвет текстуры как есть.
+	mat.albedo_color = Color(tint.r, tint.g, tint.b, mat.albedo_color.a)
+	mat.uv1_scale = Vector3(tile_u, tile_v, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# Земля, песок, камень и кора не блестят: ни бликов солнца, ни отражений неба.
+	if MATTE_KEYS.has(key):
+		mat.metallic = 0.0
+		mat.roughness = 1.0
+		mat.metallic_specular = 0.0
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	var normal: Texture2D = get_normal(key)
+	if normal != null and normal_strength > 0.0:
+		mat.normal_enabled = true
+		mat.normal_texture = normal
+		mat.normal_scale = normal_strength
+	return true
+
+
+## Автоматически подбирает текстуру для построек, собранных кодом из цветных
+## примитивов: коричнево-деревянные части получают кору, серые — камень.
+## Цвет примитива сохраняется как оттенок текстуры (tint).
+## Не трогает: уже текстурированное, светящееся (огонь, руда), прозрачное,
+## красное (флажки) и всё, что не серое и не деревянное.
+## Возвращает, сколько мешей получило текстуру.
+static func apply_auto(root: Node, tile: float = 2.0, normal_strength: float = 0.7) -> int:
+	if root == null:
+		return 0
+	var count: int = 0
+	for child in root.get_children():
+		if child is MeshInstance3D:
+			if _auto_one(child as MeshInstance3D, tile, normal_strength):
+				count += 1
+		else:
+			count += apply_auto(child, tile, normal_strength)
+	return count
+
+
+static func _auto_one(mi: MeshInstance3D, tile: float, normal_strength: float) -> bool:
+	if mi == null or mi.mesh == null:
+		return false
+	var source: Material = mi.material_override
+	if source == null:
+		source = mi.mesh.surface_get_material(0)
+	if source == null or not (source is StandardMaterial3D):
+		return false
+	var m: StandardMaterial3D = source as StandardMaterial3D
+	if m.albedo_texture != null:
+		return false
+	if m.shading_mode == BaseMaterial3D.SHADING_MODE_UNSHADED or m.emission_enabled:
+		return false
+	if m.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		return false
+	var c: Color = m.albedo_color
+	var key: String = ""
+	if c.s < 0.16:
+		key = "stone"
+	else:
+		var h: float = c.h * 360.0
+		if h >= 14.0 and h <= 45.0 and c.v >= 0.12:
+			key = "bark"
+	if key == "" or not has_surface(key):
+		return false
+	var mx: float = maxf(0.001, maxf(c.r, maxf(c.g, c.b)))
+	var tint: Color = Color(
+		clampf(c.r / mx * 1.5, 0.0, 1.0),
+		clampf(c.g / mx * 1.5, 0.0, 1.0),
+		clampf(c.b / mx * 1.5, 0.0, 1.0)
+	)
+	var mat: StandardMaterial3D = m.duplicate() as StandardMaterial3D
+	if mat == null:
+		return false
+	if not apply_to_material(mat, key, tile, tile, normal_strength, tint):
+		return false
+	mi.material_override = mat
+	return true

@@ -7,6 +7,10 @@ extends Node3D
 ##
 ## Истощённый ресурс исчезает и появляется заново в другом месте — так лес
 ## не вырубается до пустоты.
+##
+## Мелкие ресурсы (палочки, малые камни, лианы с ягодами, трава) собираются
+## руками. Вокруг точки появления дополнительно ставится стартовый набор —
+## отдельным зерном, чтобы не сдвигать остальной мир.
 
 const TREE_SCENE: String = "res://modules/resources/tree.tscn"
 const ROCK_SCENE: String = "res://modules/resources/rock.tscn"
@@ -25,6 +29,17 @@ const IRON_SCENE: String = "res://modules/resources/iron_rock.tscn"
 @export var vine_count: int = 22
 @export var iron_count: int = 12
 @export var herb_count: int = 18
+
+@export_group("Стартовый набор у стоянки")
+## Мелкие ресурсы вокруг точки появления: чтобы в первые минуты было что
+## собрать руками. Ставится отдельным зерном мира не меняет.
+@export var starter_cluster: bool = true
+@export var starter_min_radius: float = 7.0
+@export var starter_max_radius: float = 22.0
+@export var starter_sticks: int = 5
+@export var starter_small_stones: int = 6
+@export var starter_vines: int = 5
+@export var starter_herbs: int = 4
 
 @export_group("Мир")
 ## Зерно генерации. Одно и то же зерно — один и тот же остров.
@@ -55,6 +70,61 @@ func _generate() -> void:
 	_spawn_group(rng, GATHER_SCENE, "SmallStone", small_stone_count, 1.6, &"small_stone")
 	_spawn_group(rng, GATHER_SCENE, "Vine", vine_count, 1.8, &"vine")
 	_spawn_group(rng, GATHER_SCENE, "Herb", herb_count, 1.4, &"herb")
+
+	# Стартовый набор — своим зерном, чтобы не сдвигать остальной мир.
+	if starter_cluster:
+		var starter_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+		starter_rng.seed = world_seed + 7
+		_spawn_starter_group(starter_rng, "SticksStart", "Sticks", starter_sticks, 1.6, &"sticks")
+		_spawn_starter_group(starter_rng, "SmallStoneStart", "SmallStone", starter_small_stones, 1.6, &"small_stone")
+		_spawn_starter_group(starter_rng, "VineStart", "Vine", starter_vines, 1.8, &"vine")
+		_spawn_starter_group(starter_rng, "HerbStart", "Herb", starter_herbs, 1.4, &"herb")
+
+
+## Кольцо мелких ресурсов вокруг точки появления (от starter_min_radius до starter_max_radius).
+func _spawn_starter_group(
+	rng: RandomNumberGenerator,
+	prefix: String,
+	scene_prefix: String,
+	count: int,
+	min_distance: float,
+	resource_id: StringName
+) -> void:
+	if count <= 0 or not ResourceLoader.exists(GATHER_SCENE):
+		return
+	var packed: PackedScene = load(GATHER_SCENE) as PackedScene
+	if packed == null:
+		return
+	var placed: Array[Vector3] = []
+	var attempts: int = 0
+	var max_attempts: int = count * 60
+	while placed.size() < count and attempts < max_attempts:
+		attempts += 1
+		var angle: float = rng.randf() * TAU
+		var r: float = sqrt(rng.randf_range(starter_min_radius * starter_min_radius, starter_max_radius * starter_max_radius))
+		var pos: Vector3 = Vector3(cos(angle) * r, 0.0, sin(angle) * r)
+		if _is_in_clear_zone(pos):
+			continue
+		var too_close: bool = false
+		for other in placed:
+			if other.distance_to(pos) < min_distance:
+				too_close = true
+				break
+		if too_close:
+			continue
+		placed.append(pos)
+
+		var node: Node3D = packed.instantiate() as Node3D
+		if node == null:
+			continue
+		node.name = "%s%d" % [scene_prefix, placed.size()]
+		node.set_meta("origin_generated", true)
+		# resource_id — до add_child: _ready() ресурса строит модель и добычу по нему.
+		if node.get("resource_id") != null:
+			node.set("resource_id", resource_id)
+		add_child(node)
+		node.global_position = pos
+		node.rotation.y = rng.randf() * TAU
 
 
 ## Собирает «пятна», которые нельзя занимать ресурсами: жители и постройки
@@ -122,15 +192,17 @@ func _spawn_group(
 			continue
 		node.name = "%s%d" % [prefix, index]
 		index += 1
+
+		# resource_id назначаем ДО add_child: _ready() у ресурса строит модель
+		# и настраивает добычу по resource_id. Иначе малые камни, лианы и трава
+		# успевали стать «палочками» по умолчанию.
+		if resource_id != &"" and node.get("resource_id") != null:
+			node.set("resource_id", resource_id)
+		node.set_meta("origin_generated", true)
+
 		add_child(node)
 		node.global_position = pos
 		node.rotation.y = rng.randf() * TAU
-
-		if resource_id != &"" and node.get("resource_id") != null:
-			node.set("resource_id", resource_id)
-		if node.has_meta("origin_generated"):
-			pass
-		node.set_meta("origin_generated", true)
 
 
 ## Случайная точка внутри острова, но не в центре — там стоянка игрока.

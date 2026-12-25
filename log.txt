@@ -8,3 +8,5 @@ ProfessionDB: загружено ремёсел: 10
 CreatureDB: загружено существ: 7
 NpcDB: загружено жителей: 10
 SaveManager: готов. F6 — сохранить, F9 — загрузить
+GroundSurface: текстура grass подключена
+GroundSurface: текстура sand подключена

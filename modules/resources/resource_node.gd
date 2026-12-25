@@ -57,6 +57,7 @@ func _ready() -> void:
 
 	_ensure_visual()
 	_ensure_collision()
+	_apply_surface_textures()
 	_base_scale = visual.scale if visual != null else Vector3.ONE
 
 	if amount <= 0:
@@ -222,6 +223,59 @@ func _punch_visual() -> void:
 	var tw: Tween = create_tween()
 	tw.tween_property(visual, "scale", _base_scale * 0.9, 0.06)
 	tw.tween_property(visual, "scale", _base_scale, 0.12)
+
+
+# ---------------------------------------------------------------- Текстуры
+
+## Вешает готовые текстуры (см. SurfaceTextures) на модель ресурса:
+## дерево — кора на стволе, камень и малые камни — камень. Если текстуры нет,
+## остаётся обычный цвет. Текстуры подбираются по resource_id.
+func _apply_surface_textures() -> void:
+	if visual == null:
+		return
+	match String(resource_id):
+		"wood":
+			_texture_meshes(visual, "bark", 2.0, 1.6, 0.9, "Trunk")
+		"stone":
+			_texture_meshes(visual, "stone", 2.0, 2.0, 0.8)
+		"small_stone":
+			_texture_meshes(visual, "stone", 1.2, 1.2, 0.8)
+		"iron_ore":
+			# Первые 4 шарика — каменный валун, остальные — оранжевые прожилки руды.
+			var count: int = 0
+			for child in visual.get_children():
+				if not (child is MeshInstance3D):
+					continue
+				count += 1
+				if count > 4:
+					break
+				_texture_mesh(child as MeshInstance3D, "stone", 2.0, 2.0, 0.8)
+
+
+func _texture_meshes(visual_root: Node, key: String, tile_u: float, tile_v: float, normal_strength: float, only_name_prefix: String = "") -> void:
+	for child in visual_root.get_children():
+		if not (child is MeshInstance3D):
+			continue
+		if only_name_prefix != "" and not String(child.name).begins_with(only_name_prefix):
+			continue
+		_texture_mesh(child as MeshInstance3D, key, tile_u, tile_v, normal_strength)
+
+
+func _texture_mesh(mi: MeshInstance3D, key: String, tile_u: float, tile_v: float, normal_strength: float) -> void:
+	if mi == null or mi.mesh == null:
+		return
+	# Материал может лежать в material_override (модели из кода) или в mesh (сцены).
+	var source: Material = mi.material_override
+	if source == null:
+		source = mi.mesh.surface_get_material(0)
+	if source == null or not (source is StandardMaterial3D):
+		return
+	var mat: StandardMaterial3D = source.duplicate() as StandardMaterial3D
+	if mat == null:
+		return
+	if not SurfaceTextures.apply_to_material(mat, key, tile_u, tile_v, normal_strength):
+		return
+	mi.material_override = mat
 
 
 # ---------------------------------------------------------------- Модель
