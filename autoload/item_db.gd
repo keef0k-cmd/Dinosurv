@@ -134,6 +134,76 @@ func get_all_ids() -> Array:
 	return _items.keys()
 
 
+# ---------------------------------------------------------------- Экипировка и характеристики
+
+## Можно ли надеть предмет (есть поле equip_slot: голова, грудь, кольцо, спина…).
+func is_equipment(item_id: StringName) -> bool:
+	return String(get_item(item_id).get("equip_slot", "")) != ""
+
+
+func get_equip_slot(item_id: StringName) -> String:
+	return String(get_item(item_id).get("equip_slot", ""))
+
+
+func get_slot_name(item_id: StringName) -> String:
+	return String(get_item(item_id).get("slot_name", "Слот"))
+
+
+## Характеристики предмета: {"armor": 4, "stamina": 3, "strength": 1, ...}.
+func get_stats(item_id: StringName) -> Dictionary:
+	return get_item(item_id).get("stats", {})
+
+
+## Тип редкости: "poor", "common", "uncommon", "rare", "epic".
+func get_quality(item_id: StringName) -> String:
+	return String(get_item(item_id).get("quality", "common"))
+
+
+## Названия характеристик и цвет текста для интерфейса.
+static func stat_display_name(key: String) -> String:
+	match key:
+		"armor":
+			return "Броня"
+		"stamina":
+			return "Выносливость"
+		"strength":
+			return "Сила"
+		"agility":
+			return "Ловкость"
+		"intellect":
+			return "Интеллект"
+		"spirit":
+			return "Дух"
+		"crit":
+			return "Крит. удар"
+		"haste":
+			return "Скорость удара"
+		"regen":
+			return "Восстановление"
+	return key
+
+
+static func format_stat(key: String, value: float) -> String:
+	if key == "crit" or key == "haste":
+		return "+%d%% %s" % [int(round(value * 100.0)), stat_display_name(key)]
+	if key == "regen":
+		return "+%.1f/с %s" % [value, stat_display_name(key)]
+	if key == "armor":
+		return "+%d %s" % [int(round(value)), stat_display_name(key)]
+	return "+%d %s" % [int(round(value)), stat_display_name(key)]
+
+
+## Весь список характеристик одной строкой (для подсказок).
+func get_stats_text(item_id: StringName) -> String:
+	var s: Dictionary = get_stats(item_id)
+	if s.is_empty():
+		return ""
+	var parts: Array[String] = []
+	for key in s.keys():
+		parts.append(ItemDB.format_stat(String(key), float(s[key])))
+	return ", ".join(parts)
+
+
 func get_tool_class_name(tool_class: StringName) -> String:
 	match String(tool_class):
 		"axe":

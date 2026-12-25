@@ -717,6 +717,24 @@ func _process(delta: float) -> void:
 				_inc(qid, i, 1)
 
 
+## Колония переехала: условия «дойти до места» у активных заданий, которые вели к старой
+## деревне (from_point), теперь ведут к новому центру (to_point). margin — запас в метрах.
+func relocate_reach(from_point: Vector2, to_point: Vector2, margin: float = 80.0) -> void:
+	for qid in _active:
+		var q: Dictionary = get_quest(qid)
+		if q.is_empty():
+			continue
+		var objectives: Array = q.get("objectives", [])
+		for i in range(objectives.size()):
+			var obj: Dictionary = objectives[i]
+			if String(obj.get("type", "")) != "reach":
+				continue
+			var p: Vector2 = obj.get("point", Vector2.ZERO)
+			if p.distance_to(from_point) <= margin:
+				obj["point"] = to_point
+				Events.quest_progress.emit(qid)
+
+
 # ---------------------------------------------------------------- Строки для HUD и журнала
 
 ## Короткие строки для подсказки в HUD: что делать прямо сейчас.

@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/building/station_prop.gd" id="1_prop"]
+
+[node name="JewelBench" type="StaticBody3D"]
+script = ExtResource("1_prop")
+display_name = "Ювелирный верстак"
+prop_kind = "jewel_bench"
+station_id = "jewel_bench"

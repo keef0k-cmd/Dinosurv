@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/building/station_prop.gd" id="1_prop"]
+
+[node name="AlchemyTable" type="StaticBody3D"]
+script = ExtResource("1_prop")
+display_name = "Стол травника"
+prop_kind = "alchemy_table"
+station_id = "alchemy_table"

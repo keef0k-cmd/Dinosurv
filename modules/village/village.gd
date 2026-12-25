@@ -29,6 +29,8 @@ extends Node3D
 @export var station_slots: Array = [
 	{"scene": "res://modules/building/workbench.tscn", "offset": Vector3(-8.5, 0.0, 1.5), "rot_y": 90.0},
 	{"scene": "res://modules/building/sawmill.tscn", "offset": Vector3(8.5, 0.0, 0.5), "rot_y": -90.0},
+	{"scene": "res://modules/building/well.tscn", "offset": Vector3(-12.2, 0.0, -1.5), "rot_y": 90.0},
+	{"scene": "res://modules/building/beacon.tscn", "offset": Vector3(11.8, 0.0, 4.6), "rot_y": 0.0},
 ]
 
 @export_group("Рост деревни по эпохам")
@@ -108,6 +110,7 @@ func _growth_plan(epoch_index: int) -> Dictionary:
 				"huts": [Vector3(-9.5, 0.0, -7.5)],
 				"stations": [
 					{"scene": "res://modules/building/workbench.tscn", "offset": Vector3(9.0, 0.0, -4.5), "rot_y": -90.0},
+					{"scene": "res://modules/building/anvil.tscn", "offset": Vector3(11.8, 0.0, 1.2), "rot_y": -90.0},
 				],
 				"residents": [
 					{"npc_id": "warrior", "name": "Щит", "offset": Vector3(0.0, 0.0, -6.0), "job": "guard"},
@@ -293,7 +296,9 @@ func get_station_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for s in get_stations():
 		if s.has_method("get_station_id"):
-			ids.append(String(s.call("get_station_id")))
+			var sid: String = String(s.call("get_station_id"))
+			if sid != "":
+				ids.append(sid)
 	return ids
 
 

@@ -85,6 +85,8 @@ func _on_interact(actor: Node) -> void:
 			actor.add_xp(&"survival", 2.0)
 		Events.notice.emit("Костёр разожжён")
 	_update_visual()
+	if lit:
+		Events.campfire_lit.emit(self)
 
 
 ## Сон у костра: время летит до 7 утра, здоровье и силы восстанавливаются.

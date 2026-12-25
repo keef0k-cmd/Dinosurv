@@ -42,6 +42,7 @@ func _ready() -> void:
 		needs.changed.connect(refresh_health_bar)
 	_give_starting_coins()
 	setup_combat_fx(2.0)
+	refresh_stats()
 	_refresh_held_weapon()
 
 
@@ -154,13 +155,15 @@ func _physics_process(delta: float) -> void:
 # ---------------------------------------------------------------- Бой
 
 ## Урон выбранного в хотбаре оружия; без оружия — кулак (attack_damage).
+## Сила прибавляет 0.4 урона за очко (экипировка и оружие в руке).
 func get_attack_damage() -> float:
+	var base: float = attack_damage
 	var selected: StringName = get_selected_item_id()
 	if selected != &"" and ItemDB.is_weapon(selected):
 		var d: float = ItemDB.get_weapon_damage(selected)
 		if d > 0.0:
-			return d
-	return attack_damage
+			base = d
+	return base + get_total_stat("strength") * 0.4
 
 
 func _attack() -> void:
@@ -176,12 +179,18 @@ func _attack() -> void:
 
 	var damage: float = get_attack_damage()
 	damage *= 1.0 + float(get_modifier_total("kill_xp_bonus"))
+	# Критический удар: шанс от ловкости и вещей.
+	var crit: bool = randf() < get_crit_chance()
+	if crit:
+		damage *= 1.8
 
 	if target.has_method("take_damage"):
 		var was_alive: bool = true
 		if target.has_method("is_alive"):
 			was_alive = bool(target.is_alive())
 		target.take_damage(damage, self)
+		if crit:
+			Events.notice.emit("Критический удар!")
 		# Оружие тупится: тратится 1 единица прочности.
 		var selected: StringName = get_selected_item_id()
 		var sel_class: StringName = ItemDB.get_tool_class(selected) if selected != &"" else &""
@@ -408,18 +417,158 @@ func equip_slot(index: int) -> void:
 		_hotbar.set_selected_index(selected)
 
 
-## Броня на игроке: id предмета или пустая строка.
+const EQUIP_SLOTS: Array[String] = ["head", "shoulder", "back", "chest", "hands", "legs", "feet", "neck", "finger1", "finger2", "trinket", "offhand"]
+const SLOT_TITLES: Dictionary = {
+	"head": "Голова", "shoulder": "Плечи", "back": "Спина", "chest": "Грудь",
+	"hands": "Кисти", "legs": "Ноги", "feet": "Ступни", "neck": "Шея",
+	"finger1": "Кольцо", "finger2": "Кольцо", "trinket": "Амулет", "offhand": "Левая рука",
+}
+
+## Броня на игроке (совместимость со старой системой): id предмета или пустая строка.
 var equipped_armor: StringName = &""
+## Экипировка по ячейкам: "head" → &"iron_helmet", "finger1" → &"bone_ring"…
+var equipment: Dictionary = {}
+var _base_max_health: float = 0.0
 
 
-## Снижение урона от надетой брони (0.0 … 0.5). Берётся из поля "armor" в items_data.gd.
-func get_armor_reduction() -> float:
+func get_equipped(slot: String) -> StringName:
+	return StringName(String(equipment.get(slot, "")))
+
+
+## Все надетые вещи (включая оружие в выбранном слоте хотбара).
+func get_equipped_items() -> Array[StringName]:
+	var result: Array[StringName] = []
+	for slot in EQUIP_SLOTS:
+		var id: StringName = get_equipped(slot)
+		if id != &"":
+			result.append(id)
+	return result
+
+
+func _slot_for_item(item_id: StringName) -> String:
+	var kind: String = ItemDB.get_equip_slot(item_id)
+	if kind == "finger":
+		if get_equipped("finger1") == &"":
+			return "finger1"
+		if get_equipped("finger2") == &"":
+			return "finger2"
+		return "finger1"
+	return kind
+
+
+## Строки для вкладки «Герой»: ячейка, название ячейки и что надето (пусто — ничего).
+func get_hero_rows() -> Array:
+	var rows: Array = []
+	for slot in EQUIP_SLOTS:
+		rows.append({
+			"slot": slot,
+			"title": String(SLOT_TITLES.get(slot, slot)),
+			"item": String(get_equipped(slot)),
+		})
+	var held: StringName = get_selected_item_id()
+	if held != &"" and ItemDB.is_tool(held):
+		rows.append({"slot": "", "title": "В руке", "item": String(held)})
+	return rows
+
+
+## Надеть предмет из инвентаря (клик по вещи в инвентаре или по ячейке героя).
+func equip_item(item_id: StringName) -> bool:
+	if inventory == null or not ItemDB.is_equipment(item_id):
+		return false
+	if inventory.get_count(item_id) <= 0:
+		return false
+	var slot: String = _slot_for_item(item_id)
+	var old: StringName = get_equipped(slot)
+	if not inventory.remove_item(item_id, 1):
+		return false
+	equipment[slot] = item_id
+	if old != &"" and old != item_id:
+		inventory.add_item(old, 1)
+		if equipped_armor == old and old != item_id:
+			equipped_armor = &""
+	if String(ItemDB.get_item(item_id).get("type", "")) == "armor":
+		equipped_armor = item_id
+	refresh_stats()
+	Events.inventory_changed.emit()
+	Events.notice.emit("Надето: %s (%s)" % [ItemDB.get_item_name(item_id), String(SLOT_TITLES.get(slot, slot))])
+	return true
+
+
+## Снять вещь из ячейки в инвентарь.
+func unequip_slot(slot: String) -> bool:
+	if inventory == null:
+		return false
+	var id: StringName = get_equipped(slot)
+	if id == &"":
+		return false
+	if not inventory.add_item(id, 1):
+		Events.action_failed.emit("Инвентарь полон")
+		return false
+	equipment.erase(slot)
+	if equipped_armor == id:
+		equipped_armor = &""
+	refresh_stats()
+	Events.inventory_changed.emit()
+	Events.notice.emit("Снято: %s" % ItemDB.get_item_name(id))
+	return true
+
+
+## Суммарная характеристика со всей экипировки и оружия в руке.
+func get_total_stat(key: String) -> float:
+	var total: float = 0.0
+	for id in get_equipped_items():
+		total += float(ItemDB.get_stats(id).get(key, 0.0))
+	var held: StringName = get_selected_item_id()
+	if held != &"" and ItemDB.is_tool(held):
+		total += float(ItemDB.get_stats(held).get(key, 0.0))
+	return total
+
+
+## Итоговые характеристики для окна героя: [{"key","name","value","text"}].
+func get_stat_lines() -> Array:
+	var keys: Array[String] = ["armor", "stamina", "strength", "agility", "intellect", "spirit", "crit", "regen"]
+	var lines: Array = []
+	for key in keys:
+		var value: float = get_total_stat(key)
+		if key == "armor":
+			value = get_total_armor() + get_flat_armor_percent() * 100.0
+		if key == "crit":
+			value += get_total_stat("agility") * 0.003
+		if absf(value) < 0.0001:
+			continue
+		lines.append({"key": key, "name": ItemDB.stat_display_name(key), "value": value, "text": ItemDB.format_stat(key, value)})
+	return lines
+
+
+func get_total_armor() -> float:
+	return get_total_stat("armor")
+
+
+## Старая доля "armor" надетой брони (шкуры/броня со старой системой) + очки брони.
+func get_flat_armor_percent() -> float:
 	if equipped_armor == &"":
 		return 0.0
-	if inventory != null and inventory.get_count(equipped_armor) <= 0:
+	var still_have: bool = (inventory != null and inventory.get_count(equipped_armor) > 0)
+	if not still_have:
+		for slot in equipment.keys():
+			if StringName(String(equipment[slot])) == equipped_armor:
+				still_have = true
+				break
+	if not still_have:
 		equipped_armor = &""
 		return 0.0
 	return clampf(float(ItemDB.get_item(equipped_armor).get("armor", 0.0)), 0.0, 0.5)
+
+
+## Снижение урона от экипировки (0.0 … 0.6): старая доля + очки брони (0.6% за очко).
+func get_armor_reduction() -> float:
+	var from_stats: float = get_total_armor() * 0.006
+	return clampf(get_flat_armor_percent() + from_stats, 0.0, 0.6)
+
+
+## Шанс критического удара: ловкость (0.3% за очко) + поле crit у вещей.
+func get_crit_chance() -> float:
+	return clampf(get_total_stat("crit") + get_total_stat("agility") * 0.003, 0.0, 0.6)
 
 
 ## Урон для игрока: уменьшается на процент брони.
@@ -431,6 +580,18 @@ func take_hit(amount: float) -> float:
 	return final_amount
 
 
+## Пересчитать максимум здоровья и реген по экипировке.
+func refresh_stats() -> void:
+	if needs == null:
+		return
+	if _base_max_health <= 0.0:
+		_base_max_health = needs.max_health
+	var new_max: float = _base_max_health + get_total_stat("stamina") * 2.0
+	needs.max_health = maxf(1.0, new_max)
+	needs.health = minf(needs.health, needs.max_health)
+	refresh_health_bar()
+
+
 func use_inventory_slot(index: int) -> void:
 	if inventory == null:
 		return
@@ -439,7 +600,12 @@ func use_inventory_slot(index: int) -> void:
 		return
 	var item_id: StringName = slot["id"]
 
-	# Броня: клик — надеть/снять.
+	# Экипировка (шлем, броня, кольца, плащи…): клик — надеть в свою ячейку.
+	if ItemDB.is_equipment(item_id):
+		equip_item(item_id)
+		return
+
+	# Старая броня без ячейки: клик — надеть/снять.
 	if ItemDB.get_item(item_id).get("type", "") == "armor":
 		if equipped_armor == item_id:
 			equipped_armor = &""
@@ -449,6 +615,7 @@ func use_inventory_slot(index: int) -> void:
 			Events.notice.emit("Броня надета: %s (урон −%d%%)" % [
 				ItemDB.get_item_name(item_id), int(round(get_armor_reduction() * 100.0))
 			])
+		refresh_stats()
 		Events.inventory_changed.emit()
 		return
 
@@ -473,6 +640,17 @@ func use_inventory_slot(index: int) -> void:
 func eat_item(item_id: StringName) -> bool:
 	if inventory == null or needs == null:
 		return false
+	# Лечебные зелья и бальзамы: «использовать» — не еда, а лекарство.
+	var use_effect: String = String(ItemDB.get_item(item_id).get("use_effect", ""))
+	if use_effect == "heal":
+		if not inventory.has_item(item_id, 1):
+			return false
+		if not inventory.remove_item(item_id, 1):
+			return false
+		var heal_amount: float = float(ItemDB.get_item(item_id).get("heal", 30.0))
+		needs.heal(heal_amount)
+		Events.notice.emit("Вы использовали: %s (+%d здоровья)" % [ItemDB.get_item_name(item_id), int(heal_amount)])
+		return true
 	if not ItemDB.is_food(item_id):
 		return false
 	if not inventory.has_item(item_id, 1):
@@ -494,12 +672,12 @@ func _eat_food() -> void:
 	if inventory == null or needs == null:
 		return
 	var selected: StringName = get_selected_item_id()
-	if selected != &"" and ItemDB.is_food(selected):
+	if selected != &"" and (ItemDB.is_food(selected) or String(ItemDB.get_item(selected).get("use_effect", "")) != ""):
 		if eat_item(selected):
 			return
 	for slot in inventory.get_slots():
 		var id: StringName = slot["id"]
-		if ItemDB.is_food(id):
+		if ItemDB.is_food(id) or String(ItemDB.get_item(id).get("use_effect", "")) != "":
 			if eat_item(id):
 				return
 	Events.action_failed.emit("Нет еды в инвентаре")
@@ -646,6 +824,8 @@ func _on_died() -> void:
 func get_save_data() -> Dictionary:
 	var data: Dictionary = super.get_save_data()
 	data["spawn"] = [_spawn_position.x, _spawn_position.y, _spawn_position.z]
+	data["equipment"] = equipment.duplicate(true)
+	data["equipped_armor"] = String(equipped_armor)
 	return data
 
 
@@ -655,6 +835,16 @@ func load_save_data(data: Dictionary) -> void:
 		var s: Array = data["spawn"]
 		if s.size() >= 3:
 			_spawn_position = Vector3(float(s[0]), float(s[1]), float(s[2]))
+	equipment.clear()
+	var saved_equip: Variant = data.get("equipment", {})
+	if typeof(saved_equip) == TYPE_DICTIONARY:
+		for key in (saved_equip as Dictionary).keys():
+			var slot: String = String(key)
+			var id_str: String = String((saved_equip as Dictionary)[key])
+			if id_str != "" and EQUIP_SLOTS.has(slot):
+				equipment[slot] = StringName(id_str)
+	equipped_armor = StringName(String(data.get("equipped_armor", "")))
+	refresh_stats()
 	_cancel_placing()
 	_interact_cooldown = 0.0
 	velocity = Vector3.ZERO

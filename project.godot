@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Events="*uid://dmnrfrd4emkr2"
+ColonyManager="*res://autoload/colony_manager.gd"
 EpochManager="*res://autoload/epoch_manager.gd"
 WorldClock="*res://autoload/world_clock.gd"
 ItemDB="*uid://cynx43w0qnne4"

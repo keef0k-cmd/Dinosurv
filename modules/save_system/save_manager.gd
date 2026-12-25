@@ -22,6 +22,12 @@ const DYNAMIC_META: String = "origin_dynamic"
 const SCENE_META: String = "origin_scene_path"
 const COMPONENT_NAMES: Array = ["inventory", "skills", "needs"]
 
+## Последний загруженный раздел «колония» — из него ColonyManager восстанавливает этап.
+var _last_colony_data: Dictionary = {}
+
+func get_last_colony_data() -> Dictionary:
+	return _last_colony_data
+
 
 func _ready() -> void:
 	Events.request_save.connect(_on_request_save)
@@ -141,6 +147,13 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		payload["world_clock"] = WorldClock.call("get_save_data")
 	if RaidManager != null and RaidManager.has_method("get_save_data"):
 		payload["raids"] = RaidManager.call("get_save_data")
+
+	# --- Профессии (изученные ремёсла и навык) ---
+	if ProfessionDB != null and ProfessionDB.has_method("get_save_data"):
+		payload["professions"] = ProfessionDB.call("get_save_data")
+	# --- Колония (этап нового начала) ---
+	if ColonyManager != null and ColonyManager.has_method("get_save_data"):
+		payload["colony"] = ColonyManager.call("get_save_data")
 
 	# --- Игрок и его компоненты ---
 	if player != null and is_instance_valid(player):
@@ -310,7 +323,17 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 				inst.call("load_save_data", entry_data)
 		restored_dynamic += 1
 
+	# 3.4) Колония: запоминаем раздел до сигнала game_loaded (его читает ColonyManager).
+	_last_colony_data = {}
+	var colony_data: Variant = payload.get("colony", {})
+	if typeof(colony_data) == TYPE_DICTIONARY:
+		_last_colony_data = colony_data as Dictionary
+
 	# 3.5) Задания и часы мира: восстанавливаем до игрока, чтобы подсказки HUD сразу были верными.
+	if ProfessionDB != null and ProfessionDB.has_method("load_save_data"):
+		var prof_data: Variant = payload.get("professions", {})
+		if typeof(prof_data) == TYPE_DICTIONARY and not (prof_data as Dictionary).is_empty():
+			ProfessionDB.call("load_save_data", prof_data)
 	if QuestManager != null and QuestManager.has_method("load_save_data"):
 		var quest_data: Variant = payload.get("quests", {})
 		if typeof(quest_data) == TYPE_DICTIONARY and not (quest_data as Dictionary).is_empty():

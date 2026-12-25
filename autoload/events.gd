@@ -72,6 +72,24 @@ signal raid_wave_started(wave_index: int, wave_size: int)
 ## Налёт окончен: номер, отбит ли, убито налётчиков, погибло жителей племени.
 signal raid_ended(raid_index: int, repelled: bool, raiders_killed: int, villagers_lost: int)
 
+# --- Профессии (ремёсла) в духе WoW ---
+## Игрок изучил ремесло (profession_id из professions_data.gd).
+signal profession_learned(profession_id: String)
+## Навык ремесла вырос: id, новый уровень навыка, старый уровень.
+signal profession_skill_changed(profession_id: String, skill: int, old_skill: int)
+## Игрок забыл ремесло.
+signal profession_forgotten(profession_id: String)
+
+# --- Колония (новое начало: один в лесу → дружба → колония) ---
+## Основана колония: имя основателя-друга.
+signal colony_founded(founder_name: String)
+## Этап колонии сменился: номер (1 — дружба, 2 — первый огонь, 3 — деревня) и название.
+signal colony_stage_changed(stage: int, title: String)
+## В костре колонии впервые разожгли огонь.
+signal colony_campfire_lit()
+## Разожгли костёр (игрок подкинул дров в первый раз или поджёг).
+signal campfire_lit(campfire: Node)
+
 # --- Существа и охота ---
 signal creature_killed(creature_id: StringName, killer: Node)
 signal creature_spawned(creature: Node)

@@ -284,6 +284,13 @@ func get_clear_radius() -> float:
 	return clear_radius
 
 
+## Перенести дом жителя (при основании колонии деревня переезжает на новое место).
+func set_home(point: Vector3) -> void:
+	home_position = point
+	_home = Vector3(point.x, 0.0, point.z)
+	_wander_target = Vector3.ZERO
+
+
 func is_alive() -> bool:
 	return _alive
 
@@ -648,7 +655,7 @@ func _die(killer: Node) -> void:
 # ---------------------------------------------------------------- Мозги: такт
 
 func _physics_process(delta: float) -> void:
-	if not _alive:
+	if not _alive or not is_inside_tree():
 		return
 	_attack_timer = maxf(0.0, _attack_timer - delta)
 	_state_timer = maxf(0.0, _state_timer - delta)
@@ -1241,6 +1248,8 @@ func _act_work(delta: float) -> void:
 		return
 
 	if _work_node != null and is_instance_valid(_work_node):
+		if not _work_node.is_inside_tree():
+			return
 		var np: Vector3 = _work_node.global_position
 		if _flat_distance(np) > 2.2:
 			_move_to(np, delta)

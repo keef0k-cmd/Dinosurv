@@ -143,11 +143,21 @@ func _update_quest_ui() -> void:
 func _update_village_ui() -> void:
 	if _village_label == null:
 		return
+	# Новое начало: пока колония не основана — вместо строки деревни показываем шаг колонии.
+	if ColonyManager != null and not ColonyManager.is_colony_founded():
+		_village_label.text = "%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()]
+		return
 	var village: Node = get_tree().get_first_node_in_group("village")
+	# Деревня может существовать только в колонии: пока её нет — показываем статус колонии.
 	if village == null or not is_instance_valid(village):
-		_village_label.text = ""
+		if ColonyManager != null:
+			_village_label.text = "%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()]
+		else:
+			_village_label.text = ""
 		return
 	var title: String = "Деревня"
+	if ColonyManager != null and ColonyManager.get_stage() >= ColonyManager.Stage.COLONY and ColonyManager.get_stage() < ColonyManager.Stage.VILLAGE:
+		title = "Колония"
 	if village.has_method("get_village_name"):
 		title = String(village.call("get_village_name"))
 	var villagers: int = 0

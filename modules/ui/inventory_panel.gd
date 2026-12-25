@@ -8,7 +8,7 @@ extends CanvasLayer
 const COLUMNS: int = 6
 const SLOT_BUTTON_SIZE: Vector2 = Vector2(118, 70)
 
-enum Tab { INVENTORY, CRAFT }
+enum Tab { INVENTORY, HERO, CRAFT }
 
 var _root: Control = null
 var _grid: GridContainer = null
@@ -16,6 +16,10 @@ var _capacity_label: Label = null
 var _tab_bar: HBoxContainer = null
 var _tab_buttons: Array = []
 var _inventory_page: Control = null
+var _hero_page: Control = null
+var _equip_grid: GridContainer = null
+var _stats_box: VBoxContainer = null
+var _hero_title: Label = null
 var _craft_page: Control = null
 var _craft_list: VBoxContainer = null
 var _craft_feedback: Label = null
@@ -90,6 +94,7 @@ func _build_ui() -> void:
 	_tab_bar.add_theme_constant_override("separation", 8)
 	vbox.add_child(_tab_bar)
 	_add_tab_button("Инвентарь", Tab.INVENTORY)
+	_add_tab_button("Герой", Tab.HERO)
 	_add_tab_button("Крафт", Tab.CRAFT)
 
 	var pages: Control = Control.new()
@@ -97,10 +102,11 @@ func _build_ui() -> void:
 	vbox.add_child(pages)
 
 	_inventory_page = _build_inventory_page(pages)
+	_hero_page = _build_hero_page(pages)
 	_craft_page = _build_craft_page(pages)
 
 	var hint: Label = Label.new()
-	hint.text = "Tab / Esc / H — закрыть.   ЛКМ по предмету — использовать: еда съедается, инструмент или постройка берутся в руки (слоты 1–9)."
+	hint.text = "Tab / Esc / H — закрыть.   ЛКМ по предмету — использовать или надеть: одежда и украшения встают в свои ячейки, еда съедается, инструмент берётся в руки (слоты 1–9)."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 15)
 	hint.modulate = Color(0.42, 0.34, 0.26)
@@ -141,6 +147,124 @@ func _build_inventory_page(parent: Control) -> Control:
 	return page
 
 
+## Вкладка «Герой»: ячейки экипировки слева, характеристики справа (как в окне персонажа WoW).
+func _build_hero_page(parent: Control) -> Control:
+	var page: HBoxContainer = HBoxContainer.new()
+	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	page.add_theme_constant_override("separation", 20)
+	parent.add_child(page)
+
+	var left: VBoxContainer = VBoxContainer.new()
+	left.custom_minimum_size = Vector2(640, 0)
+	left.add_theme_constant_override("separation", 8)
+	page.add_child(left)
+
+	_hero_title = Label.new()
+	_hero_title.text = "Экипировка"
+	_hero_title.add_theme_font_size_override("font_size", 22)
+	left.add_child(_hero_title)
+
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(scroll)
+
+	_equip_grid = GridContainer.new()
+	_equip_grid.columns = 4
+	_equip_grid.add_theme_constant_override("h_separation", 8)
+	_equip_grid.add_theme_constant_override("v_separation", 8)
+	scroll.add_child(_equip_grid)
+
+	var right_box: PanelContainer = PanelContainer.new()
+	right_box.custom_minimum_size = Vector2(230, 0)
+	right_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(right_box)
+
+	var right_margin: MarginContainer = MarginContainer.new()
+	right_margin.add_theme_constant_override("margin_left", 10)
+	right_margin.add_theme_constant_override("margin_top", 10)
+	right_margin.add_theme_constant_override("margin_right", 10)
+	right_margin.add_theme_constant_override("margin_bottom", 10)
+	right_box.add_child(right_margin)
+
+	_stats_box = VBoxContainer.new()
+	_stats_box.add_theme_constant_override("separation", 6)
+	right_margin.add_child(_stats_box)
+
+	return page
+
+
+func _refresh_hero() -> void:
+	if _equip_grid == null or _player == null or not is_instance_valid(_player):
+		return
+	for child in _equip_grid.get_children():
+		_equip_grid.remove_child(child)
+		child.queue_free()
+	for row in _player.get_hero_rows():
+		var cell: Button = Button.new()
+		cell.custom_minimum_size = Vector2(150, 66)
+		cell.focus_mode = Control.FOCUS_NONE
+		cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_theme_font_size_override("font_size", 13)
+		var item_id: StringName = StringName(String(row.get("item", "")))
+		if item_id == &"":
+			cell.text = "%s\n—" % String(row.get("title", ""))
+			cell.disabled = true
+		else:
+			cell.text = "%s\n%s" % [String(row.get("title", "")), ItemDB.get_item_name(item_id)]
+			cell.tooltip_text = "%s" % ItemDB.get_stats_text(item_id)
+			cell.pressed.connect(_on_unequip_pressed.bind(String(row.get("slot", ""))))
+		_equip_grid.add_child(cell)
+	if _stats_box != null:
+		for child in _stats_box.get_children():
+			_stats_box.remove_child(child)
+			child.queue_free()
+		var st_title: Label = Label.new()
+		st_title.text = "Характеристики"
+		st_title.add_theme_font_size_override("font_size", 20)
+		_stats_box.add_child(st_title)
+		var hp_label: Label = Label.new()
+		hp_label.text = "Здоровье: %d / %d" % [int(round(_player.get_health_current())), int(round(_player.get_health_max()))]
+		hp_label.add_theme_font_size_override("font_size", 16)
+		_stats_box.add_child(hp_label)
+		var dmg_label: Label = Label.new()
+		dmg_label.text = "Урон в руке: %.0f   Крит: %d%%" % [_player.get_attack_damage(), int(round(_player.get_crit_chance() * 100.0))]
+		dmg_label.add_theme_font_size_override("font_size", 16)
+		_stats_box.add_child(dmg_label)
+		var reduc_label: Label = Label.new()
+		reduc_label.text = "Снижение урона бронёй: −%d%%" % int(round(_player.get_armor_reduction() * 100.0))
+		reduc_label.add_theme_font_size_override("font_size", 16)
+		_stats_box.add_child(reduc_label)
+		for line in _player.get_stat_lines():
+			if String(line.get("key", "")) == "armor" or String(line.get("key", "")) == "crit":
+				continue
+			var l: Label = Label.new()
+			l.text = String(line.get("text", ""))
+			l.add_theme_font_size_override("font_size", 15)
+			_stats_box.add_child(l)
+		_stats_box.add_child(_make_separator())
+		var hint: Label = Label.new()
+		hint.text = "Нажмите на ячейку, чтобы снять вещь. Надеть: ЛКМ по вещи на вкладке «Инвентарь»."
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hint.add_theme_font_size_override("font_size", 13)
+		hint.modulate = Color(0.42, 0.34, 0.26)
+		_stats_box.add_child(hint)
+
+
+func _make_separator() -> Control:
+	var sep: ColorRect = ColorRect.new()
+	sep.color = Color(0.75, 0.68, 0.55, 0.6)
+	sep.custom_minimum_size = Vector2(0, 2)
+	return sep
+
+
+func _on_unequip_pressed(slot: String) -> void:
+	if _player == null:
+		return
+	_player.unequip_slot(slot)
+	_refresh()
+
+
 func _build_craft_page(parent: Control) -> Control:
 	var page: VBoxContainer = VBoxContainer.new()
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -171,6 +295,8 @@ func _set_tab(tab: Tab) -> void:
 	_tab = tab
 	if _inventory_page != null:
 		_inventory_page.visible = tab == Tab.INVENTORY
+	if _hero_page != null:
+		_hero_page.visible = tab == Tab.HERO
 	if _craft_page != null:
 		_craft_page.visible = tab == Tab.CRAFT
 	if _tab_bar != null and _tab_buttons.size() == _tab_bar.get_child_count():
@@ -186,6 +312,10 @@ func _set_tab(tab: Tab) -> void:
 
 func set_tab_inventory() -> void:
 	_set_tab(Tab.INVENTORY)
+
+
+func set_tab_hero() -> void:
+	_set_tab(Tab.HERO)
 
 
 func set_tab_craft() -> void:
@@ -277,9 +407,10 @@ func _refresh() -> void:
 
 	_capacity_label.text = "Слотов: %d   Занято: %d   Броня: %s" % [
 		inv.get_capacity(), inv.get_slots().size(),
-		("−%d%%" % int(round(_player.get_armor_reduction() * 100.0))) if _player.equipped_armor != &"" else "нет"
+		("−%d%%" % int(round(_player.get_armor_reduction() * 100.0))) if _player.get_armor_reduction() > 0.0 else "нет"
 	]
 	_refresh_craft()
+	_refresh_hero()
 	UiTheme.refresh(_root)
 
 
@@ -306,6 +437,8 @@ func _build_slot_button(index: int) -> Button:
 			maxi(1, ItemDB.get_max_durability(id)),
 			int(data.get("quality", 0)),
 		]
+	elif ItemDB.is_equipment(id):
+		info = "надеть → %s" % ItemDB.get_slot_name(id)
 	elif String(ItemDB.get_item(id).get("type", "")) == "armor":
 		var on: bool = _player != null and _player.equipped_armor == id
 		info = "НАДЕТА" if on else "надеть (−%d%%)" % int(round(float(ItemDB.get_item(id).get("armor", 0.0)) * 100.0))
@@ -364,10 +497,19 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	var era_suffix: String = ""
 	if EpochManager != null and era_id != "stone_age" and EpochManager.get_epoch_index(era_id) >= 0:
 		era_suffix = "  ·  эпоха: %s" % EpochManager.get_epoch_name_by_id(era_id)
+	var prof_id: String = String(r.get("profession", ""))
+	var prof_suffix: String = ""
+	if prof_id != "":
+		var need_skill: int = int(r.get("prof_skill", 0))
+		var have_skill: int = ProfessionDB.get_skill(prof_id) if ProfessionDB.is_learned(prof_id) else 0
+		var learned_mark: String = "✓" if ProfessionDB.is_learned(prof_id) else "не изучено"
+		prof_suffix = "  ·  %s %s" % [ProfessionDB.get_profession_name(prof_id), learned_mark]
+		if need_skill > 0:
+			prof_suffix += " (нужно %d, есть %d)" % [need_skill, have_skill]
 
 	var title: Label = Label.new()
-	title.text = "%s  →  %s ×%d%s%s" % [
-		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix
+	title.text = "%s  →  %s ×%d%s%s%s" % [
+		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix, prof_suffix
 	]
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 19)

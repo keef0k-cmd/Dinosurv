@@ -16,6 +16,9 @@ var _list: VBoxContainer
 var _feedback: Label
 var _open: bool = false
 var _active_station: String = "hand"
+## Где стоит станция, у которой открыто меню (нужно, чтобы учесть привод водяного колеса).
+## Если меню открыто «в руках» — null.
+var _active_station_pos: Variant = null
 var _player: Actor = null
 var _refresh_queued: bool = false
 
@@ -55,11 +58,18 @@ func _find_player() -> void:
 # ---------------------------------------------------------------- Публичное API
 
 ## Открыть меню в режиме станции (вызывается станцией по ПКМ).
-func open_at_station(station_id: String) -> void:
+## station_pos — мировая точка станции: рядом с ней ищется водяное колесо с приводом.
+func open_at_station(station_id: String, station_pos: Variant = null) -> void:
 	if _working:
 		_cancel_work()
 	_active_station = station_id
+	_active_station_pos = station_pos
 	_set_open(true)
+
+
+## Есть ли у станции, где открыто меню, привод от водяного колеса.
+func has_power() -> bool:
+	return RecipeDB.get_power_factor(_active_station_pos) < 1.0
 
 
 func is_open_at(station_id: String) -> bool:
@@ -280,6 +290,7 @@ func _set_open(value: bool) -> void:
 	else:
 		_working = false
 		_active_station = "hand"
+		_active_station_pos = null
 		_panel.visible = true
 		_work_panel.visible = false
 
@@ -291,7 +302,8 @@ func _update_header() -> void:
 		else:
 			_title_label.text = "Работа на станции"
 	if _station_label != null:
-		_station_label.text = "Станция: %s" % RecipeDB.get_station_name(_active_station)
+		var power_text: String = "  ·  водяной привод: крафт легче" if has_power() else ""
+		_station_label.text = "Станция: %s%s" % [RecipeDB.get_station_name(_active_station), power_text]
 
 
 # ---------------------------------------------------------------- Список рецептов
@@ -352,10 +364,19 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	var era_suffix: String = ""
 	if EpochManager != null and era_id != "stone_age" and EpochManager.get_epoch_index(era_id) >= 0:
 		era_suffix = "  ·  эпоха: %s" % EpochManager.get_epoch_name_by_id(era_id)
+	var prof_id: String = String(r.get("profession", ""))
+	var prof_suffix: String = ""
+	if prof_id != "":
+		var need_skill: int = int(r.get("prof_skill", 0))
+		var learned: bool = ProfessionDB.is_learned(prof_id)
+		var have_skill: int = ProfessionDB.get_skill(prof_id) if learned else 0
+		prof_suffix = "  ·  %s %s" % [ProfessionDB.get_profession_name(prof_id), "✓" if learned else "не изучено"]
+		if need_skill > 0:
+			prof_suffix += " (нужно %d, есть %d)" % [need_skill, have_skill]
 
 	var title: Label = Label.new()
-	title.text = "%s  →  %s ×%d%s%s" % [
-		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix
+	title.text = "%s  →  %s ×%d%s%s%s" % [
+		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix, prof_suffix
 	]
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 20)
@@ -372,8 +393,10 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	status.add_theme_font_size_override("font_size", 16)
 	if reason == "":
-		status.text = "Можно создать — ударов: %d, сложность %.1f" % [
-			RecipeDB.get_work_steps(r["id"]), RecipeDB.get_work_difficulty(r["id"])
+		var work_difficulty: float = RecipeDB.get_work_difficulty(r["id"], _active_station_pos)
+		var power_suffix: String = "  (привод: легче)" if has_power() else ""
+		status.text = "Можно создать — ударов: %d, сложность %.1f%s" % [
+			RecipeDB.get_work_steps(r["id"]), work_difficulty, power_suffix
 		]
 		status.modulate = Color(0.16, 0.45, 0.18)
 	else:
@@ -424,7 +447,7 @@ func _start_work(recipe_id: StringName) -> void:
 	_score = 0
 	_marker_pos = 0.0
 	_marker_dir = 1.0
-	_marker_speed = 0.75 + 0.30 * RecipeDB.get_work_difficulty(recipe_id)
+	_marker_speed = 0.75 + 0.30 * RecipeDB.get_work_difficulty(recipe_id, _active_station_pos)
 	_working = true
 
 	_panel.visible = false

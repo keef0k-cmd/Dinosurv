@@ -27,6 +27,9 @@ var _gift_btn: Button = null
 var _trade_btn: Button = null
 var _quest_title: Label = null
 var _quest_box: VBoxContainer = null
+var _train_title: Label = null
+var _train_box: VBoxContainer = null
+var _train_hint: Label = null
 
 var _open: bool = false
 var _npc: Npc = null
@@ -164,6 +167,25 @@ func _build_ui() -> void:
 	_quest_box = VBoxContainer.new()
 	_quest_box.add_theme_constant_override("separation", 6)
 	vbox.add_child(_quest_box)
+
+	# Обучение ремёслам: этот житель — мастер своей профессии.
+	_train_title = Label.new()
+	_train_title.text = "Ремёсла"
+	_train_title.add_theme_font_size_override("font_size", 17)
+	_train_title.modulate = Color(0.50, 0.32, 0.06)
+	_train_title.visible = false
+	vbox.add_child(_train_title)
+
+	_train_box = VBoxContainer.new()
+	_train_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_train_box)
+
+	_train_hint = Label.new()
+	_train_hint.text = ""
+	_train_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_train_hint.add_theme_font_size_override("font_size", 14)
+	_train_hint.modulate = Color(0.42, 0.34, 0.26)
+	vbox.add_child(_train_hint)
 
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
@@ -318,7 +340,98 @@ func _refresh(first: bool) -> void:
 		if quest_hint != "":
 			_speech_label.text = quest_hint
 	_refresh_quests()
+	_refresh_training()
 	UiTheme.refresh(_root)
+
+
+# ---------------------------------------------------------------- Обучение у мастера
+
+func _get_trainer_npc_id() -> String:
+	if _npc == null or not is_instance_valid(_npc):
+		return ""
+	return String(_npc.npc_id)
+
+
+## Кнопки «Обучиться: …» для профессий, которым учит этот житель (по npc_id).
+## Основные профессии (изготавливающие) — через обучение; добывающие доступны всегда.
+## Можно знать не больше ProfessionDB.MAX_ACTIVE (2) основных ремёсел.
+func _refresh_training() -> void:
+	if _train_box == null:
+		return
+	for child in _train_box.get_children():
+		_train_box.remove_child(child)
+		child.queue_free()
+	var has_any: bool = false
+	var hint_parts: Array[String] = []
+	if ProfessionDB != null and _npc != null and is_instance_valid(_npc):
+		var npc_id: String = String(_npc.npc_id)
+		var disp: String = String(_npc.display_name)
+		for prof_id in ProfessionDB.professions_for_trainer(npc_id, disp):
+			has_any = true
+			var id_str: String = String(prof_id)
+			if ProfessionDB.is_learned(id_str):
+				var lvl: int = ProfessionDB.get_skill(id_str)
+				var rank_name: String = ProfessionDB.get_rank_name(id_str)
+				var row: HBoxContainer = HBoxContainer.new()
+				var lbl: Label = Label.new()
+				lbl.text = "✓ %s — %d / %d (%s)" % [ProfessionDB.get_profession_name(id_str), lvl, ProfessionDB.MAX_SKILL, rank_name]
+				lbl.add_theme_font_size_override("font_size", 16)
+				lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				lbl.modulate = Color(0.16, 0.45, 0.18)
+				row.add_child(lbl)
+				var forget_btn: Button = _make_button("Забыть", _on_forget_pressed.bind(id_str))
+				forget_btn.custom_minimum_size = Vector2(90, 30)
+				row.add_child(forget_btn)
+				_train_box.add_child(row)
+			else:
+				var reason: String = ProfessionDB.get_learn_reason(id_str)
+				var btn: Button = _make_button("Обучиться: %s" % ProfessionDB.get_profession_name(id_str), _on_learn_pressed.bind(id_str))
+				btn.custom_minimum_size = Vector2(360, 40)
+				btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				btn.disabled = (reason != "")
+				btn.tooltip_text = "%s" % ProfessionDB.get_desc(id_str)
+				_train_box.add_child(btn)
+				if reason != "":
+					hint_parts.append("%s — %s" % [ProfessionDB.get_profession_name(id_str), reason])
+		if has_any:
+			var learned: Array[String] = ProfessionDB.get_learned_ids()
+			var learned_text: String = "нет"
+			if not learned.is_empty():
+				var names: Array[String] = []
+				for lid in learned:
+					names.append("%s %d/%d" % [ProfessionDB.get_profession_name(lid), ProfessionDB.get_skill(lid), ProfessionDB.MAX_SKILL])
+				learned_text = ", ".join(names)
+			var hint: String = "Ваши ремёсла: %s. Основных можно знать не больше %d." % [learned_text, ProfessionDB.MAX_ACTIVE]
+			if not hint_parts.is_empty():
+				hint += "\n" + "; ".join(hint_parts)
+			_train_hint.text = hint
+		else:
+			_train_hint.text = ""
+	_train_title.visible = has_any
+	_train_hint.visible = has_any
+
+
+func _on_learn_pressed(profession_id: String) -> void:
+	if _npc == null or not is_instance_valid(_npc) or ProfessionDB == null:
+		return
+	var reason: String = ProfessionDB.get_learn_reason(profession_id)
+	if reason != "":
+		_speech_label.text = "«%s»" % reason
+		return
+	if ProfessionDB.learn(profession_id):
+		_npc.improve_attitude(3)
+		_speech_label.text = "«%s»\nВы изучили ремесло: %s. Теперь оно растёт с каждым созданным предметом (до 300)." % [
+			_npc.get_greeting(), ProfessionDB.get_profession_name(profession_id)
+		]
+	_refresh(false)
+
+
+func _on_forget_pressed(profession_id: String) -> void:
+	if ProfessionDB == null:
+		return
+	if ProfessionDB.forget(profession_id):
+		_speech_label.text = "Вы забыли ремесло: %s. Слот освободился." % ProfessionDB.get_profession_name(profession_id)
+	_refresh(false)
 
 
 ## Что житель скажет про задания при встрече.

@@ -188,34 +188,116 @@ func _rebuild() -> void:
 	UiTheme.refresh(_root)
 
 
-## Ремёсла по эпохам: от каменного века к железу.
+## Ремёсла: колонка «Ваши профессии» (как у персонажа WoW: слоты, уровень, ранг)
+## + колонки всех профессий с мастерами и рецептами.
 func _build_professions() -> void:
-	var stages: Array = ProfessionDB.get_stages()
-	for stage in stages:
-		var stage_id: String = String(stage.get("id", ""))
+	var learned_col: VBoxContainer = VBoxContainer.new()
+	learned_col.custom_minimum_size = Vector2(300, 0)
+	learned_col.add_theme_constant_override("separation", 8)
+	_columns.add_child(learned_col)
+
+	var head: Label = Label.new()
+	head.text = "Ваши профессии"
+	head.add_theme_font_size_override("font_size", 20)
+	head.modulate = Color(0.45, 0.30, 0.12)
+	learned_col.add_child(head)
+
+	var slots_used: int = ProfessionDB.get_learned_count()
+	var slot_label: Label = Label.new()
+	slot_label.text = "Основных ремёсел: %d из %d" % [slots_used, ProfessionDB.MAX_ACTIVE]
+	slot_label.add_theme_font_size_override("font_size", 14)
+	slot_label.modulate = Color(0.42, 0.34, 0.26)
+	learned_col.add_child(slot_label)
+
+	if slots_used == 0:
+		var none: Label = Label.new()
+		none.text = "Пока ничего не изучено. Поговорите с мастером (ПКМ по жителю) — в диалоге есть кнопка «Обучиться», или нажмите ПКМ по мастеру."
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.add_theme_font_size_override("font_size", 13)
+		none.modulate = Color(0.42, 0.34, 0.26)
+		learned_col.add_child(none)
+	else:
+		for id in ProfessionDB.get_learned_ids():
+			learned_col.add_child(_build_learned_card(id))
+
+	# Все основные профессии, сгруппированные по мастеру-наставнику.
+	var by_master: Dictionary = {}
+	var master_order: Array[String] = []
+	for raw_id in ProfessionDB.get_craft_ids():
+		var pid: String = String(raw_id)
+		var tr_name: String = ProfessionDB.get_trainer_name(pid)
+		if tr_name == "":
+			tr_name = "Без мастера"
+		if not by_master.has(tr_name):
+			by_master[tr_name] = []
+			master_order.append(tr_name)
+		(by_master[tr_name] as Array).append(pid)
+	for master_name in master_order:
 		var column: VBoxContainer = VBoxContainer.new()
-		column.custom_minimum_size = Vector2(232, 0)
+		column.custom_minimum_size = Vector2(250, 0)
 		column.add_theme_constant_override("separation", 8)
-
-		var head: Label = Label.new()
-		head.text = String(stage.get("name", stage_id))
-		head.add_theme_font_size_override("font_size", 20)
-		head.modulate = Color(0.45, 0.30, 0.12)
-		column.add_child(head)
-
-		var sub: Label = Label.new()
-		sub.text = String(stage.get("desc", ""))
-		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		sub.add_theme_font_size_override("font_size", 12)
-		sub.modulate = Color(0.42, 0.34, 0.26)
-		column.add_child(sub)
-
-		for profession_id in ProfessionDB.get_all_ids():
-			if ProfessionDB.get_stage_of(profession_id) != stage_id:
-				continue
-			column.add_child(_build_profession_card(StringName(String(profession_id))))
-
+		var mhead: Label = Label.new()
+		mhead.text = "Мастер: %s" % master_name
+		mhead.add_theme_font_size_override("font_size", 20)
+		mhead.modulate = Color(0.45, 0.30, 0.12)
+		column.add_child(mhead)
+		for pid in (by_master[master_name] as Array):
+			column.add_child(_build_profession_card(StringName(String(pid))))
 		_columns.add_child(column)
+	UiTheme.refresh(_root)
+
+
+## Карточка изученной профессии: навык 1–300, ранг (Ученик → Мастер) и полоса прогресса.
+func _build_learned_card(profession_id: String) -> Control:
+	var card: PanelContainer = PanelContainer.new()
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_top", 8)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_bottom", 8)
+	card.add_child(margin)
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 4)
+	margin.add_child(vbox)
+
+	var skill: int = ProfessionDB.get_skill(profession_id)
+	var rank: String = ProfessionDB.get_rank_name(profession_id)
+	var row: HBoxContainer = HBoxContainer.new()
+	vbox.add_child(row)
+	var name_label: Label = Label.new()
+	name_label.text = ProfessionDB.get_profession_name(profession_id)
+	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+	var rank_label: Label = Label.new()
+	rank_label.text = "%s  ·  %d/%d" % [rank, skill, ProfessionDB.MAX_SKILL]
+	rank_label.add_theme_font_size_override("font_size", 14)
+	rank_label.modulate = Color(0.16, 0.45, 0.18)
+	row.add_child(rank_label)
+
+	var bar: ProgressBar = ProgressBar.new()
+	bar.custom_minimum_size = Vector2(0, 12)
+	bar.show_percentage = false
+	bar.min_value = 0.0
+	bar.max_value = float(ProfessionDB.MAX_SKILL)
+	bar.step = 0.5
+	bar.value = float(skill)
+	vbox.add_child(bar)
+
+	var desc: Label = Label.new()
+	desc.text = ProfessionDB.get_desc(profession_id)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.add_theme_font_size_override("font_size", 12)
+	desc.modulate = Color(0.42, 0.34, 0.26)
+	vbox.add_child(desc)
+
+	var how: Label = Label.new()
+	how.text = "Навык растёт с каждым созданным предметом этой профессии."
+	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	how.add_theme_font_size_override("font_size", 12)
+	how.modulate = Color(0.16, 0.32, 0.50)
+	vbox.add_child(how)
+	return card
 
 
 func _build_profession_card(profession_id: StringName) -> Control:
@@ -231,44 +313,61 @@ func _build_profession_card(profession_id: StringName) -> Control:
 	vbox.add_theme_constant_override("separation", 4)
 	margin.add_child(vbox)
 
-	var unlocked: bool = ProfessionDB.is_unlocked(profession_id, _player.skills if _player != null else null)
-	var trains: StringName = ProfessionDB.get_recommended_skill(profession_id)
+	var id_str: String = String(profession_id)
+	var learned: bool = ProfessionDB.is_learned(id_str)
 
 	var row: HBoxContainer = HBoxContainer.new()
 	vbox.add_child(row)
 
 	var name_label: Label = Label.new()
-	name_label.text = ProfessionDB.get_profession_name(profession_id)
+	name_label.text = ProfessionDB.get_profession_name(id_str)
 	name_label.add_theme_font_size_override("font_size", 16)
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.modulate = Color(1.0, 1.0, 1.0) if unlocked else Color(0.50, 0.44, 0.38)
 	row.add_child(name_label)
 
 	var state: Label = Label.new()
-	state.text = "открыто" if unlocked else "закрыто"
+	state.text = "изучено" if learned else "не изучено"
 	state.add_theme_font_size_override("font_size", 13)
-	state.modulate = Color(0.16, 0.45, 0.18) if unlocked else Color(0.62, 0.20, 0.14)
+	state.modulate = Color(0.16, 0.45, 0.18) if learned else Color(0.62, 0.20, 0.14)
 	row.add_child(state)
 
 	var desc: Label = Label.new()
-	desc.text = String(ProfessionDB.get_profession(profession_id).get("desc", ""))
+	desc.text = ProfessionDB.get_desc(id_str)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.add_theme_font_size_override("font_size", 12)
 	desc.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(desc)
 
-	var train_label: Label = Label.new()
-	train_label.text = "Растит навык: %s" % SkillDB.get_skill_name(trains)
-	train_label.add_theme_font_size_override("font_size", 12)
-	train_label.modulate = Color(0.16, 0.32, 0.50)
-	vbox.add_child(train_label)
+	# Рецепты профессии: сколько и какие ранги навыка открывают.
+	var total: int = 0
+	var ranks_needed: Array[String] = []
+	for r in RecipeDB.get_by_profession(id_str):
+		total += 1
+		var need: int = int(r.get("prof_skill", 0))
+		if need > 0:
+			var txt: String = "%d" % need
+			if not ranks_needed.has(txt):
+				ranks_needed.append(txt)
+	var recipes_label: Label = Label.new()
+	recipes_label.text = "Рецептов: %d%s" % [total, ("  ·  навык: " + ", ".join(ranks_needed)) if not ranks_needed.is_empty() else ""]
+	recipes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	recipes_label.add_theme_font_size_override("font_size", 12)
+	recipes_label.modulate = Color(0.16, 0.32, 0.50)
+	vbox.add_child(recipes_label)
 
-	if not unlocked:
+	if learned:
+		var lvl: int = ProfessionDB.get_skill(id_str)
+		var lvl_label: Label = Label.new()
+		lvl_label.text = "%s: %d / %d" % [ProfessionDB.get_rank_name(id_str), lvl, ProfessionDB.MAX_SKILL]
+		lvl_label.add_theme_font_size_override("font_size", 13)
+		lvl_label.modulate = Color(0.16, 0.45, 0.18)
+		vbox.add_child(lvl_label)
+	else:
 		var reason: Label = Label.new()
-		reason.text = ProfessionDB.get_lock_reason(profession_id, _player.skills if _player != null else null)
+		reason.text = "Мастер: %s — ПКМ по жителю → «Обучиться»" % ProfessionDB.get_trainer_name(id_str)
 		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		reason.add_theme_font_size_override("font_size", 12)
-		reason.modulate = Color(0.62, 0.20, 0.14)
+		reason.modulate = Color(0.50, 0.32, 0.06)
 		vbox.add_child(reason)
 
 	return card

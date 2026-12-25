@@ -1,0 +1,561 @@
+extends Node
+## ColonyManager — новое начало игры (автозагрузка).
+##
+## Новая игра начинается так: игрок ОДИН в лесу. Ни деревни, ни жителей — никого.
+## Этапы (enum Stage):
+##   0 ALONE   — «Один в лесу»: в чаще где-то неподалёку живёт одинокий пещерный человек.
+##               Подойдите, поговорите (ПКМ), угостите едой или просто поговорите несколько раз.
+##   1 FRIEND  — «Дружба»: отношение жителя дошло до друга (40). Значит, колония основана:
+##               он согласился идти за вами. Теперь разожгите рядом с ним костёр (дайте огонь!).
+##   2 COLONY  — «Первый огонь»: костёр зажжён рядом с другом — вокруг него собирается племя:
+##               появляются хижины, склад, станции и остальные жители. Колония растёт!
+##   3 VILLAGE — «Поселение»: деревня выросла (первое расширение по эпохе или новые жилища).
+##
+## Что менеджер делает с миром (main.tscn):
+##   - при старте прячет деревню (World/Village) и убирает жителей из мира (они «дремлют»);
+##   - спавнит друга-одиночку в лесу (узел ColonyFriend, группа colony_friend);
+##   - когда колония основана — переносит деревню к костру друга, возвращает жителей
+##     и убирает лишние деревья вокруг;
+##   - запоминает этап, центр колонии и список живых жителей для сохранения.
+##
+## Что даёт другим системам:
+##   get_stage() / get_stage_title() / get_status_text() — для HUD и подсказок;
+##   get_center() / is_active(); notify_friend_met() — служебное.
+
+enum Stage { ALONE = 0, FRIEND = 1, COLONY = 2, VILLAGE = 3 }
+
+## С какого расстояния от игрока появляется одинокий житель в лесу.
+@export var friend_spawn_min: float = 34.0
+@export var friend_spawn_max: float = 52.0
+## На каком расстоянии костёр считается «рядом с другом» (первый огонь колонии).
+@export var fire_radius: float = 11.0
+## Радиус, в котором убираются деревья при переносе деревни на новое место.
+@export var clear_trees_radius: float = 17.0
+
+const NPC_SCENE: String = "res://modules/npc/npc.tscn"
+
+var _stage: int = Stage.ALONE
+var _center: Vector3 = Vector3.ZERO
+var _friend: Npc = null
+var _dormant_npcs: Array = []
+var _dormant_village: Node3D = null
+var _world_prepared: bool = false
+var _poll_timer: float = 0.0
+var _loaded_from_save: bool = false
+var _begin_attempts: int = 0
+
+
+func _ready() -> void:
+	Events.npc_talked.connect(_on_npc_talked)
+	Events.npc_died.connect(_on_npc_died)
+	Events.village_grew.connect(_on_village_grew)
+	Events.campfire_lit.connect(_on_campfire_lit)
+	Events.game_loaded.connect(_on_game_loaded)
+	_begin_attempts = 0
+	call_deferred("_begin_new_game")
+
+
+## Ждём, пока главная сцена (с узлом World) действительно окажется в дереве.
+## Автозагрузки создаются раньше главной сцены, поэтому ждём по кадру.
+func _begin_new_game() -> void:
+	if _world_prepared or _loaded_from_save:
+		return
+	if get_tree() == null:
+		return
+	for i in range(600):
+		if _world_prepared or _loaded_from_save:
+			return
+		var scene: Node = get_tree().current_scene
+		if scene != null and scene.get_node_or_null("World") != null:
+			break
+		await get_tree().process_frame
+	if _world_prepared or _loaded_from_save:
+		return
+	if get_tree().current_scene == null:
+		return
+	_prepare_world()
+	_spawn_friend()
+	Events.notice.emit("Вы очнулись в незнакомом лесу. Никого и ничего вокруг — только деревья, камни и птицы.")
+	Events.action_failed.emit("Найдите в чаще живого человека и подружитесь с ним")
+
+
+# ---------------------------------------------------------------- Вопросы
+
+func get_stage() -> int:
+	return _stage
+
+
+func get_stage_title() -> String:
+	match _stage:
+		Stage.ALONE:
+			return "Один в лесу"
+		Stage.FRIEND:
+			return "Дружба"
+		Stage.COLONY:
+			return "Первый огонь"
+		Stage.VILLAGE:
+			return "Поселение"
+	return ""
+
+
+## Строка-подсказка «что делать сейчас» (показывается в HUD вместо строки деревни).
+func get_status_text() -> String:
+	match _stage:
+		Stage.ALONE:
+			return "Вы один в лесу. Найдите в чаще живого человека…"
+		Stage.FRIEND:
+			return "Друг найден! Разожгите с ним костёр рядом (нужны дрова и ПКМ по костру)"
+		Stage.COLONY:
+			return "Колония основана: огонь горит, племя собирается"
+		Stage.VILLAGE:
+			return "Поселение растёт"
+	return ""
+
+
+func get_center() -> Vector3:
+	return _center
+
+
+func get_friend() -> Npc:
+	if _friend != null and is_instance_valid(_friend):
+		return _friend
+	return null
+
+
+func is_colony_founded() -> bool:
+	return _stage >= Stage.COLONY
+
+
+# ---------------------------------------------------------------- Новое начало
+
+## Прячет деревню и убирает жителей из мира (они «дремлют» до основания колонии).
+func _prepare_world() -> void:
+	_world_prepared = true
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	var scene: Node = tree.current_scene
+	if scene == null:
+		return
+
+	# --- Деревня ---
+	var village: Node3D = scene.get_node_or_null("World/Village") as Node3D
+	if village != null:
+		_dormant_village = village
+		village.remove_from_group("village")
+		village.remove_from_group("keep_clear")
+		village.visible = false
+		village.process_mode = Node.PROCESS_MODE_DISABLED
+		village.set("grow_with_epochs", false)
+
+	# --- Жители ---
+	var v_center: Vector3 = scene.global_position if scene is Node3D else Vector3.ZERO
+	if village != null:
+		v_center = village.global_position
+	_dormant_npcs.clear()
+	var npcs_root: Node = scene.get_node_or_null("World/Npcs")
+	if npcs_root != null:
+		for child in npcs_root.get_children():
+			if not (child is Node3D):
+				continue
+			var node: Node3D = child as Node3D
+			if node.is_queued_for_deletion():
+				continue
+			var offset: Vector3 = node.global_position - v_center
+			node.visible = false
+			node.process_mode = Node.PROCESS_MODE_DISABLED
+			node.remove_from_group("npc")
+			node.remove_from_group("npc_" + String(node.get("faction")))
+			node.remove_from_group("keep_clear")
+			node.collision_layer = 0
+			node.collision_mask = 0
+			node.set_physics_process(false)
+			npcs_root.remove_child(node)
+			# Держим «спящих» жителей при менеджере (в дереве, но невидимыми), пока не основана колония.
+			add_child(node)
+			_dormant_npcs.append({"node": node, "offset": offset})
+
+
+## Одинокий пещерный человек в лесу неподалёку от точки появления игрока.
+func _spawn_friend() -> void:
+	if _friend != null and is_instance_valid(_friend):
+		return
+	if not ResourceLoader.exists(NPC_SCENE):
+		return
+	var packed: PackedScene = load(NPC_SCENE) as PackedScene
+	if packed == null:
+		return
+	var player: Node = get_tree().get_first_node_in_group("player")
+	var origin: Vector3 = Vector3.ZERO
+	if player is Node3D:
+		origin = (player as Node3D).global_position
+	# Случайное направление, но не в море: держимся в 320 м от центра континента.
+	var pos: Vector3 = origin
+	for attempt in range(24):
+		var ang: float = randf() * TAU
+		var dist: float = randf_range(friend_spawn_min, friend_spawn_max)
+		pos = origin + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
+		if Vector2(pos.x, pos.z).length() < 320.0:
+			break
+	var npc: Npc = packed.instantiate() as Npc
+	if npc == null:
+		return
+	npc.name = "ColonyFriend"
+	npc.set("npc_id", &"caveman")
+	npc.set("display_name", "Ур")
+	npc.set("faction", "tribe")
+	npc.set("fears_fire", true)
+	npc.set("attitude_override", 30)
+	npc.set("home_position", pos)
+	npc.set("home_radius", 9.0)
+	npc.add_to_group("colony_friend")
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_tree().root
+	parent.add_child(npc)
+	npc.global_position = pos
+	npc.set_meta("origin_dynamic", true)
+	npc.set_meta("origin_scene_path", NPC_SCENE)
+	_friend = npc
+	_center = pos
+	_stage = Stage.ALONE
+
+
+# ---------------------------------------------------------------- Дружба и огонь
+
+func _on_npc_talked(npc: Node, _player: Node) -> void:
+	if npc == null or not is_instance_valid(npc):
+		return
+	if _friend == null or not is_instance_valid(_friend):
+		_adopt_friend_from_tree()
+	if npc == _friend and _stage == Stage.ALONE:
+		_check_friendship()
+
+
+func _process(delta: float) -> void:
+	if _stage == Stage.FRIEND:
+		# Друг рядом с горящим костром — первый огонь колонии засчитывается и сам.
+		_poll_timer -= delta
+		if _poll_timer <= 0.0:
+			_poll_timer = 0.5
+			_check_lit_campfires()
+		return
+	if _stage != Stage.ALONE:
+		return
+	_poll_timer -= delta
+	if _poll_timer > 0.0:
+		return
+	_poll_timer = 0.4
+	if _friend == null or not is_instance_valid(_friend):
+		_adopt_friend_from_tree()
+	if _friend != null and is_instance_valid(_friend):
+		_check_friendship()
+
+
+func _check_lit_campfires() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var anchor: Vector3 = _center
+	if _friend != null and is_instance_valid(_friend):
+		anchor = _friend.global_position
+	for node in get_tree().get_nodes_in_group("campfire"):
+		if not (node is Node3D) or not is_instance_valid(node):
+			continue
+		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
+			continue
+		var p: Vector3 = (node as Node3D).global_position
+		if Vector2(p.x - anchor.x, p.z - anchor.z).length() <= fire_radius:
+			_raise_colony(p, node)
+			return
+
+
+func _adopt_friend_from_tree() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	var node: Node = get_tree().get_first_node_in_group("colony_friend")
+	if node is Npc:
+		_friend = node as Npc
+		return
+	if _stage >= Stage.COLONY:
+		return
+	# После загрузки сохранения друг мог пересоздаться как обычный «поставленный» житель сцены.
+	# Если копий несколько (старая в памяти + восстановленная из сохранения) — лишние убираем.
+	var scene: Node = get_tree().current_scene
+	if scene == null:
+		return
+	var candidates: Array = []
+	for candidate in get_tree().get_nodes_in_group("npc"):
+		if candidate is Npc and candidate.get_parent() == scene and not candidate.is_queued_for_deletion():
+			candidates.append(candidate)
+	if candidates.is_empty():
+		return
+	_friend = candidates[0] as Npc
+	_friend.add_to_group("colony_friend")
+	for i in range(1, candidates.size()):
+		var extra: Node = candidates[i] as Node
+		if extra.has_meta("origin_dynamic"):
+			var ep: Node = extra.get_parent()
+			if ep != null:
+				ep.remove_child(extra)
+			extra.queue_free()
+
+
+func _check_friendship() -> void:
+	if _friend == null or not is_instance_valid(_friend) or _stage != Stage.ALONE:
+		return
+	if not _friend.is_alive():
+		return
+	if _friend.attitude >= Npc.ATTITUDE_FRIEND:
+		_found_colony()
+
+
+## Друг согласился идти за игроком — колония основана (нужен только первый огонь).
+func _found_colony() -> void:
+	if _stage >= Stage.FRIEND:
+		return
+	_stage = Stage.FRIEND
+	_center = _friend.global_position
+	Events.colony_founded.emit(_friend.display_name)
+	Events.colony_stage_changed.emit(_stage, get_stage_title())
+	Events.notice.emit("%s теперь ваш друг! Колония основана. Покажите ему огонь — разожгите костёр рядом." % _friend.display_name)
+	Events.colony_stage_changed.emit(_stage, get_stage_title())
+
+
+func _on_campfire_lit(campfire: Node) -> void:
+	if campfire == null or not is_instance_valid(campfire) or not (campfire is Node3D):
+		return
+	if _stage < Stage.FRIEND or _stage >= Stage.COLONY:
+		return
+	var pos: Vector3 = (campfire as Node3D).global_position
+	var anchor: Vector3 = _center
+	if _friend != null and is_instance_valid(_friend):
+		anchor = _friend.global_position
+	if Vector2(pos.x - anchor.x, pos.z - anchor.z).length() > fire_radius:
+		return
+	_raise_colony(pos, campfire)
+
+
+## Первый огонь колонии: деревня встаёт на месте костра, жители возвращаются.
+func _raise_colony(fire_pos: Vector3, campfire: Node) -> void:
+	_stage = Stage.COLONY
+	var center: Vector3 = Vector3(fire_pos.x, 0.0, fire_pos.z)
+	_center = center
+
+	# Костёр игрока становится сердцем колонии — его заменяет костёр деревни.
+	if campfire != null and is_instance_valid(campfire) and campfire != _dormant_village:
+		var parent: Node = campfire.get_parent()
+		if parent != null:
+			parent.remove_child(campfire)
+		campfire.queue_free()
+
+	_clear_generated_around(center, clear_trees_radius)
+
+	# Деревня встаёт на новом месте.
+	if _dormant_village != null and is_instance_valid(_dormant_village):
+		var village: Node3D = _dormant_village
+		village.remove_from_group("keep_clear")
+		village.global_position = center
+		village.visible = true
+		village.process_mode = Node.PROCESS_MODE_INHERIT
+		village.set("grow_with_epochs", true)
+		village.add_to_group("village")
+		village.add_to_group("keep_clear")
+
+	# Возвращаем жителей вокруг деревни.
+	_return_npcs(center)
+
+	# Друг-основатель переезжает жить в деревню (становится обычным жителем).
+	if _friend != null and is_instance_valid(_friend):
+		var scene: Node = get_tree().current_scene
+		var npcs_root: Node = scene.get_node_or_null("World/Npcs") if scene != null else null
+		if npcs_root != null and _friend.get_parent() != npcs_root:
+			_friend.remove_from_group("colony_friend")
+			if _friend.has_meta("origin_dynamic"):
+				_friend.remove_meta("origin_dynamic")
+			var old_parent: Node = _friend.get_parent()
+			if old_parent != null:
+				old_parent.remove_child(_friend)
+			npcs_root.add_child(_friend)
+			_friend.global_position = center + Vector3(2.4, 0.0, -2.0)
+			_friend.add_to_group("village_resident")
+			if _friend.has_method("set_home"):
+				_friend.call("set_home", _friend.global_position)
+		_friend = null
+
+	# Задания «дойти до деревни» теперь ведут к новому месту.
+	if QuestManager != null and QuestManager.has_method("relocate_reach"):
+		QuestManager.call("relocate_reach", Vector2(13.0, 13.0), Vector2(center.x, center.z), 80.0)
+
+	Events.colony_campfire_lit.emit()
+	Events.colony_stage_changed.emit(_stage, get_stage_title())
+	Events.notice.emit("Огонь горит! Племя увидело свет и собралось у костра. Колония основана!")
+
+
+## Убирает сгенерированные деревья, камни и кусты вокруг нового центра деревни.
+func _clear_generated_around(center: Vector3, radius: float) -> void:
+	if get_tree() == null:
+		return
+	var to_remove: Array = []
+	for node in get_tree().get_nodes_in_group("resource_node"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if not node.has_meta("origin_generated"):
+			continue
+		var p: Vector3 = (node as Node3D).global_position
+		if Vector2(p.x - center.x, p.z - center.z).length() <= radius:
+			to_remove.append(node)
+	for node in to_remove:
+		if not is_instance_valid(node):
+			continue
+		var parent: Node = node.get_parent()
+		if parent != null:
+			parent.remove_child(node)
+		node.queue_free()
+
+
+## Возвращает «дремлющих» жителей в мир вокруг центра колонии.
+func _return_npcs(center: Vector3) -> void:
+	var scene: Node = get_tree().current_scene if get_tree() != null else null
+	if scene == null:
+		return
+	var npcs_root: Node = scene.get_node_or_null("World/Npcs")
+	if npcs_root == null:
+		npcs_root = scene
+	var still_dormant: Array = []
+	for entry in _dormant_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		if node == null or not is_instance_valid(node):
+			continue
+		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
+		if node.get_parent() != npcs_root:
+			var old_parent: Node = node.get_parent()
+			if old_parent != null:
+				old_parent.remove_child(node)
+			npcs_root.add_child(node)
+		node.process_mode = Node.PROCESS_MODE_INHERIT
+		node.visible = true
+		node.collision_layer = 1
+		node.collision_mask = 1
+		node.set_physics_process(true)
+		node.add_to_group("npc")
+		node.add_to_group("npc_" + String(node.get("faction")))
+		node.add_to_group("keep_clear")
+		node.global_position = center + offset
+		if node.has_method("set_home"):
+			node.call("set_home", center + offset)
+	_dormant_npcs = []
+
+
+func _on_village_grew(_epoch_id: String, _summary: String) -> void:
+	if _stage == Stage.COLONY:
+		_stage = Stage.VILLAGE
+		Events.colony_stage_changed.emit(_stage, get_stage_title())
+
+
+func _on_npc_died(npc: Node, _killer: Node) -> void:
+	if npc == _friend:
+		_friend = null
+
+
+# ---------------------------------------------------------------- Сохранение
+
+func get_save_data() -> Dictionary:
+	var alive: Array = []
+	if _world_prepared and _dormant_village != null and is_instance_valid(_dormant_village) and _dormant_village.is_inside_tree():
+		var npcs_root: Node = _dormant_village.get_parent().get_node_or_null("Npcs")
+		if npcs_root != null:
+			for child in npcs_root.get_children():
+				if child is Npc and child.is_inside_tree():
+					alive.append(String(child.name))
+	return {
+		"stage": _stage,
+		"center": [_center.x, _center.y, _center.z],
+		"alive": alive,
+	}
+
+
+func _on_game_loaded(_slot: int) -> void:
+	var data: Dictionary = {}
+	if SaveManager != null and SaveManager.has_method("get_last_colony_data"):
+		var last: Variant = SaveManager.call("get_last_colony_data")
+		if typeof(last) == TYPE_DICTIONARY:
+			data = last as Dictionary
+	_loaded_from_save = true
+	_apply_save_data(data)
+
+
+func _apply_save_data(data: Dictionary) -> void:
+	# Если сохранение старое (без колонии) — ведём себя как раньше: всё на месте.
+	if not data.has("stage"):
+		_restore_classic_world()
+		return
+	if not _world_prepared:
+		_prepare_world()
+	_stage = clampi(int(data.get("stage", Stage.ALONE)), 0, Stage.VILLAGE)
+	var c: Array = data.get("center", [0.0, 0.0, 0.0])
+	if c.size() >= 3:
+		_center = Vector3(float(c[0]), float(c[1]), float(c[2]))
+
+	_adopt_friend_from_tree()
+
+	if _stage >= Stage.COLONY:
+		# Деревня уже стоит на месте колонии — включаем и возвращаем только выживших.
+		_clear_generated_around(_center, clear_trees_radius)
+		if _dormant_village != null and is_instance_valid(_dormant_village):
+			_dormant_village.global_position = _center
+			_dormant_village.visible = true
+			_dormant_village.process_mode = Node.PROCESS_MODE_INHERIT
+			_dormant_village.set("grow_with_epochs", true)
+			if not _dormant_village.is_in_group("village"):
+				_dormant_village.add_to_group("village")
+		var alive_list: Array = data.get("alive", [])
+		_return_npcs_filtered(_center, alive_list)
+		_clear_colony_fast_travel()
+		Events.colony_stage_changed.emit(_stage, get_stage_title())
+
+
+## Колония уже поднята до загрузки: объекты, которые сохранялись как «поставленные»,
+## могли уехать в новую точку — убираем старые копии деревни, если они разъехались.
+func _clear_colony_fast_travel() -> void:
+	# Ничего удалять не нужно: деревня — статический объект сцены и переезжает целиком.
+	pass
+
+
+## Возвращает жителей, но только тех, кто был жив в сохранении; остальных отпускаем.
+func _return_npcs_filtered(center: Vector3, alive_list: Array) -> void:
+	if alive_list.is_empty():
+		# Старое сохранение без списка — возвращаем всех.
+		_return_npcs(center)
+		return
+	var keep: Array = []
+	for entry in _dormant_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		if node == null or not is_instance_valid(node):
+			continue
+		if alive_list.has(String(node.name)):
+			keep.append(entry)
+		else:
+			node.queue_free()
+	_dormant_npcs = keep
+	_return_npcs(center)
+
+
+## Старое сохранение (до колонии): возвращаем деревню и жителей на прежнее место.
+func _restore_classic_world() -> void:
+	_stage = Stage.VILLAGE
+	if _dormant_village != null and is_instance_valid(_dormant_village):
+		_dormant_village.visible = true
+		_dormant_village.process_mode = Node.PROCESS_MODE_INHERIT
+		_dormant_village.set("grow_with_epochs", true)
+		if not _dormant_village.is_in_group("village"):
+			_dormant_village.add_to_group("village")
+		_center = _dormant_village.global_position
+	_return_npcs(_center)
+	if _friend != null and is_instance_valid(_friend) and _friend.get_parent() == null:
+		# Друг-одиночка в старом сохранении не нужен — жители уже есть.
+		_friend.queue_free()
+		_friend = null
