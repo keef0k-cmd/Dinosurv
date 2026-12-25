@@ -18,6 +18,8 @@ var _epoch_label: Label = null
 var _epoch_progress_label: Label = null
 var _epoch_refresh_timer: float = 0.0
 
+var _village_label: Label = null
+
 
 func _ready() -> void:
 	Events.inventory_changed.connect(_refresh_counters)
@@ -32,6 +34,7 @@ func _ready() -> void:
 	_build_controls_hint()
 	_build_needs_panel()
 	_build_epoch_panel()
+	_build_village_panel()
 	call_deferred("_find_player")
 
 
@@ -86,6 +89,45 @@ func _build_epoch_panel() -> void:
 	_epoch_progress_label.modulate = Color(0.9, 0.92, 0.88)
 	_epoch_progress_label.text = ""
 	add_child(_epoch_progress_label)
+
+
+## Строка о деревне: название, сколько жителей и сколько лежит на складе.
+## Стоит под строкой эпохи в правом верхнем углу, чтобы не мешать подсказке управления.
+func _build_village_panel() -> void:
+	_village_label = Label.new()
+	_village_label.anchor_left = 1.0
+	_village_label.anchor_right = 1.0
+	_village_label.offset_left = -520.0
+	_village_label.offset_right = -20.0
+	_village_label.offset_top = 104.0
+	_village_label.offset_bottom = 130.0
+	_village_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_village_label.add_theme_font_size_override("font_size", 15)
+	_village_label.add_theme_constant_override("outline_size", 4)
+	_village_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_village_label.modulate = Color(0.9, 0.93, 0.88)
+	_village_label.text = ""
+	add_child(_village_label)
+
+
+func _update_village_ui() -> void:
+	if _village_label == null:
+		return
+	var village: Node = get_tree().get_first_node_in_group("village")
+	if village == null or not is_instance_valid(village):
+		_village_label.text = ""
+		return
+	var title: String = "Деревня"
+	if village.has_method("get_village_name"):
+		title = String(village.call("get_village_name"))
+	var villagers: int = 0
+	for node in get_tree().get_nodes_in_group("npc"):
+		if node is Node3D and node.get("faction") == "tribe":
+			villagers += 1
+	var stored: int = 0
+	if village.has_method("get_storage_total"):
+		stored = int(village.call("get_storage_total"))
+	_village_label.text = "%s  ·  жителей племени: %d  ·  на складе: %d" % [title, villagers, stored]
 
 
 func _update_epoch_ui() -> void:
@@ -175,6 +217,7 @@ func _process(delta: float) -> void:
 	if _epoch_refresh_timer <= 0.0:
 		_epoch_refresh_timer = 0.25
 		_update_epoch_ui()
+		_update_village_ui()
 
 
 func _update_needs_ui() -> void:

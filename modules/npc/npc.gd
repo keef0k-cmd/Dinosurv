@@ -776,8 +776,30 @@ func _start_eat() -> void:
 
 # ---------------------------------------------------------------- Страх огня (FLEE)
 
+## Живёт ли этот житель в деревне (дом внутри её радиуса).
+## Такие жители привыкли к костру племени и не боятся его.
+func _is_village_member() -> bool:
+	# Дикари и чужаки никогда не считаются своими, даже если стоят рядом с деревней.
+	if faction != "tribe":
+		return false
+	var village: Node3D = _find_village()
+	if village == null:
+		return false
+	var center: Vector3 = village.global_position
+	if village.has_method("get_center"):
+		var c: Variant = village.call("get_center")
+		if c is Vector3:
+			center = c as Vector3
+	var radius: float = 12.0
+	if village.has_method("get_radius"):
+		radius = float(village.call("get_radius"))
+	var d: Vector3 = _home - center
+	d.y = 0.0
+	return d.length() <= radius + 2.0
+
+
 func _should_flee_fire() -> bool:
-	if not fears_fire or is_friend():
+	if not fears_fire or is_friend() or _is_village_member():
 		return false
 	for node in get_tree().get_nodes_in_group("campfire"):
 		if not is_instance_valid(node) or not (node is Node3D):
