@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bsk1lls000001"]
+
+[ext_resource type="Script" uid="uid://c77a8qh7qwmav" path="res://modules/ui/skills_panel.gd" id="1_skp"]
+
+[node name="SkillsPanel" type="CanvasLayer"]
+script = ExtResource("1_skp")

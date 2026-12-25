@@ -24,8 +24,27 @@ func _ready() -> void:
 	Events.notice.connect(_on_notice)
 	prompt_label.text = ""
 	_build_message_label()
+	_build_controls_hint()
 	_build_needs_panel()
 	call_deferred("_find_player")
+
+
+## Строка с управлением внизу экрана: новичку не нужно вспоминать клавиши.
+func _build_controls_hint() -> void:
+	var hint: Label = Label.new()
+	hint.text = "WASD — идти · Shift — бег · Пробел — прыжок · ЛКМ — удар · ПКМ — действие · Tab — инвентарь и крафт · H — навыки · B — поставить · F — съесть"
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_constant_override("outline_size", 4)
+	hint.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	hint.modulate = Color(0.93, 0.95, 0.85)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hint.offset_left = 20.0
+	hint.offset_right = -20.0
+	hint.offset_top = 4.0
+	hint.offset_bottom = 26.0
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(hint)
 
 
 func _build_message_label() -> void:

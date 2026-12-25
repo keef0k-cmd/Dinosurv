@@ -108,7 +108,7 @@ func _build_list_panel() -> void:
 	vbox.add_child(_station_label)
 
 	var hint: Label = Label.new()
-	hint.text = "C — закрыть.  Нажми «Создать» — начнётся ковка: бей по заготовке в ритм (ПРОБЕЛ). Точные удары повышают качество."
+	hint.text = "Esc / Tab — закрыть.  Нажми «Создать» — начнётся ковка: бей по заготовке в ритм (ПРОБЕЛ). Точные удары повышают качество."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.modulate = Color(0.8, 0.8, 0.8)
@@ -191,7 +191,7 @@ func _build_work_panel() -> void:
 	vbox.add_child(_work_result_label)
 
 	_work_hint = Label.new()
-	_work_hint.text = "ПРОБЕЛ — ударить.  Зелёная зона — идеально, жёлтая — нормально, мимо — брак.  Esc / C — отмена, материалы не тратятся."
+	_work_hint.text = "ПРОБЕЛ — ударить.  Зелёная зона — идеально, жёлтая — нормально, мимо — брак.  Esc / Tab — отмена, материалы не тратятся."
 	_work_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_work_hint.add_theme_font_size_override("font_size", 16)
 	_work_hint.modulate = Color(0.8, 0.8, 0.8)
@@ -244,21 +244,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_do_hit()
 			get_viewport().set_input_as_handled()
 			return
-		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("craft"):
+		if event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory"):
 			_cancel_work()
 			get_viewport().set_input_as_handled()
 			return
 		return
 
-	if event.is_action_pressed("craft"):
-		if _open:
-			_set_open(false)
-		else:
-			_active_station = "hand"
-			_set_open(true)
-		get_viewport().set_input_as_handled()
-		return
-	if _open and event.is_action_pressed("ui_cancel"):
+	# Меню открывается только станциями (ПКМ по постройке).
+	# Крафт «в руках» живёт на вкладке Tab.
+	if _open and (event.is_action_pressed("ui_cancel") or event.is_action_pressed("inventory")):
 		_set_open(false)
 		get_viewport().set_input_as_handled()
 

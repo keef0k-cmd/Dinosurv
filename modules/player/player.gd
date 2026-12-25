@@ -7,6 +7,8 @@ extends Actor
 
 @export var placement_range: float = 6.0
 @export var interact_interval: float = 0.45
+@export var attack_damage: float = 12.0
+@export var attack_interval: float = 0.5
 
 @onready var interact_area: Area3D = $InteractArea
 
@@ -20,16 +22,28 @@ var _ghost: MeshInstance3D = null
 var _ghost_mat: StandardMaterial3D = null
 var _place_valid: bool = false
 var _interact_cooldown: float = 0.0
+var _attack_cooldown: float = 0.0
 
 
 func _ready() -> void:
 	GameInput.ensure_defaults()
 	add_to_group("player")
 	_spawn_position = global_position
+	_build_visual()
 	_find_camera_rig()
 	_find_hotbar()
 	if needs != null:
 		needs.died.connect(_on_died)
+
+
+## Капсулу заменяем человечком. Модель собирается кодом, чтобы её же
+## могли использовать жители и монстры.
+func _build_visual() -> void:
+	if not build_custom_visual or visual == null:
+		return
+	for child in visual.get_children():
+		child.queue_free()
+	HumanoidVisual.build(visual, body_color, skin_color)
 
 
 func _find_camera_rig() -> void:
@@ -48,6 +62,8 @@ func _physics_process(delta: float) -> void:
 
 	if _interact_cooldown > 0.0:
 		_interact_cooldown -= delta
+	if _attack_cooldown > 0.0:
+		_attack_cooldown -= delta
 
 	var ui_mode: bool = _camera_rig != null and _camera_rig.is_ui_mode()
 	var input_vector: Vector2 = Vector2.ZERO
@@ -63,8 +79,13 @@ func _physics_process(delta: float) -> void:
 	else:
 		direction = Vector3(input_vector.x, 0.0, input_vector.y)
 
-	move_horizontal(direction, delta, 1.0, false)
+	var speed_mult: float = 1.0
+	if not ui_mode and Input.is_action_pressed("sprint") and input_vector.length_squared() > 0.01:
+		speed_mult = sprint_multiplier
+	move_horizontal(direction, delta, speed_mult, false)
 	apply_gravity(delta)
+	if not ui_mode and Input.is_action_just_pressed("jump"):
+		try_jump()
 	move_and_slide()
 
 	if _camera_rig != null:
@@ -88,10 +109,53 @@ func _physics_process(delta: float) -> void:
 
 	_update_target()
 
+	# ЛКМ — атака: сначала по существу под прицелом, иначе по ближайшему в зоне.
+	if not _placing and Input.is_action_just_pressed("attack") and _attack_cooldown <= 0.0:
+		_attack()
+
 	# Универсальное взаимодействие: ПКМ (можно удерживать).
 	if not _placing and current_target != null and Input.is_action_pressed("interact") and _interact_cooldown <= 0.0:
 		current_target.interact(self)
 		_interact_cooldown = interact_interval
+
+
+# ---------------------------------------------------------------- Бой
+
+func _attack() -> void:
+	var target: Node3D = _find_attack_target()
+	if target == null:
+		return
+	_attack_cooldown = attack_interval
+
+	var damage: float = attack_damage
+	damage *= 1.0 + float(get_modifier_total("kill_xp_bonus"))
+
+	if target.has_method("take_damage"):
+		target.take_damage(damage, self)
+		if target.has_method("is_alive") and not bool(target.is_alive()):
+			add_xp(&"combat", 6.0)
+		else:
+			add_xp(&"combat", 1.0)
+	else:
+		Events.action_failed.emit("Этого нельзя ударить")
+
+
+## Ближайшее живое существо в зоне взаимодействия.
+func _find_attack_target() -> Node3D:
+	var best: Node3D = null
+	var best_dist: float = INF
+	for body in interact_area.get_overlapping_bodies():
+		if not (body is Node3D):
+			continue
+		if not body.has_method("take_damage"):
+			continue
+		if body.has_method("is_alive") and not bool(body.is_alive()):
+			continue
+		var dist: float = global_position.distance_squared_to((body as Node3D).global_position)
+		if dist < best_dist:
+			best_dist = dist
+			best = body
+	return best
 
 
 func _unhandled_input(event: InputEvent) -> void:

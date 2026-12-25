@@ -33,6 +33,10 @@ signal building_placed(building: Node)
 signal npc_spawned(npc: Node)
 signal technology_unlocked(tech_id: StringName)
 
+# --- Существа и охота ---
+signal creature_killed(creature_id: StringName, killer: Node)
+signal creature_spawned(creature: Node)
+
 # --- Сохранение ---
 signal request_save(slot: int)
 signal request_load(slot: int)

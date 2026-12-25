@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://t7ul7fmh7d63" path="res://modules/creatures/creature.gd" id="1_crt"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_crt"]
+radius = 0.35
+height = 0.9
+
+[node name="Creature" type="CharacterBody3D"]
+script = ExtResource("1_crt")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
+shape = SubResource("CapsuleShape3D_crt")

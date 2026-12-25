@@ -27,6 +27,20 @@ func get_skills() -> Dictionary:
 			"xp_growth": 1.40,
 			"effect_per_level": {"ore_yield_bonus": 0.03},
 		},
+		"hunting": {
+			"name": "Охота",
+			"max_level": 20,
+			"base_xp": 14.0,
+			"xp_growth": 1.42,
+			"effect_per_level": {"loot_bonus": 0.04, "tool_save_chance": 0.005},
+		},
+		"combat": {
+			"name": "Бой",
+			"max_level": 20,
+			"base_xp": 16.0,
+			"xp_growth": 1.45,
+			"effect_per_level": {"kill_xp_bonus": 0.04},
+		},
 		"crafting": {
 			"name": "Ремесло",
 			"max_level": 20,

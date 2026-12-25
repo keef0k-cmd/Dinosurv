@@ -8,12 +8,16 @@ static func ensure_defaults() -> void:
 	_ensure(&"move_down")
 	_ensure(&"move_left")
 	_ensure(&"move_right")
+	_ensure(&"jump")
+	_ensure(&"sprint")
 	_ensure(&"interact")
+	_ensure(&"attack")
 	_ensure(&"inventory")
 	_ensure(&"craft")
 	_ensure(&"craft_hit")
 	_ensure(&"eat")
 	_ensure(&"build")
+	_ensure(&"skills")
 	_ensure(&"quick_save")
 	_ensure(&"quick_load")
 
@@ -31,14 +35,18 @@ static func ensure_defaults() -> void:
 	_add_key(&"inventory", KEY_TAB)
 	_add_key(&"craft", KEY_C)
 	_add_key(&"craft_hit", KEY_SPACE)
+	_add_key(&"jump", KEY_SPACE)
+	_add_key(&"sprint", KEY_SHIFT)
 	_add_key(&"eat", KEY_F)
 	_add_key(&"build", KEY_B)
+	_add_key(&"skills", KEY_H)
 	_add_key(&"quick_save", KEY_F6)
 	_add_key(&"quick_load", KEY_F9)
 
 	# ПКМ — универсальное взаимодействие.
 	_remove_key(&"interact", KEY_E)
 	_add_mouse(&"interact", MOUSE_BUTTON_RIGHT)
+	_add_mouse(&"attack", MOUSE_BUTTON_LEFT)
 
 	# Установка объектов — только B (ПКМ занята взаимодействием).
 	_remove_mouse(&"build", MOUSE_BUTTON_RIGHT)

@@ -30,7 +30,8 @@ func _ready() -> void:
 
 func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as Actor
-	_refresh()
+	if _player != null and is_instance_valid(_player):
+		_refresh()
 
 
 # ---------------------------------------------------------------- Публичное API

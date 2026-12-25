@@ -1,30 +1,29 @@
 [gd_scene format=3 uid="uid://bv2nvy8qrvexr"]
 
-[ext_resource type="PackedScene" uid="uid://off33gn1xykd" path="res://modules/resources/tree.tscn" id="1_0xm2m"]
-[ext_resource type="PackedScene" uid="uid://cw6hr6mfecade" path="res://modules/player/player.tscn" id="1_ig7tw"]
-[ext_resource type="PackedScene" uid="uid://ck2h6uen1wq6w" path="res://modules/resources/rock.tscn" id="2_h2yge"]
-[ext_resource type="PackedScene" uid="uid://ctbf44070wl6y" path="res://modules/resources/gatherable.tscn" id="3_7mycd"]
-[ext_resource type="PackedScene" uid="uid://dpedoep8yshvi" path="res://modules/ui/hud.tscn" id="4_1bvp3"]
-[ext_resource type="PackedScene" uid="uid://bnio118wefltv" path="res://modules/world/water_source.tscn" id="4_272bh"]
-[ext_resource type="PackedScene" uid="uid://cbwnr21p0j27r" path="res://modules/resources/iron_rock.tscn" id="4_efxa6"]
-[ext_resource type="PackedScene" uid="uid://1dl1dewdfuil" path="res://modules/crafting/crafting_menu.tscn" id="5_lquwl"]
-[ext_resource type="PackedScene" uid="uid://bsq7h6fghtvp1" path="res://modules/ui/hotbar.tscn" id="8_kek77"]
-[ext_resource type="PackedScene" uid="uid://kxms75dx5xog" path="res://modules/ui/inventory_panel.tscn" id="9_4c57u"]
-[ext_resource type="PackedScene" uid="uid://cn3pyt4yoito6" path="res://modules/ui/crosshair.tscn" id="10_4c57u"]
-[ext_resource type="PackedScene" uid="uid://b5ee6n2hpnnt6" path="res://modules/ui/storage_panel.tscn" id="12_dg77c"]
+[ext_resource type="PackedScene" uid="uid://cw6hr6mfecade" path="res://modules/player/player.tscn" id="1_player"]
+[ext_resource type="PackedScene" uid="uid://dpedoep8yshvi" path="res://modules/ui/hud.tscn" id="2_hud"]
+[ext_resource type="PackedScene" uid="uid://bnio118wefltv" path="res://modules/world/water_source.tscn" id="3_water"]
+[ext_resource type="PackedScene" uid="uid://1dl1dewdfuil" path="res://modules/crafting/crafting_menu.tscn" id="4_craft"]
+[ext_resource type="PackedScene" uid="uid://bsq7h6fghtvp1" path="res://modules/ui/hotbar.tscn" id="5_hotbar"]
+[ext_resource type="PackedScene" uid="uid://kxms75dx5xog" path="res://modules/ui/inventory_panel.tscn" id="6_inv"]
+[ext_resource type="PackedScene" uid="uid://cn3pyt4yoito6" path="res://modules/ui/crosshair.tscn" id="7_cross"]
+[ext_resource type="PackedScene" uid="uid://b5ee6n2hpnnt6" path="res://modules/ui/storage_panel.tscn" id="8_store"]
+[ext_resource type="PackedScene" uid="uid://bsk1lls000001" path="res://modules/ui/skills_panel.tscn" id="9_skills"]
+[ext_resource type="Script" path="res://modules/world/world_spawner.gd" id="10_spawn"]
+[ext_resource type="PackedScene" path="res://modules/creatures/creature.tscn" id="11_creature"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_0xm2m"]
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
 sky_horizon_color = Color(0.84705883, 0.9254902, 1, 1)
 ground_bottom_color = Color(0.43137255, 0.54509807, 0.30588236, 1)
 ground_horizon_color = Color(0.6627451, 0.77254903, 0.6039216, 1)
 
-[sub_resource type="Sky" id="Sky_t5jfb"]
-sky_material = SubResource("ProceduralSkyMaterial_0xm2m")
+[sub_resource type="Sky" id="Sky_main"]
+sky_material = SubResource("ProceduralSkyMaterial_sky")
 
-[sub_resource type="Environment" id="Environment_f6a36"]
+[sub_resource type="Environment" id="Environment_main"]
 background_mode = 2
-sky = SubResource("Sky_t5jfb")
+sky = SubResource("Sky_main")
 ambient_light_source = 3
 ambient_light_energy = 0.6
 tonemap_mode = 2
@@ -33,244 +32,234 @@ fog_light_color = Color(0.8117647, 0.9019608, 1, 1)
 fog_density = 0.0
 fog_sky_affect = 0.0
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
+[sub_resource type="StandardMaterial3D" id="Mat_grass"]
 albedo_color = Color(0.43529412, 0.65882355, 0.2901961, 1)
 roughness = 0.9
 
-[sub_resource type="PlaneMesh" id="PlaneMesh_f6a36"]
-material = SubResource("StandardMaterial3D_t5jfb")
-size = Vector2(60, 60)
+[sub_resource type="CylinderMesh" id="Mesh_island"]
+material = SubResource("Mat_grass")
+top_radius = 80.0
+bottom_radius = 74.0
+height = 3.0
+radial_segments = 64
+rings = 1
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_f6a36"]
-size = Vector3(60, 0, 60)
+[sub_resource type="CylinderShape3D" id="Shape_island"]
+radius = 79.0
+height = 3.0
 
-[node name="Main" type="Node3D" unique_id=2079946758]
+[sub_resource type="StandardMaterial3D" id="Mat_sand"]
+albedo_color = Color(0.8039216, 0.7372549, 0.56078434, 1)
+roughness = 0.95
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1410299376]
-environment = SubResource("Environment_f6a36")
+[sub_resource type="CylinderMesh" id="Mesh_beach"]
+material = SubResource("Mat_sand")
+top_radius = 86.0
+bottom_radius = 84.0
+height = 1.2
+radial_segments = 64
+rings = 1
 
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1334654095]
-transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 15, 0)
+[sub_resource type="StandardMaterial3D" id="Mat_sea"]
+albedo_color = Color(0.24313726, 0.5058824, 0.69411767, 1)
+roughness = 0.15
+metallic = 0.2
+
+[sub_resource type="CylinderMesh" id="Mesh_sea"]
+material = SubResource("Mat_sea")
+top_radius = 200.0
+bottom_radius = 200.0
+height = 0.6
+radial_segments = 48
+rings = 1
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_main")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 20, 0)
 light_color = Color(1, 0.94509804, 0.8392157, 1)
 light_energy = 1.2
 shadow_enabled = true
 shadow_normal_bias = 10.0
+directional_shadow_max_distance = 120.0
 
-[node name="World" type="Node3D" parent="." unique_id=1053578224]
+[node name="World" type="Node3D" parent="."]
 
-[node name="Ground" type="StaticBody3D" parent="World" unique_id=1029527822]
+[node name="Ground" type="StaticBody3D" parent="World"]
 
-[node name="GroundMesh" type="MeshInstance3D" parent="World/Ground" unique_id=1940529611]
-mesh = SubResource("PlaneMesh_f6a36")
+[node name="GroundMesh" type="MeshInstance3D" parent="World/Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.5, 0)
+mesh = SubResource("Mesh_island")
 
-[node name="GroundShape" type="CollisionShape3D" parent="World/Ground" unique_id=463110180]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
-shape = SubResource("BoxShape3D_f6a36")
+[node name="GroundShape" type="CollisionShape3D" parent="World/Ground"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.5, 0)
+shape = SubResource("Shape_island")
 
-[node name="Props" type="Node3D" parent="World" unique_id=285488490]
+[node name="Beach" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -2.2, 0)
+mesh = SubResource("Mesh_beach")
 
-[node name="Tree1" parent="World/Props" unique_id=1817028707 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 0, -6)
-respawn_time = 40.0
+[node name="Sea" type="MeshInstance3D" parent="World"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.1, 0)
+mesh = SubResource("Mesh_sea")
+cast_shadow = 0
 
-[node name="Tree2" parent="World/Props" unique_id=1524113210 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0, 8.5)
-respawn_time = 40.0
+[node name="Resources" type="Node3D" parent="World"]
+script = ExtResource("10_spawn")
 
-[node name="Tree3" parent="World/Props" unique_id=182704633 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.5, 0, -10)
-respawn_time = 40.0
-
-[node name="Tree4" parent="World/Props" unique_id=1460307488 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, -4)
-respawn_time = 40.0
-
-[node name="Tree5" parent="World/Props" unique_id=308048676 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 0, -7)
-respawn_time = 40.0
-
-[node name="Tree6" parent="World/Props" unique_id=699649800 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.5, 0, -9.5)
-respawn_time = 40.0
-
-[node name="Tree7" parent="World/Props" unique_id=1946707470 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, -11)
-respawn_time = 40.0
-
-[node name="Tree8" parent="World/Props" unique_id=1945509827 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9, 0, 8)
-respawn_time = 40.0
-
-[node name="Tree9" parent="World/Props" unique_id=115030929 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -10, 0, 9)
-respawn_time = 40.0
-
-[node name="Tree10" parent="World/Props" unique_id=1059502708 instance=ExtResource("1_0xm2m")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0, 6)
-respawn_time = 40.0
-
-[node name="Rock1" parent="World/Props" unique_id=838239229 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 4)
-
-[node name="Rock2" parent="World/Props" unique_id=684413795 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 5)
-
-[node name="Rock3" parent="World/Props" unique_id=361193980 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -4)
-
-[node name="Rock4" parent="World/Props" unique_id=367054124 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, -6)
-
-[node name="Rock5" parent="World/Props" unique_id=1627938538 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14, 0, 1)
-
-[node name="Rock6" parent="World/Props" unique_id=1590962757 instance=ExtResource("2_h2yge")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 0, -2)
-
-[node name="Sticks1" parent="World/Props" unique_id=1707844297 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 1)
-resource_id = &"sticks"
-amount = 2
-respawn_time = 45.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-display_name = "Палочка"
-
-[node name="Sticks2" parent="World/Props" unique_id=1544982858 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, 2)
-resource_id = &"sticks"
-amount = 2
-respawn_time = 45.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-display_name = "Палочка"
-
-[node name="Sticks3" parent="World/Props" unique_id=938798375 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, -3)
-resource_id = &"sticks"
-amount = 2
-respawn_time = 45.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-display_name = "Палочка"
-
-[node name="Sticks4" parent="World/Props" unique_id=438127318 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, -4)
-resource_id = &"sticks"
-amount = 2
-respawn_time = 45.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-display_name = "Палочка"
-
-[node name="SmallStone1" parent="World/Props" unique_id=642428145 instance=ExtResource("3_7mycd")]
-resource_id = &"small_stone"
-amount = 4
-respawn_time = 60.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-display_name = "Малый камень"
-
-[node name="SmallStone2" parent="World/Props" unique_id=469199545 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -4, 0, 4)
-resource_id = &"small_stone"
-amount = 4
-respawn_time = 60.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-display_name = "Малый камень"
-
-[node name="SmallStone3" parent="World/Props" unique_id=1637754723 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
-resource_id = &"small_stone"
-amount = 4
-respawn_time = 60.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-display_name = "Малый камень"
-
-[node name="SmallStone4" parent="World/Props" unique_id=1935299440 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0, -1)
-resource_id = &"small_stone"
-amount = 4
-respawn_time = 60.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-display_name = "Малый камень"
-
-[node name="Vine1" parent="World/Props" unique_id=290213785 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 0, 5)
-resource_id = &"vine"
-amount = 3
-respawn_time = 50.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-bonus_resource_id = &"berry"
-display_name = "Лиана"
-
-[node name="Vine2" parent="World/Props" unique_id=625670018 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3, 0, 6)
-resource_id = &"vine"
-amount = 3
-respawn_time = 50.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-bonus_resource_id = &"berry"
-display_name = "Лиана"
-
-[node name="Vine3" parent="World/Props" unique_id=1022669436 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 0, 3)
-resource_id = &"vine"
-amount = 3
-respawn_time = 50.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-bonus_resource_id = &"berry"
-display_name = "Лиана"
-
-[node name="Vine4" parent="World/Props" unique_id=1581634150 instance=ExtResource("3_7mycd")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 2)
-resource_id = &"vine"
-amount = 3
-respawn_time = 50.0
-depleted_scale = 0.4
-xp_skill = &"gathering"
-xp_amount = 1.0
-bonus_resource_id = &"berry"
-display_name = "Лиана"
-
-[node name="IronRock" parent="World/Props" unique_id=356120056 instance=ExtResource("4_efxa6")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0, 11)
-
-[node name="IronRock2" parent="World/Props" unique_id=1468650761 instance=ExtResource("4_efxa6")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 0, 13)
-
-[node name="IronRock3" parent="World/Props" unique_id=1655653681 instance=ExtResource("4_efxa6")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 0, 16)
-
-[node name="Water1" parent="World" unique_id=1811239727 instance=ExtResource("4_272bh")]
+[node name="Water1" parent="World" instance=ExtResource("3_water")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, 12)
 
-[node name="Water2" parent="World" unique_id=2026811622 instance=ExtResource("4_272bh")]
+[node name="Water2" parent="World" instance=ExtResource("3_water")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -14)
 
-[node name="Player" parent="." unique_id=1733764051 instance=ExtResource("1_ig7tw")]
+[node name="Creatures" type="Node3D" parent="World"]
 
-[node name="HUD" parent="." unique_id=909681141 instance=ExtResource("4_1bvp3")]
+[node name="Deer1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18, 0, -16)
+species = &"deer"
+display_name = "Олень"
+max_health = 40.0
+speed = 5.0
+sight_radius = 14.0
+beast_length = 1.1
+beast_height = 0.9
+beast_width = 0.45
+body_color = Color(0.725, 0.545, 0.369, 1)
+drops = {"meat": 2, "hide": 1}
 
-[node name="CraftingMenu" parent="." unique_id=590085259 instance=ExtResource("5_lquwl")]
+[node name="Deer2" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 0, 14)
+species = &"deer"
+display_name = "Олень"
+max_health = 40.0
+speed = 5.0
+sight_radius = 14.0
+beast_length = 1.1
+beast_height = 0.9
+beast_width = 0.45
+body_color = Color(0.725, 0.545, 0.369, 1)
+drops = {"meat": 2, "hide": 1}
 
-[node name="Hotbar" parent="." unique_id=2098937792 instance=ExtResource("8_kek77")]
+[node name="Rabbit1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 0, 10)
+species = &"rabbit"
+display_name = "Кролик"
+max_health = 15.0
+speed = 5.5
+sight_radius = 9.0
+beast_length = 0.45
+beast_height = 0.34
+beast_width = 0.28
+body_color = Color(0.788, 0.749, 0.690, 1)
+drops = {"meat": 1, "hide": 1}
 
-[node name="InventoryPanel" parent="." unique_id=1693164299 instance=ExtResource("9_4c57u")]
+[node name="Rabbit2" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 0, 12)
+species = &"rabbit"
+display_name = "Кролик"
+max_health = 15.0
+speed = 5.5
+sight_radius = 9.0
+beast_length = 0.45
+beast_height = 0.34
+beast_width = 0.28
+body_color = Color(0.788, 0.749, 0.690, 1)
+drops = {"meat": 1, "hide": 1}
 
-[node name="Crosshair" parent="." unique_id=129051059 instance=ExtResource("10_4c57u")]
+[node name="Mammoth1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -26, 0, 8)
+species = &"mammoth"
+display_name = "Мамонт"
+max_health = 220.0
+damage = 18.0
+speed = 2.6
+sight_radius = 12.0
+beast_length = 1.7
+beast_height = 1.25
+beast_width = 0.85
+body_color = Color(0.478, 0.400, 0.322, 1)
+drops = {"meat": 8, "hide": 4, "bone": 3}
 
-[node name="StoragePanel" parent="." unique_id=1006518960 instance=ExtResource("12_dg77c")]
+[node name="Wolf1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 0, -24)
+species = &"wolf"
+display_name = "Волк"
+hostile = true
+max_health = 55.0
+damage = 10.0
+attack_interval = 1.2
+speed = 6.2
+sight_radius = 16.0
+beast_length = 0.95
+beast_height = 0.62
+beast_width = 0.4
+body_color = Color(0.353, 0.373, 0.400, 1)
+drops = {"hide": 2, "meat": 2}
+
+[node name="Wolf2" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 24, 0, -22)
+species = &"wolf"
+display_name = "Волк"
+hostile = true
+max_health = 55.0
+damage = 10.0
+attack_interval = 1.2
+speed = 6.2
+sight_radius = 16.0
+beast_length = 0.95
+beast_height = 0.62
+beast_width = 0.4
+body_color = Color(0.353, 0.373, 0.400, 1)
+drops = {"hide": 2, "meat": 2}
+
+[node name="BoarAngry1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 26, 0, 24)
+species = &"boar_angry"
+display_name = "Злой кабан"
+hostile = true
+max_health = 90.0
+damage = 14.0
+attack_interval = 1.4
+speed = 4.6
+sight_radius = 11.0
+beast_length = 1.0
+beast_height = 0.7
+beast_width = 0.52
+body_color = Color(0.310, 0.231, 0.173, 1)
+drops = {"meat": 4, "hide": 2}
+
+[node name="CaveBear1" parent="World/Creatures" instance=ExtResource("11_creature")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -30, 0, 26)
+species = &"cave_bear"
+display_name = "Пещерный медведь"
+hostile = true
+max_health = 160.0
+damage = 22.0
+attack_interval = 1.6
+speed = 4.8
+sight_radius = 13.0
+beast_length = 1.35
+beast_height = 0.95
+beast_width = 0.62
+body_color = Color(0.243, 0.212, 0.188, 1)
+drops = {"meat": 6, "hide": 4, "bone": 2}
+
+[node name="Player" parent="." instance=ExtResource("1_player")]
+
+[node name="HUD" parent="." instance=ExtResource("2_hud")]
+
+[node name="CraftingMenu" parent="." instance=ExtResource("4_craft")]
+
+[node name="Hotbar" parent="." instance=ExtResource("5_hotbar")]
+
+[node name="InventoryPanel" parent="." instance=ExtResource("6_inv")]
+
+[node name="Crosshair" parent="." instance=ExtResource("7_cross")]
+
+[node name="StoragePanel" parent="." instance=ExtResource("8_store")]
+
+[node name="SkillsPanel" parent="." instance=ExtResource("9_skills")]

@@ -5,11 +5,11 @@ extends Node3D
 ##   rig.hold_ui(self) / rig.release_ui(self) — кто открыл, тот и закрыл.
 
 @export_group("Обзор")
-@export var distance: float = 6.0
+@export var distance: float = 6.5
 @export var min_distance: float = 3.0
 @export var max_distance: float = 12.0
 @export var zoom_step: float = 0.8
-@export var pitch_degrees: float = -28.0
+@export var pitch_degrees: float = -26.0
 @export var min_pitch_degrees: float = -70.0
 @export var max_pitch_degrees: float = 12.0
 @export var camera_fov: float = 60.0
@@ -23,6 +23,8 @@ extends Node3D
 @export var aim_plane_height: float = 0.0
 @export var show_aim_marker: bool = true
 @export var aim_marker_color: Color = Color("#8FE3FF")
+## Насколько поднять точку прицела (доля высоты экрана). Больше — прицел дальше вперёд.
+@export_range(-0.4, 0.6, 0.01) var aim_screen_offset: float = 0.14
 
 @onready var pivot: Node3D = $Pivot
 @onready var camera: Camera3D = $Pivot/Camera
@@ -183,7 +185,11 @@ func get_aim_point(plane_height: float = -1.0) -> Vector3:
 		screen_pos.x = clampf(screen_pos.x, rect.position.x, rect.end.x)
 		screen_pos.y = clampf(screen_pos.y, rect.position.y, rect.end.y)
 	else:
-		screen_pos = get_viewport().get_visible_rect().size * 0.5
+		# Берём точку чуть выше центра экрана: так прицел оказывается дальше
+		# от ног персонажа, а не под ним.
+		var view: Vector2 = get_viewport().get_visible_rect().size
+		screen_pos = view * 0.5
+		screen_pos.y -= view.y * aim_screen_offset
 
 	var origin: Vector3 = camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = camera.project_ray_normal(screen_pos)

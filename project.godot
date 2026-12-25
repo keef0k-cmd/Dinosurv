@@ -21,6 +21,8 @@ Events="*uid://dmnrfrd4emkr2"
 ItemDB="*uid://cynx43w0qnne4"
 SkillDB="*uid://j58l2xucfnr8"
 RecipeDB="*uid://bgieqrm0odiv3"
+ProfessionDB="*uid://bmmg6d76nrvle"
+CreatureDB="*uid://daast06c2smh7"
 SaveManager="*uid://ckbpl5un4lbcb"
 
 [display]

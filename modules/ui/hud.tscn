@@ -18,14 +18,18 @@ script = ExtResource("1_4uoov")
 
 [node name="CounterLabel" type="Label" parent="." unique_id=973946446]
 offset_left = 20.0
-offset_top = 20.0
+offset_top = 34.0
 offset_right = 240.0
-offset_bottom = 51.0
+offset_bottom = 65.0
 text = "Дерево: 0 Камень: 0"
 label_settings = SubResource("LabelSettings_f6a36")
 
 [node name="PromptLabel" type="Label" parent="." unique_id=168697007]
-offset_right = 40.0
-offset_bottom = 23.0
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -400.0
+offset_top = 636.0
+offset_right = 400.0
+offset_bottom = 672.0
 label_settings = SubResource("LabelSettings_t5jfb")
 horizontal_alignment = 1

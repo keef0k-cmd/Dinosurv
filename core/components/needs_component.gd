@@ -130,6 +130,23 @@ func drink(thirst_gain: float) -> void:
 	_emit_all()
 
 
+## Урон от монстров, голода и всего остального.
+func damage(amount: float) -> void:
+	if _dead or amount <= 0.0:
+		return
+	health = clampf(health - amount, 0.0, max_health)
+	_emit_all()
+	if health <= 0.0:
+		_die()
+
+
+func heal(amount: float) -> void:
+	if _dead or amount <= 0.0:
+		return
+	health = clampf(health + amount, 0.0, max_health)
+	_emit_all()
+
+
 func is_dead() -> bool:
 	return _dead
 

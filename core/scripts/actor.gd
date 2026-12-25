@@ -6,6 +6,15 @@ extends CharacterBody3D
 @export var acceleration: float = 30.0
 @export var turn_speed: float = 12.0
 @export var gravity: float = 20.0
+@export var sprint_multiplier: float = 1.7
+
+@export_group("Прыжок")
+@export var jump_velocity: float = 6.5
+
+@export_group("Внешность")
+@export var body_color: Color = Color("#4C8FD6")
+@export var skin_color: Color = Color("#E8C39A")
+@export var build_custom_visual: bool = true
 
 @onready var visual: Node3D = get_node_or_null("Visual") as Node3D
 @onready var inventory: InventoryComponent = get_node_or_null("InventoryComponent") as InventoryComponent
@@ -24,6 +33,17 @@ func apply_gravity(delta: float) -> void:
 		velocity.y = 0.0
 	else:
 		velocity.y -= gravity * delta
+
+
+func is_on_ground() -> bool:
+	return is_on_floor()
+
+
+func try_jump() -> bool:
+	if not is_on_floor():
+		return false
+	velocity.y = jump_velocity
+	return true
 
 
 func move_horizontal(

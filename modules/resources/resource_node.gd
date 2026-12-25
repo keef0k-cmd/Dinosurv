@@ -260,6 +260,14 @@ func _build_default_visual() -> void:
 			_add_sphere(Vector3(0.2, 0.62, 0.06), 0.06, Color("#C8382F"))
 			_add_sphere(Vector3(-0.13, 0.5, -0.1), 0.055, Color("#D9433A"))
 			_add_sphere(Vector3(0.02, 0.74, -0.04), 0.05, Color("#B73028"))
+		"herb":
+			# Пучок травы: несколько тонких стеблей и мелкие цветки.
+			_add_cylinder(Vector3(0.0, 0.22, 0.0), 0.02, 0.03, 0.44, Color("#5E8C3A"))
+			_add_cylinder(Vector3(0.09, 0.19, 0.04), 0.02, 0.03, 0.38, Color("#6B9C42"), Vector3(0.0, 0.0, 12.0))
+			_add_cylinder(Vector3(-0.08, 0.20, -0.05), 0.02, 0.03, 0.40, Color("#4E7A32"), Vector3(0.0, 0.0, -14.0))
+			_add_cylinder(Vector3(0.03, 0.17, -0.1), 0.018, 0.025, 0.34, Color("#638F3F"), Vector3(0.0, 0.0, 8.0))
+			_add_sphere(Vector3(0.0, 0.46, 0.0), 0.05, Color("#E4D06A"))
+			_add_sphere(Vector3(0.11, 0.40, 0.05), 0.04, Color("#F0E08A"))
 		_:
 			_add_sphere(Vector3(0.0, 0.2, 0.0), 0.25, Color("#8B9098"))
 
