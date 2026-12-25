@@ -15,8 +15,10 @@ const FEET_Y: float = 0.0
 const TOTAL_HEIGHT: float = 1.5
 ## Готовая low-poly модель кавмена (Sketchfab / MadGamesmith): дядька в полосатой
 ## шкуре с дубиной. Один меш с нарисованной текстурой, лицом смотрит в +Z.
+## Ноги, руки и голова двигаются шейдером caveman_anim.gdshader (скрипт caveman_model.gd).
 const CAVEMAN_MODEL_PATH: String = "res://assets/models/caveman/Caveman.fbx"
 const CAVEMAN_TEXTURE_PATH: String = "res://assets/models/caveman/CavemanTexture_01.png"
+const CAVEMAN_ANIM_SCRIPT_PATH: String = "res://core/scripts/caveman_model.gd"
 ## Где находится правый плечевой шарнир (относительно ступней).
 const SHOULDER_RIGHT: Vector3 = Vector3(0.27, 1.02, 0.0)
 const SHOULDER_LEFT: Vector3 = Vector3(-0.27, 1.02, 0.0)
@@ -102,26 +104,33 @@ static func build_caveman(parent: Node3D, scale_factor: float = 1.0) -> Node3D:
 		return null
 	var root: Node3D = Node3D.new()
 	root.name = "Model"
-	parent.add_child(root)
-	root.add_child(inst)
 	var tex: Texture2D = null
 	if ResourceLoader.exists(CAVEMAN_TEXTURE_PATH):
 		tex = load(CAVEMAN_TEXTURE_PATH) as Texture2D
+	# Скрипт анимации ставим ДО add_child, чтобы он сразу начал работать.
+	if ResourceLoader.exists(CAVEMAN_ANIM_SCRIPT_PATH) and tex != null:
+		var anim_script: GDScript = load(CAVEMAN_ANIM_SCRIPT_PATH) as GDScript
+		if anim_script != null:
+			root.set_script(anim_script)
+			root.call("setup", inst, tex)
+			if not is_equal_approx(scale_factor, 1.0):
+				root.scale = Vector3.ONE * scale_factor
+			root.position.y = FEET_Y
+			parent.add_child(root)
+			return root
+	# Запасной вариант без скрипта: матовый материал с той же текстурой.
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_texture = tex
+	mat.albedo_color = Color(1.0, 1.0, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	SurfaceTextures.make_matte(mat)
 	for n in inst.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
-		if mi == null:
-			continue
-		var src: StandardMaterial3D = null
-		if mi.mesh != null and mi.mesh.get_surface_count() > 0:
-			src = mi.mesh.surface_get_material(0) as StandardMaterial3D
-		var mat: StandardMaterial3D = StandardMaterial3D.new()
-		mat.albedo_texture = tex if tex != null else (src.albedo_texture if src != null else null)
-		mat.albedo_color = Color(1.0, 1.0, 1.0)
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		SurfaceTextures.make_matte(mat)
-		mi.material_override = mat
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if mi != null:
+			mi.material_override = mat
+	root.add_child(inst)
+	parent.add_child(root)
 	if not is_equal_approx(scale_factor, 1.0):
 		root.scale = Vector3.ONE * scale_factor
 	root.position.y = FEET_Y

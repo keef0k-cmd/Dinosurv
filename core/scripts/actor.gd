@@ -87,6 +87,11 @@ func flash_damage() -> void:
 	_restore_flash_now()
 	if visual == null or not is_inside_tree():
 		return
+	# Модель кавмена (шейдер): вспышка через параметр шейдера.
+	var cav: Node = visual.find_child("Model", true, false)
+	if cav != null and cav.has_method("play_flash"):
+		cav.call("play_flash")
+		return
 	var seen: Dictionary = {}
 	for n in visual.find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
@@ -156,6 +161,10 @@ func play_attack_anim() -> void:
 		tw.tween_property(_arm_pivot, "rotation:x", 0.0, 0.16)
 		return
 	if _model_root != null and is_instance_valid(_model_root):
+		# Модель кавмена умеет сама махать дубиной (шейдер).
+		if _model_root.has_method("play_attack"):
+			_model_root.call("play_attack")
+			return
 		var base_z: float = _model_root.position.z
 		var tw2: Tween = create_tween()
 		tw2.tween_property(_model_root, "position:z", base_z + 0.28, 0.08)

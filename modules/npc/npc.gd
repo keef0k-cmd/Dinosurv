@@ -66,6 +66,8 @@ const ATTITUDE_HOSTILE: int = -50
 
 @export_group("Бой")
 @export var attack_range: float = 1.7
+## С какого расстояния враждебный житель замечает игрока и нападает (а не со всего sight).
+@export var aggro_radius: float = 7.0
 ## Куда идти налётчику (заполняет RaidManager при спавне волны).
 @export var raid_target_point: Vector3 = Vector3(99999.0, 0.0, 0.0)
 
@@ -151,6 +153,9 @@ func _load_from_data() -> void:
 	damage = float(d.get("damage", 6.0))
 	attack_interval = maxf(0.3, float(d.get("attack_interval", 1.4)))
 	sight_radius = float(d.get("sight", 11.0))
+	# Дикари замечают игрока ближе, чем прочие жители (было 13–14 м).
+	if String(d.get("faction", "")) == "wild":
+		sight_radius = minf(sight_radius, 7.5)
 	move_speed = float(d.get("speed", 3.2))
 	loot = d.get("loot", {})
 	body_scale = float(d.get("scale", 1.0))
@@ -591,7 +596,7 @@ func take_damage(amount: float, from: Node = null) -> void:
 	flash_damage()
 	_agro_timer = 8.0
 	if from is Node3D:
-		push_from((from as Node3D).global_position, 5.5)
+		push_from((from as Node3D).global_position, 2.2)
 	# Толчок не должен раскручивать: выравниваем по направлению удара.
 	_knockback.y = 0.0
 	if from is Actor:
@@ -604,9 +609,9 @@ func take_damage(amount: float, from: Node = null) -> void:
 			_fight_target = from as Actor
 			add_attitude(-25 - int(amount))
 			if not is_hostile_now():
-				# Не враг, но обиделся — отбегает подальше.
+				# Не враг, но обиделся — коротко отбегает и возвращается к делам.
 				_enter_state(State.FLEE)
-				_state_timer = 4.0
+				_state_timer = 1.2
 				_dialog_partner = null
 	if needs != null and needs.health <= 0.0:
 		_die(from)
@@ -669,14 +674,18 @@ func _think(dt: float) -> void:
 		_raid_think()
 		return
 
-	# Враждебный житель: гонится и бьёт.
+	# Враждебный житель: гонится и бьёт (только если игрок близко — aggro_radius).
 	if is_hostile_now():
+		var near_player: Actor = _find_player()
+		var near_dist: float = _flat_distance(near_player.global_position) if near_player != null else INF
+		if state != State.FIGHT and near_dist > aggro_radius:
+			return
 		if state == State.DIALOG:
 			force_end_dialog_panel()
 			_end_dialog()
 		if state != State.FIGHT:
 			_enter_state(State.FIGHT)
-			_fight_target = _find_player()
+			_fight_target = near_player
 		return
 	if state == State.FIGHT:
 		_fight_target = null
@@ -1127,7 +1136,7 @@ func _act_flee(delta: float) -> void:
 	var away: Vector3 = _flat_direction(fire.global_position)
 	if away == Vector3.ZERO:
 		away = Vector3.FORWARD
-	move_horizontal(-away, delta, 1.15)
+	move_horizontal(-away, delta, 0.85)
 
 
 # ---------------------------------------------------------------- Работа: сбор ресурсов (WORK)
@@ -1417,7 +1426,7 @@ func _do_attack(target: Actor) -> void:
 		if target.has_method("flash_damage"):
 			target.call("flash_damage")
 		if target.has_method("push_from"):
-			target.call("push_from", global_position, 4.5)
+			target.call("push_from", global_position, 2.0)
 	add_xp(&"combat", 1.0)
 
 

@@ -22,7 +22,10 @@ extends Actor
 @export_group("Поведение")
 @export var hostile: bool = false
 @export var sight_radius: float = 12.0
-@export var flee_speed_multiplier: float = 1.35
+## Радиус, с которого враждебный зверь замечает игрока и бросается в атаку.
+## (отдельно от «пугливости» мирных зверей — те пугаются в 2 раза ближе)
+@export var aggro_radius: float = 8.0
+@export var flee_speed_multiplier: float = 0.95
 @export var wander_radius: float = 8.0
 @export var beast_length: float = 0.9
 @export var beast_height: float = 0.5
@@ -100,12 +103,12 @@ func take_damage(amount: float, from: Node = null) -> void:
 	if not _alive or amount <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
-	_hurt_timer = 6.0
+	_hurt_timer = 2.0
 	damaged.emit(self, amount)
 	refresh_health_bar()
 	flash_damage()
 	if from is Node3D:
-		push_from((from as Node3D).global_position, 7.0)
+		push_from((from as Node3D).global_position, 2.5)
 
 	# Мирный зверь после удара убегает, враждебный — бросается в ответ.
 	if not hostile and is_instance_valid(from) and from is Actor:
@@ -184,7 +187,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _act_hostile(player: Actor, dist: float, delta: float) -> void:
-	if dist <= sight_radius or _target != null:
+	# Убежал далеко — бросает погоню.
+	if _target != null and dist > aggro_radius * 1.8:
+		_target = null
+	if dist <= aggro_radius or _target != null:
 		_target = player
 		if dist <= attack_range:
 			_face(player.global_position, delta)
@@ -200,7 +206,7 @@ func _act_hostile(player: Actor, dist: float, delta: float) -> void:
 
 
 func _act_peaceful(player: Actor, dist: float, delta: float) -> void:
-	var scared: bool = dist <= sight_radius * 0.55 or _hurt_timer > 0.0
+	var scared: bool = dist <= sight_radius * 0.3 or _hurt_timer > 0.0
 	if scared:
 		var away: Vector3 = global_position - player.global_position
 		away.y = 0.0
@@ -244,7 +250,7 @@ func _attack(player: Actor) -> void:
 		if player.has_method("flash_damage"):
 			player.call("flash_damage")
 		if player.has_method("push_from"):
-			player.call("push_from", global_position, 4.0)
+			player.call("push_from", global_position, 2.0)
 
 
 func _face(point: Vector3, delta: float) -> void:
