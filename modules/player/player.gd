@@ -82,10 +82,20 @@ func _physics_process(delta: float) -> void:
 	var speed_mult: float = 1.0
 	if not ui_mode and Input.is_action_pressed("sprint") and input_vector.length_squared() > 0.01:
 		speed_mult = sprint_multiplier
+	# В воде движение медленнее — множитель берём у физики воды.
+	speed_mult *= get_environment_speed_multiplier()
+
+	var want_up: bool = not ui_mode and Input.is_action_pressed("jump")
+	var in_water: bool = is_in_water()
+
 	move_horizontal(direction, delta, speed_mult, false)
-	apply_gravity(delta)
-	if not ui_mode and Input.is_action_just_pressed("jump"):
-		try_jump()
+	if in_water:
+		# На поверхности и в глубине — плавание вместо обычного падения.
+		apply_physics_vertical(delta, want_up)
+	else:
+		apply_gravity(delta)
+		if not ui_mode and Input.is_action_just_pressed("jump"):
+			try_jump()
 	move_and_slide()
 
 	if _camera_rig != null and not _camera_rig.first_person:

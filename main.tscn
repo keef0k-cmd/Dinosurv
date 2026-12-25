@@ -11,6 +11,7 @@
 [ext_resource type="PackedScene" uid="uid://bsk1lls000001" path="res://modules/ui/skills_panel.tscn" id="9_skills"]
 [ext_resource type="Script" path="res://modules/world/world_spawner.gd" id="10_spawn"]
 [ext_resource type="PackedScene" path="res://modules/creatures/creature.tscn" id="11_creature"]
+[ext_resource type="Script" path="res://modules/world/water_volume.gd" id="12_water"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -60,21 +61,26 @@ height = 10.0
 radial_segments = 64
 rings = 1
 
+[sub_resource type="CylinderShape3D" id="Shape_beach"]
+radius = 94.0
+height = 10.0
+
 [sub_resource type="StandardMaterial3D" id="Mat_sea"]
-albedo_color = Color(0.24313726, 0.5058824, 0.69411767, 1)
+albedo_color = Color(0.24313726, 0.5058824, 0.69411767, 0.72)
 roughness = 0.15
 metallic = 0.2
+transparency = 1
+cull_mode = 2
 
 [sub_resource type="CylinderMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")
 top_radius = 200.0
 bottom_radius = 200.0
-height = 6.0
+height = 14.0
 radial_segments = 48
 rings = 1
 
 [node name="Main" type="Node3D"]
-
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_main")
 
@@ -98,14 +104,25 @@ mesh = SubResource("Mesh_island")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -6, 0)
 shape = SubResource("Shape_island")
 
-[node name="Beach" type="MeshInstance3D" parent="World"]
+[node name="Beach" type="StaticBody3D" parent="World"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -5.06, 0)
+
+[node name="BeachMesh" type="MeshInstance3D" parent="World/Beach"]
 mesh = SubResource("Mesh_beach")
 
+[node name="BeachShape" type="CollisionShape3D" parent="World/Beach"]
+shape = SubResource("Shape_beach")
+
 [node name="Sea" type="MeshInstance3D" parent="World"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -3.4, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -7.4, 0)
 mesh = SubResource("Mesh_sea")
 cast_shadow = 0
+
+[node name="Water" type="Area3D" parent="World"]
+script = ExtResource("12_water")
+water_level = 0.0
+radius = 200.0
+depth = 14.0
 
 [node name="Resources" type="Node3D" parent="World"]
 script = ExtResource("10_spawn")
