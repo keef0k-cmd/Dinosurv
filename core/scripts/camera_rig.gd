@@ -5,14 +5,16 @@ extends Node3D
 ##   rig.hold_ui(self) / rig.release_ui(self) — кто открыл, тот и закрыл.
 
 @export_group("Обзор")
-@export var distance: float = 6.5
+@export var distance: float = 7.0
 @export var min_distance: float = 3.0
 @export var max_distance: float = 12.0
 @export var zoom_step: float = 0.8
-@export var pitch_degrees: float = -26.0
+@export var pitch_degrees: float = -24.0
 @export var min_pitch_degrees: float = -70.0
 @export var max_pitch_degrees: float = 12.0
 @export var camera_fov: float = 60.0
+## Высота точки обзора над игроком: камера вращается вокруг глаз, а не вокруг пяток.
+@export var pivot_height: float = 1.35
 
 @export_group("Управление камерой")
 @export var mouse_sensitivity: float = 0.0025
@@ -31,9 +33,12 @@ extends Node3D
 ## Высота глаз над ступнями. Поправка, если прицел стоит чуть высоко или низко.
 @export var eye_height: float = 1.12
 ## Ближе этого прицел не подходит: иначе он падает почти под ноги.
-@export var min_aim_distance: float = 3.5
+## 5 м — проверено: на меньшем расстоянии крестик наезжает на модель персонажа.
+@export var min_aim_distance: float = 5.0
 ## Дальше этого прицел не уходит, даже если камера почти горизонтальна.
 @export var max_aim_distance: float = 18.0
+## Во сколько раз модель персонажа выше стандартной (для высоких героев).
+@export var player_visual_scale: float = 1.0
 
 @onready var pivot: Node3D = $Pivot
 @onready var camera: Camera3D = $Pivot/Camera
@@ -50,6 +55,7 @@ func _ready() -> void:
 	add_to_group("camera_rig")
 	_yaw = rotation.y
 	_pitch = deg_to_rad(pitch_degrees)
+	position.y = pivot_height
 	camera.position = Vector3(0.0, 0.0, distance)
 	camera.fov = camera_fov
 	camera.far = 200.0
@@ -123,7 +129,16 @@ func _apply_mouse_mode() -> void:
 ## --- Ввод ---
 
 func _process(_delta: float) -> void:
+	_follow_target_height()
 	_update_aim_marker()
+
+
+## Камера вращается вокруг точки на уровне глаз игрока, а не вокруг пяток.
+## Так персонаж оказывается ниже центра экрана, и прицел не наезжает на ноги.
+func _follow_target_height() -> void:
+	if is_equal_approx(position.y, pivot_height):
+		return
+	position.y = pivot_height
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -278,6 +293,38 @@ func get_direction_to_aim(from_position: Vector3) -> Vector3:
 	if dir.length_squared() < 0.0001:
 		return get_flat_forward()
 	return dir.normalized()
+
+
+## Где на экране стоит точка прицела. Нужно прицелу-крестику, чтобы он
+## летал по земле перед персонажем, а не висел в центре поверх модели.
+## Если камера почти горизонтальна, точка прицела уходит на экране на тело
+## персонажа — тогда крестик поднимаем над головой, чтобы он не закрывал героя.
+func get_aim_screen_position() -> Vector2:
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var aim: Vector3 = get_aim_point()
+	if camera.is_position_behind(aim):
+		return view * 0.5
+
+	var screen: Vector2 = camera.unproject_position(aim)
+
+	var player: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or not is_instance_valid(player):
+		return screen
+
+	var head: Vector3 = player.global_position + Vector3(0.0, 1.5 * player_visual_scale, 0.0)
+	if camera.is_position_behind(head):
+		return screen
+	var head_screen: Vector2 = camera.unproject_position(head)
+	var feet_screen: Vector2 = camera.unproject_position(player.global_position)
+
+	# Прицел попал на силуэт персонажа — поднимаем крестик над головой.
+	var covers_body: bool = (
+		screen.y > head_screen.y - 10.0 and screen.y < feet_screen.y
+		and absf(screen.x - head_screen.x) < 80.0
+	)
+	if covers_body:
+		screen.y = head_screen.y - 16.0
+	return screen
 
 
 ## --- Кружок-прицел ---
