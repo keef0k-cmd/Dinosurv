@@ -194,7 +194,8 @@ func _build_visual() -> void:
 		return
 	for child in visual.get_children():
 		child.queue_free()
-	HumanoidVisual.build(visual, body_color, skin_color, body_scale, SurfaceTextures.get_caveman_skin())
+	if HumanoidVisual.build_caveman(visual, body_scale) == null:
+		HumanoidVisual.build(visual, body_color, skin_color, body_scale, SurfaceTextures.get_caveman_skin())
 	_build_quest_marker()
 	# Полоска здоровья над головой и правая рука для анимации удара.
 	setup_combat_fx(1.9 + 0.45 * body_scale)
