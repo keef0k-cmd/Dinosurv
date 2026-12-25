@@ -62,7 +62,7 @@ static func build(
 static func _mat(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.9
+	SurfaceTextures.make_matte(mat)
 	return mat
 
 

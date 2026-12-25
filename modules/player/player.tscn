@@ -8,6 +8,8 @@
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
 albedo_color = Color(0.29803923, 0.56078434, 0.8392157, 1)
+metallic_specular = 0.0
+specular_mode = 2
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_f6a36"]
 radius = 0.35

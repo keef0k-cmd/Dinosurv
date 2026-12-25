@@ -364,7 +364,7 @@ func _build_trough(visual: Node3D) -> void:
 	var water_mat: StandardMaterial3D = StandardMaterial3D.new()
 	water_mat.albedo_color = Color(0.34, 0.65, 0.88, 0.85)
 	water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	water_mat.roughness = 0.15
+	SurfaceTextures.make_matte(water_mat)
 	_water_mesh.material_override = water_mat
 	_water_mesh.position = Vector3(0.0, h - 0.18, 0.0)
 	visual.add_child(_water_mesh)
@@ -400,6 +400,7 @@ func _build_trap(visual: Node3D) -> void:
 	flag.mesh = flag_mesh
 	var flag_mat: StandardMaterial3D = StandardMaterial3D.new()
 	flag_mat.albedo_color = Color("#B23A2E")
+	SurfaceTextures.make_matte(flag_mat)
 	flag.material_override = flag_mat
 	flag.position = Vector3(0.0, 0.1, 0.0)
 	visual.add_child(flag)
@@ -427,7 +428,7 @@ func _build_trap(visual: Node3D) -> void:
 func _mat(color: Color) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = color
-	m.roughness = 0.9
+	SurfaceTextures.make_matte(m)
 	return m
 
 

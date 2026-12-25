@@ -33,15 +33,16 @@ sky = SubResource("Sky_main")
 ambient_light_source = 2
 ambient_light_color = Color(0.8, 0.85, 0.8, 1)
 ambient_light_energy = 0.4
+reflected_light_source = 1
 fog_enabled = true
 fog_light_color = Color(0.8117647, 0.9019608, 1, 1)
 fog_density = 0.0
 fog_sky_affect = 0.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_grass"]
+specular_mode = 2
 albedo_color = Color(0.34, 0.58, 0.2, 1)
 metallic_specular = 0.0
-specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="Mesh_island"]
 material = SubResource("Mat_grass")
@@ -55,9 +56,9 @@ height = 12.0
 radius = 79.0
 
 [sub_resource type="StandardMaterial3D" id="Mat_sand"]
+specular_mode = 2
 albedo_color = Color(0.85, 0.76, 0.54, 1)
 metallic_specular = 0.0
-specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="Mesh_beach"]
 material = SubResource("Mat_sand")
@@ -74,7 +75,10 @@ radius = 94.0
 transparency = 1
 cull_mode = 2
 albedo_color = Color(0.16, 0.42, 0.62, 0.82)
-roughness = 0.35
+metallic = 0.0
+metallic_specular = 0.0
+roughness = 1.0
+specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")

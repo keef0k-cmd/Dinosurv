@@ -37,7 +37,7 @@ func _on_interact(actor: Node) -> void:
 func _make_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.25
+	SurfaceTextures.make_matte(mat)
 	return mat
 
 
@@ -59,7 +59,6 @@ func _build_visual() -> void:
 	visual.add_child(disc)
 
 	var stone_mat: StandardMaterial3D = _make_material(Color("#8B9098"))
-	stone_mat.roughness = 0.9
 	for i in range(8):
 		var ang: float = TAU * float(i) / 8.0
 		var stone: MeshInstance3D = MeshInstance3D.new()

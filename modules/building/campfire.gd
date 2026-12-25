@@ -83,7 +83,7 @@ func _update_visual() -> void:
 func _make_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.9
+	SurfaceTextures.make_matte(mat)
 	return mat
 
 
@@ -133,6 +133,7 @@ func _build_visual() -> void:
 	flame_mat.emission_enabled = true
 	flame_mat.emission = Color("#FF7A1A")
 	flame_mat.emission_energy_multiplier = 2.2
+	SurfaceTextures.make_matte(flame_mat)
 	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_flame.material_override = flame_mat
 	_flame.position = Vector3(0.0, 0.62, 0.0)

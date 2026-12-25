@@ -72,7 +72,7 @@ func _is_station_menu_open() -> bool:
 func _make_material(color: Color, roughness: float = 0.9) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = roughness
+	SurfaceTextures.make_matte(mat)
 	return mat
 
 
@@ -133,6 +133,7 @@ func _build_visual() -> void:
 	_glow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_glow_mat.emission_enabled = true
 	_glow_mat.emission = Color("#FF6A1A")
+	SurfaceTextures.make_matte(_glow_mat)
 	_glow_mat.emission_energy_multiplier = glow_energy_idle
 	_glow.material_override = _glow_mat
 	_glow.position = Vector3(0.0, 0.85, 0.83)

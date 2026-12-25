@@ -4,7 +4,8 @@
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
 albedo_color = Color(0.47843137, 0.30980393, 0.16470589, 1)
-roughness = 0.9
+metallic_specular = 0.0
+specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_f6a36"]
 material = SubResource("StandardMaterial3D_t5jfb")
@@ -15,6 +16,8 @@ rings = 1
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1bvp3"]
 albedo_color = Color(0.29803923, 0.5686275, 0.27450982, 1)
+metallic_specular = 0.0
+specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_t5jfb"]
 material = SubResource("StandardMaterial3D_1bvp3")
@@ -26,6 +29,8 @@ rings = 1
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lquwl"]
 albedo_color = Color(0.29803923, 0.5686275, 0.27450982, 1)
+metallic_specular = 0.0
+specular_mode = 2
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_5pd38"]
 material = SubResource("StandardMaterial3D_lquwl")

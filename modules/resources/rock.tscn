@@ -4,7 +4,8 @@
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_t5jfb"]
 albedo_color = Color(0.54509807, 0.5647059, 0.59607846, 1)
-roughness = 0.95
+metallic_specular = 0.0
+specular_mode = 2
 
 [sub_resource type="SphereMesh" id="SphereMesh_f6a36"]
 material = SubResource("StandardMaterial3D_t5jfb")

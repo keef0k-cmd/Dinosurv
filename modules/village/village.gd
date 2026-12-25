@@ -249,7 +249,7 @@ func _build_stations() -> void:
 func _mat(color: Color) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = color
-	m.roughness = 0.9
+	SurfaceTextures.make_matte(m)
 	return m
 
 

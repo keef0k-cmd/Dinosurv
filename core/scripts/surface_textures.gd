@@ -15,7 +15,7 @@ extends RefCounted
 
 const TEX_DIR: String = "res://assets/textures/"
 const EXTENSIONS: Array[String] = [".png", ".jpg", ".jpeg", ".webp"]
-## Землистые поверхности — без бликов и отражений (матовые).
+## Землистые поверхности — матовые: ни бликов солнца, ни отражений неба.
 const MATTE_KEYS: Array[String] = ["grass", "sand", "dirt", "stone", "bark", "snow"]
 
 static var _cache: Dictionary = {}
@@ -33,6 +33,18 @@ static func get_normal(key: String) -> Texture2D:
 
 static func has_surface(key: String) -> bool:
 	return get_albedo(key) != null
+
+
+## Полностью убирает блики и отражения у любого материала: поверхность становится матовой.
+## Блики в игре не нужны нигде — это low-poly с плоскими цветами.
+static func make_matte(mat: StandardMaterial3D) -> StandardMaterial3D:
+	if mat == null:
+		return null
+	mat.metallic = 0.0
+	mat.roughness = 1.0
+	mat.metallic_specular = 0.0
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return mat
 
 
 ## Карту рельефа нормалей можно приглушить (0 — без рельефа, 1 — как в файле).
@@ -90,10 +102,7 @@ static func apply_to_material(
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	# Земля, песок, камень и кора не блестят: ни бликов солнца, ни отражений неба.
 	if MATTE_KEYS.has(key):
-		mat.metallic = 0.0
-		mat.roughness = 1.0
-		mat.metallic_specular = 0.0
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		make_matte(mat)
 	var normal: Texture2D = get_normal(key)
 	if normal != null and normal_strength > 0.0:
 		mat.normal_enabled = true

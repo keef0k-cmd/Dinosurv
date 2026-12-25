@@ -43,7 +43,7 @@ func _on_interact(_actor: Node) -> void:
 func _make_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
-	mat.roughness = 0.85
+	SurfaceTextures.make_matte(mat)
 	return mat
 
 
