@@ -229,6 +229,12 @@ func craft_with_quality(
 				StringName(String(skill_key)),
 				float(r["xp"][skill_key]) * bonus * quality_mult
 			)
+		# Каждая новая вещь — маленькое открытие: растёт «Исследование».
+		# В поздних эпохах сложнее, поэтому и опыта за открытие больше.
+		var era_index: int = 0
+		if EpochManager != null:
+			era_index = maxi(0, EpochManager.get_epoch_index(get_era(recipe_id)))
+		skills.add_xp(&"research", 1.5 + 1.0 * float(era_index))
 
 	Events.recipe_crafted.emit(recipe_id, out_count)
 	return true

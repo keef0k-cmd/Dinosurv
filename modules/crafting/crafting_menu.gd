@@ -346,10 +346,14 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	var station_suffix: String = ""
 	if station != "hand":
 		station_suffix = "  [%s]" % RecipeDB.get_station_name(station)
+	var era_id: String = String(r.get("era", "stone_age"))
+	var era_suffix: String = ""
+	if EpochManager != null and era_id != "stone_age" and EpochManager.get_epoch_index(era_id) >= 0:
+		era_suffix = "  ·  эпоха: %s" % EpochManager.get_epoch_name_by_id(era_id)
 
 	var title: Label = Label.new()
-	title.text = "%s  →  %s ×%d%s" % [
-		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix
+	title.text = "%s  →  %s ×%d%s%s" % [
+		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix
 	]
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 20)

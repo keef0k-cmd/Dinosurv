@@ -84,7 +84,7 @@ func get_professions() -> Dictionary:
 			"stage": "tribal",
 			"trains": "building",
 			"requires": {"woodcutting": 2},
-			"recipes": ["sawmill", "chest"],
+			"recipes": ["sawmill", "chest", "fence", "wall", "door", "stairs"],
 			"desc": "Доски, каркасы и крепкие постройки.",
 		},
 		"weaving": {
@@ -92,8 +92,16 @@ func get_professions() -> Dictionary:
 			"stage": "tribal",
 			"trains": "crafting",
 			"requires": {"gathering": 1},
-			"recipes": ["backpack"],
+			"recipes": ["backpack", "rope"],
 			"desc": "Волокна, верёвки и ткань. Рюкзак — первое изделие.",
+		},
+		"irrigation": {
+			"name": "Водоснабжение",
+			"stage": "tribal",
+			"trains": "building",
+			"requires": {"crafting": 4, "building": 2},
+			"recipes": ["trough", "trap"],
+			"desc": "Баки с водой и ловушки для зверья. Вода всегда под рукой.",
 		},
 
 		# --- Бронза ---
@@ -102,7 +110,7 @@ func get_professions() -> Dictionary:
 			"stage": "bronze_age",
 			"trains": "crafting",
 			"requires": {"crafting": 4, "mining": 2},
-			"recipes": ["iron_ingot", "iron_axe", "iron_pickaxe"],
+			"recipes": ["iron_ingot"],
 			"desc": "Горн, наковальня и молот. Инструменты из металла вместо камня.",
 		},
 
@@ -112,7 +120,7 @@ func get_professions() -> Dictionary:
 			"stage": "iron_age",
 			"trains": "building",
 			"requires": {"crafting": 5, "research": 2},
-			"recipes": [],
+			"recipes": ["iron_axe", "iron_pickaxe", "iron_door", "iron_trap"],
 			"desc": "Механизмы, рычаги, водяные колёса. То, что человек помнит из 2026 года.",
 		},
 	}

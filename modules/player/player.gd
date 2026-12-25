@@ -475,6 +475,8 @@ func _try_place() -> void:
 	node.set_meta("origin_scene_path", scene_path)
 	Events.building_placed.emit(node)
 	Events.notice.emit("Установлено: %s" % ItemDB.get_item_name(item_id))
+	# Постройки и блоки учат строить: навык «Строительство» растёт с каждой установкой.
+	add_xp(&"building", 2.0 + (1.0 if node is PlaceableBlock else 0.0))
 	if _find_placeable_item() == &"":
 		_cancel_placing()
 

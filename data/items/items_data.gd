@@ -68,6 +68,26 @@ func get_items() -> Dictionary:
 			"place_scene": "res://modules/building/torch.tscn",
 			"desc": "Переносной свет. Со временем прогорает."},
 
+		# --- Блоки и механизмы (эпохи: племя → железо) ---
+		"wall": {"name": "Стена", "type": "placeable", "stack": 5, "price": 12,
+			"place_scene": "res://modules/building/wall.tscn",
+			"desc": "Частокол из брёвен. Защищает деревню от незваных гостей."},
+		"fence": {"name": "Забор", "type": "placeable", "stack": 5, "price": 6,
+			"place_scene": "res://modules/building/fence.tscn",
+			"desc": "Лёгкое ограждение. Обозначает границу участка."},
+		"door": {"name": "Дверь", "type": "placeable", "stack": 1, "price": 18,
+			"place_scene": "res://modules/building/door.tscn",
+			"desc": "Деревянная дверь. ПКМ — открыть и закрыть."},
+		"stairs": {"name": "Лестница", "type": "placeable", "stack": 1, "price": 16,
+			"place_scene": "res://modules/building/stairs.tscn",
+			"desc": "Поднимает на высоту больше двух метров. Просто идите по ней вверх."},
+		"trough": {"name": "Бак с водой", "type": "placeable", "stack": 1, "price": 22,
+			"place_scene": "res://modules/building/trough.tscn",
+			"desc": "Корыто с водой. ПКМ — напиться. Вода понемногу набирается сама."},
+		"trap": {"name": "Ловушка", "type": "placeable", "stack": 3, "price": 20,
+			"place_scene": "res://modules/building/trap.tscn",
+			"desc": "Шипы на земле. Ранит всех, кто наступит. ПКМ — взвести или снять."},
+
 		# --- Улучшения ---
 		"backpack": {"name": "Рюкзак", "type": "upgrade", "stack": 1, "price": 30,
 			"inventory_bonus": 9,
