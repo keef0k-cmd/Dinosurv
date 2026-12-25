@@ -408,6 +408,29 @@ func equip_slot(index: int) -> void:
 		_hotbar.set_selected_index(selected)
 
 
+## Броня на игроке: id предмета или пустая строка.
+var equipped_armor: StringName = &""
+
+
+## Снижение урона от надетой брони (0.0 … 0.5). Берётся из поля "armor" в items_data.gd.
+func get_armor_reduction() -> float:
+	if equipped_armor == &"":
+		return 0.0
+	if inventory != null and inventory.get_count(equipped_armor) <= 0:
+		equipped_armor = &""
+		return 0.0
+	return clampf(float(ItemDB.get_item(equipped_armor).get("armor", 0.0)), 0.0, 0.5)
+
+
+## Урон для игрока: уменьшается на процент брони.
+func take_hit(amount: float) -> float:
+	if needs == null:
+		return amount
+	var final_amount: float = amount * (1.0 - get_armor_reduction())
+	needs.damage(final_amount)
+	return final_amount
+
+
 func use_inventory_slot(index: int) -> void:
 	if inventory == null:
 		return
@@ -415,6 +438,19 @@ func use_inventory_slot(index: int) -> void:
 	if slot.is_empty():
 		return
 	var item_id: StringName = slot["id"]
+
+	# Броня: клик — надеть/снять.
+	if ItemDB.get_item(item_id).get("type", "") == "armor":
+		if equipped_armor == item_id:
+			equipped_armor = &""
+			Events.notice.emit("Броня снята: %s" % ItemDB.get_item_name(item_id))
+		else:
+			equipped_armor = item_id
+			Events.notice.emit("Броня надета: %s (урон −%d%%)" % [
+				ItemDB.get_item_name(item_id), int(round(get_armor_reduction() * 100.0))
+			])
+		Events.inventory_changed.emit()
+		return
 
 	if ItemDB.is_food(item_id):
 		eat_item(item_id)

@@ -275,7 +275,10 @@ func _refresh() -> void:
 	for i in range(cap):
 		_grid.add_child(_build_slot_button(i))
 
-	_capacity_label.text = "Слотов: %d   Занято: %d" % [inv.get_capacity(), inv.get_slots().size()]
+	_capacity_label.text = "Слотов: %d   Занято: %d   Броня: %s" % [
+		inv.get_capacity(), inv.get_slots().size(),
+		("−%d%%" % int(round(_player.get_armor_reduction() * 100.0))) if _player.equipped_armor != &"" else "нет"
+	]
 	_refresh_craft()
 	UiTheme.refresh(_root)
 
@@ -303,6 +306,9 @@ func _build_slot_button(index: int) -> Button:
 			maxi(1, ItemDB.get_max_durability(id)),
 			int(data.get("quality", 0)),
 		]
+	elif String(ItemDB.get_item(id).get("type", "")) == "armor":
+		var on: bool = _player != null and _player.equipped_armor == id
+		info = "НАДЕТА" if on else "надеть (−%d%%)" % int(round(float(ItemDB.get_item(id).get("armor", 0.0)) * 100.0))
 	else:
 		info = "×%d" % int(slot.get("count", 1))
 

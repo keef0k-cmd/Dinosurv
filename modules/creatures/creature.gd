@@ -245,8 +245,12 @@ func _attack(player: Actor) -> void:
 	_attack_timer = attack_interval
 	play_attack_anim()
 	if player.needs != null:
-		player.needs.damage(damage)
-		Events.action_failed.emit("%s укусил вас на %d" % [display_name, int(damage)])
+		var dealt: float = damage
+		if player.has_method("take_hit"):
+			dealt = float(player.call("take_hit", damage))
+		else:
+			player.needs.damage(damage)
+		Events.action_failed.emit("%s укусил вас на %d" % [display_name, int(round(dealt))])
 		if player.has_method("flash_damage"):
 			player.call("flash_damage")
 		if player.has_method("push_from"):
