@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 Events="*uid://dmnrfrd4emkr2"
+EpochManager="*res://autoload/epoch_manager.gd"
 ItemDB="*uid://cynx43w0qnne4"
 SkillDB="*uid://j58l2xucfnr8"
 RecipeDB="*uid://bgieqrm0odiv3"

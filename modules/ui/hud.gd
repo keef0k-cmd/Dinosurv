@@ -14,6 +14,10 @@ var _need_bars: Dictionary = {}
 var _need_labels: Dictionary = {}
 var _need_titles: Dictionary = {}
 
+var _epoch_label: Label = null
+var _epoch_progress_label: Label = null
+var _epoch_refresh_timer: float = 0.0
+
 
 func _ready() -> void:
 	Events.inventory_changed.connect(_refresh_counters)
@@ -22,10 +26,12 @@ func _ready() -> void:
 	Events.tool_broken.connect(_on_tool_broken)
 	Events.skill_level_changed.connect(_on_skill_level_changed)
 	Events.notice.connect(_on_notice)
+	Events.epoch_changed.connect(_on_epoch_changed)
 	prompt_label.text = ""
 	_build_message_label()
 	_build_controls_hint()
 	_build_needs_panel()
+	_build_epoch_panel()
 	call_deferred("_find_player")
 
 
@@ -45,6 +51,56 @@ func _build_controls_hint() -> void:
 	hint.offset_bottom = 26.0
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hint)
+
+
+## Уголок эпохи в правом верхнем углу: название текущей эпохи и что нужно
+## для перехода к следующей. Обновляется и при смене уровня навыка, и по таймеру.
+func _build_epoch_panel() -> void:
+	_epoch_label = Label.new()
+	_epoch_label.anchor_left = 1.0
+	_epoch_label.anchor_right = 1.0
+	_epoch_label.offset_left = -420.0
+	_epoch_label.offset_right = -20.0
+	_epoch_label.offset_top = 32.0
+	_epoch_label.offset_bottom = 60.0
+	_epoch_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_epoch_label.add_theme_font_size_override("font_size", 22)
+	_epoch_label.add_theme_constant_override("outline_size", 5)
+	_epoch_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
+	_epoch_label.add_theme_color_override("font_color", Color(0.98, 0.9, 0.62))
+	_epoch_label.text = "Эпоха: —"
+	add_child(_epoch_label)
+
+	_epoch_progress_label = Label.new()
+	_epoch_progress_label.anchor_left = 1.0
+	_epoch_progress_label.anchor_right = 1.0
+	_epoch_progress_label.offset_left = -520.0
+	_epoch_progress_label.offset_right = -20.0
+	_epoch_progress_label.offset_top = 62.0
+	_epoch_progress_label.offset_bottom = 100.0
+	_epoch_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_epoch_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_epoch_progress_label.add_theme_font_size_override("font_size", 14)
+	_epoch_progress_label.add_theme_constant_override("outline_size", 4)
+	_epoch_progress_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_epoch_progress_label.modulate = Color(0.9, 0.92, 0.88)
+	_epoch_progress_label.text = ""
+	add_child(_epoch_progress_label)
+
+
+func _update_epoch_ui() -> void:
+	if EpochManager == null or _epoch_label == null:
+		return
+	_epoch_label.text = "Эпоха: %s" % EpochManager.get_current_name()
+	if _epoch_progress_label == null:
+		return
+	var skills = null
+	if _player != null and is_instance_valid(_player):
+		skills = _player.skills
+	_epoch_progress_label.text = "%s  ·  сложность крафта ×%.2f" % [
+		EpochManager.get_progress_text(skills),
+		EpochManager.get_craft_difficulty()
+	]
 
 
 func _build_message_label() -> void:
@@ -115,6 +171,10 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
 	_update_needs_ui()
+	_epoch_refresh_timer -= delta
+	if _epoch_refresh_timer <= 0.0:
+		_epoch_refresh_timer = 0.25
+		_update_epoch_ui()
 
 
 func _update_needs_ui() -> void:
@@ -140,6 +200,7 @@ func _set_need(key: StringName, value: float, maximum: float) -> void:
 func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as Actor
 	_refresh_counters()
+	_update_epoch_ui()
 
 
 func _refresh_counters() -> void:
@@ -217,3 +278,9 @@ func _on_tool_broken(item_id: StringName) -> void:
 
 func _on_skill_level_changed(skill_id: StringName, level: int) -> void:
 	_show_message("Навык повышен: %s — уровень %d" % [SkillDB.get_skill_name(skill_id), level], Color(0.8, 1.0, 0.75))
+	_update_epoch_ui()
+
+
+func _on_epoch_changed(_epoch_id: String, _epoch_index: int, epoch_name: String) -> void:
+	_update_epoch_ui()
+	_show_message("Новая эпоха: %s" % epoch_name, Color(1.0, 0.88, 0.5))

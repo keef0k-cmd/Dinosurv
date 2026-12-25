@@ -3,11 +3,14 @@ extends RefCounted
 ##
 ## Игра начинается в каменном веке и идёт к железу. Эпоха открывается,
 ## когда прокачаны нужные навыки. Каждая эпоха:
-##   - повышает сложность крафта (craft_difficulty),
-##   - добавляет рецепты (у рецепта в recipes_data.gd есть поле era),
-##   - меняет то, каких НПС можно встретить (npcs).
+##   - повышает сложность крафта (craft_difficulty) — её читает RecipeDB;
+##   - добавляет рецепты (у рецепта в recipes_data.gd есть поле era);
+##   - меняет то, каких НПС можно встретить (npcs);
+##   - меняет курс торговли (trade_buy_mult — множитель цены покупки,
+##     trade_sell_rate — доля цены, которую платят за проданный предмет).
 ##
 ## requires — навыки, нужные для перехода в эпоху (проверяется по текущей).
+## ВАЖНО: id эпох должны совпадать с id в professions_data.gd и с полем era рецептов.
 
 func get_epochs() -> Array:
 	return [
@@ -16,6 +19,8 @@ func get_epochs() -> Array:
 			"name": "Каменный век",
 			"desc": "Пещерные люди, огонь трением, палки и камни. Один против мамонта.",
 			"craft_difficulty": 1.0,
+			"trade_buy_mult": 1.0,
+			"trade_sell_rate": 0.45,
 			"requires": {},
 			"npcs": ["caveman", "caveman_wary", "caveman_hunter"],
 			"animals": ["mammoth", "deer", "rabbit"],
@@ -26,6 +31,8 @@ func get_epochs() -> Array:
 			"name": "Племя",
 			"desc": "Первые ремёсла: шкуры, травы, керамика, ткачество. Люди живут вместе.",
 			"craft_difficulty": 1.25,
+			"trade_buy_mult": 0.95,
+			"trade_sell_rate": 0.55,
 			"requires": {"crafting": 2, "survival": 1},
 			"npcs": ["caveman", "tribesman", "shaman", "trader"],
 			"animals": ["deer", "rabbit", "boar", "wolf"],
@@ -36,6 +43,8 @@ func get_epochs() -> Array:
 			"name": "Бронзовый век",
 			"desc": "Огонь в горне, сплавы, первые укреплённые поселения и войны за руду.",
 			"craft_difficulty": 1.5,
+			"trade_buy_mult": 0.9,
+			"trade_sell_rate": 0.65,
 			"requires": {"crafting": 4, "mining": 2, "building": 2},
 			"npcs": ["tribesman", "shaman", "trader", "warrior"],
 			"animals": ["wolf", "boar_angry", "cave_bear"],
@@ -46,6 +55,8 @@ func get_epochs() -> Array:
 			"name": "Железный век",
 			"desc": "Железо, механизмы, инженерное дело. Первые настоящие армии.",
 			"craft_difficulty": 1.85,
+			"trade_buy_mult": 0.85,
+			"trade_sell_rate": 0.75,
 			"requires": {"crafting": 6, "mining": 4, "research": 2, "building": 4},
 			"npcs": ["warrior", "trader", "elder"],
 			"animals": ["wolf", "cave_bear"],

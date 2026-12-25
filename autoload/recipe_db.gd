@@ -79,6 +79,8 @@ func _load_recipes() -> void:
 
 		r["work_steps"] = maxi(1, int(r.get("work_steps", 3)))
 		r["difficulty"] = maxf(0.1, float(r.get("difficulty", 1.0)))
+		# Эпоха рецепта: до неё рецепт закрыт, а сама эпоха повышает сложность крафта.
+		r["era"] = String(r.get("era", "stone_age"))
 
 		_recipes.append(r)
 		_by_id[rid] = r
@@ -98,8 +100,34 @@ func get_work_steps(recipe_id: StringName) -> int:
 	return maxi(1, int(get_recipe(recipe_id).get("work_steps", 3)))
 
 
-func get_work_difficulty(recipe_id: StringName) -> float:
+## Сложность рецепта «в чистом виде» — без поправки на эпоху.
+func get_base_difficulty(recipe_id: StringName) -> float:
 	return maxf(0.1, float(get_recipe(recipe_id).get("difficulty", 1.0)))
+
+
+## Сложность работы: базовая сложность рецепта × множитель текущей эпохи.
+## Чем позже эпоха, тем быстрее движется ползунок в мини-игре и тем труднее ковка.
+func get_work_difficulty(recipe_id: StringName) -> float:
+	var epoch_mult: float = 1.0
+	if EpochManager != null:
+		epoch_mult = EpochManager.get_craft_difficulty()
+	return maxf(0.1, get_base_difficulty(recipe_id) * epoch_mult)
+
+
+func get_era(recipe_id: StringName) -> String:
+	return String(get_recipe(recipe_id).get("era", "stone_age"))
+
+
+func get_era_name(recipe_id: StringName) -> String:
+	if EpochManager != null:
+		return EpochManager.get_epoch_name_by_id(get_era(recipe_id))
+	return get_era(recipe_id)
+
+
+func is_era_open(recipe_id: StringName) -> bool:
+	if EpochManager == null:
+		return true
+	return EpochManager.is_epoch_reached(get_era(recipe_id))
 
 
 func get_station_name(station: String) -> String:
@@ -120,6 +148,9 @@ func get_block_reason(recipe_id: StringName, inventory, skills, station: String 
 	var r: Dictionary = get_recipe(recipe_id)
 	if r.is_empty():
 		return "Рецепт не найден"
+
+	if not is_era_open(recipe_id):
+		return "Нужна эпоха: %s" % get_era_name(recipe_id)
 
 	if String(r["station"]) != "hand" and String(r["station"]) != station:
 		return "Нужна станция: %s" % get_station_name(String(r["station"]))

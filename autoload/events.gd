@@ -33,6 +33,18 @@ signal building_placed(building: Node)
 signal npc_spawned(npc: Node)
 signal technology_unlocked(tech_id: StringName)
 
+# --- Эпохи, жители, торговля, деревня ---
+## Эпоха сменилась: id, номер по порядку (0 — каменный век), название.
+signal epoch_changed(epoch_id: String, epoch_index: int, epoch_name: String)
+## Игрок заговорил с жителем.
+signal npc_talked(npc: Node, player: Node)
+## Житель погиб (killer может быть null).
+signal npc_died(npc: Node, killer: Node)
+## Сделка с торговцем: куплено (bought = true) или продано.
+signal trade_completed(npc: Node, item_id: StringName, count: int, bought: bool)
+## Житель принёс ресурсы на склад деревни.
+signal village_resource_delivered(village: Node, item_id: StringName, count: int)
+
 # --- Существа и охота ---
 signal creature_killed(creature_id: StringName, killer: Node)
 signal creature_spawned(creature: Node)
