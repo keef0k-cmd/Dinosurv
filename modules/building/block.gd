@@ -269,8 +269,8 @@ func _build_fence(visual: Node3D) -> void:
 
 
 func _build_door(visual: Node3D) -> void:
-	var w: float = 1.6
-	var h: float = 2.1
+	var w: float = 1.3
+	var h: float = 1.9
 	# Косяк (неподвижный).
 	_add_box(visual, Vector3(-w * 0.5 - 0.09, h * 0.5, 0.0), Vector3(0.18, h, 0.24), Color("#5E3B1E"))
 	_add_box(visual, Vector3(w * 0.5 + 0.09, h * 0.5, 0.0), Vector3(0.18, h, 0.24), Color("#5E3B1E"))
@@ -310,12 +310,21 @@ func _build_stairs(visual: Node3D) -> void:
 		var y: float = step_h * (float(i) + 0.5)
 		var z: float = -run * 0.5 + step_d * (float(i) + 0.5)
 		_add_box(visual, Vector3(0.0, y, z), Vector3(w, step_h, step_d), Color("#8B5A2B"))
-	# Перила.
+	# Перила: два бруса, идущих вдоль склона на высоте пояса.
 	var slope: float = -rad_to_deg(atan2(rise, run))
-	var rail_l: MeshInstance3D = _add_box(visual, Vector3(-w * 0.5 + 0.06, rise * 0.75, 0.0), Vector3(0.1, 0.1, run * 1.05), Color("#5E3B1E"))
-	rail_l.rotation_degrees = Vector3(slope, 0.0, 0.0)
-	var rail_r: MeshInstance3D = _add_box(visual, Vector3(w * 0.5 - 0.06, rise * 0.75, 0.0), Vector3(0.1, 0.1, run * 1.05), Color("#5E3B1E"))
-	rail_r.rotation_degrees = Vector3(slope, 0.0, 0.0)
+	var rail_len: float = sqrt(rise * rise + run * run)
+	var rail_y: float = rise * 0.5 + 0.75
+	for side in [-1.0, 1.0]:
+		var rail: MeshInstance3D = _add_box(
+			visual,
+			Vector3(side * (w * 0.5 - 0.06), rail_y, 0.0),
+			Vector3(0.08, 0.08, rail_len),
+			Color("#5E3B1E")
+		)
+		rail.rotation_degrees = Vector3(slope, 0.0, 0.0)
+		# Стойки под перила — в начале и в конце.
+		_add_box(visual, Vector3(side * (w * 0.5 - 0.06), 0.4, -run * 0.45), Vector3(0.08, 0.8, 0.08), Color("#5E3B1E"))
+		_add_box(visual, Vector3(side * (w * 0.5 - 0.06), rise - 0.35, run * 0.45), Vector3(0.08, 0.8, 0.08), Color("#5E3B1E"))
 	# Скрытый пандус: по нему персонаж въезжает наверх плавно.
 	var ramp: CollisionShape3D = CollisionShape3D.new()
 	ramp.name = "RampShape"
