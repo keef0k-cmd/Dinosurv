@@ -32,6 +32,9 @@ func _ready() -> void:
 	_build_ui()
 	Events.skill_level_changed.connect(_on_skill_changed)
 	Events.skill_xp_gained.connect(_on_xp_gained)
+	Events.profession_learned.connect(_on_profession_changed)
+	Events.profession_forgotten.connect(_on_profession_changed)
+	Events.profession_skill_changed.connect(_on_profession_skill_changed)
 	call_deferred("_find_player")
 
 
@@ -172,6 +175,16 @@ func _on_xp_gained(_skill_id: StringName, _amount: float) -> void:
 		_rebuild()
 
 
+func _on_profession_changed(_profession_id: String) -> void:
+	if _open:
+		_rebuild()
+
+
+func _on_profession_skill_changed(_profession_id: String, _skill: int, _old_skill: int) -> void:
+	if _open:
+		_rebuild()
+
+
 func _rebuild() -> void:
 	if _columns == null:
 		return
@@ -292,11 +305,34 @@ func _build_learned_card(profession_id: String) -> Control:
 	vbox.add_child(desc)
 
 	var how: Label = Label.new()
-	how.text = "Навык растёт с каждым созданным предметом этой профессии."
+	how.text = "Навык растёт с каждым созданным предметом этой профессии (оранжевые рецепты — всегда, жёлтые и зелёные — медленнее, серые — уже не растут). Крафт — на станции этого ремесла, вкладка «%s»." % ProfessionDB.get_profession_name(profession_id)
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.add_theme_font_size_override("font_size", 12)
 	how.modulate = Color(0.16, 0.32, 0.50)
 	vbox.add_child(how)
+
+	# Рецепты ремесла по рангам навыка — как список рецептов в окне профессии WoW.
+	for band in RecipeDB.get_profession_bands(profession_id):
+		var band_rank: Dictionary = band.get("rank", {})
+		var band_head: Label = Label.new()
+		band_head.text = "%s  ·  %d–%d" % [String(band_rank.get("name", "")), int(band_rank.get("min", 1)), int(band_rank.get("max", 75))]
+		band_head.add_theme_font_size_override("font_size", 14)
+		band_head.modulate = Color(0.45, 0.30, 0.12)
+		vbox.add_child(band_head)
+		for r in (band.get("recipes", []) as Array):
+			var need: int = int(r.get("prof_skill", 0))
+			var line: Label = Label.new()
+			line.text = "%d  %s  →  %s  [%s]" % [
+				need, String(r.get("name", "")), ItemDB.get_item_name((r.get("output", {}) as Dictionary).get("item", &"")),
+				RecipeDB.get_station_name(String(r.get("station", "hand")))
+			]
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			line.add_theme_font_size_override("font_size", 12)
+			if _player != null:
+				line.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
+			else:
+				line.modulate = RecipeDB.get_prof_color(r["id"])
+			vbox.add_child(line)
 	return card
 
 

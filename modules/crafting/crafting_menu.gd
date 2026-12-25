@@ -12,6 +12,10 @@ var _center: CenterContainer
 var _panel: PanelContainer
 var _title_label: Label
 var _station_label: Label
+var _tab_bar: HBoxContainer
+## Выбранная вкладка у станции: "" — обычные рецепты, иначе id ремесла.
+var _active_group: String = ""
+var _group_buttons: Array = []
 var _list: VBoxContainer
 var _feedback: Label
 var _open: bool = false
@@ -48,6 +52,8 @@ func _ready() -> void:
 	_build_ui()
 	Events.inventory_changed.connect(_request_refresh)
 	Events.skill_level_changed.connect(_on_skill_level_changed)
+	if ProfessionDB != null and not ProfessionDB.changed.is_connected(_on_profession_changed):
+		ProfessionDB.changed.connect(_on_profession_changed)
 	call_deferred("_find_player")
 
 
@@ -64,7 +70,25 @@ func open_at_station(station_id: String, station_pos: Variant = null) -> void:
 		_cancel_work()
 	_active_station = station_id
 	_active_station_pos = station_pos
+	# Вкладка по умолчанию: своё ремесло (если изучено), иначе первая доступная.
+	_active_group = _default_group(station_id)
 	_set_open(true)
+
+
+## Первая вкладка, которую показываем при открытии станции: изученное ремесло этой станции,
+## иначе «Обычные», иначе первое ремесло (даже не изученное — чтобы игрок видел, чему учиться).
+func _default_group(station_id: String) -> String:
+	var learned: Array = ProfessionDB.get_learned_ids() if ProfessionDB != null else []
+	var tabs: Array = RecipeDB.get_station_tabs(station_id, learned)
+	for tab in tabs:
+		if not bool(tab.get("locked", false)) and String(tab.get("id", "")) != "":
+			return String(tab.get("id", ""))
+	for tab in tabs:
+		if not bool(tab.get("locked", false)):
+			return String(tab.get("id", ""))
+	if not tabs.is_empty():
+		return String((tabs[0] as Dictionary).get("id", ""))
+	return ""
 
 
 ## Есть ли у станции, где открыто меню, привод от водяного колеса.
@@ -124,6 +148,12 @@ func _build_list_panel() -> void:
 	hint.add_theme_font_size_override("font_size", 16)
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
+
+	# Вкладки: «Обычные» и отдельные вкладки ремёсел (как в окне профессии WoW).
+	# Обычные крафты и крафты профессий никогда не лежат в одном списке.
+	_tab_bar = HBoxContainer.new()
+	_tab_bar.add_theme_constant_override("separation", 6)
+	vbox.add_child(_tab_bar)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -291,6 +321,7 @@ func _set_open(value: bool) -> void:
 		_working = false
 		_active_station = "hand"
 		_active_station_pos = null
+		_active_group = ""
 		_panel.visible = true
 		_work_panel.visible = false
 
@@ -325,6 +356,10 @@ func _on_skill_level_changed(_skill_id, _level) -> void:
 	_request_refresh()
 
 
+func _on_profession_changed() -> void:
+	_request_refresh()
+
+
 func _refresh() -> void:
 	if _player == null:
 		_find_player()
@@ -333,9 +368,82 @@ func _refresh() -> void:
 		child.queue_free()
 	if _player == null:
 		return
-	for r in RecipeDB.get_all():
+	_rebuild_tabs()
+	# Вкладку забыли/профессия пропала — переключаемся на доступную, чтобы не остаться на закрытой.
+	if not _is_group_available(_active_group):
+		_active_group = _default_group(_active_station)
+		_rebuild_tabs()
+	var recipes: Array = RecipeDB.get_at_station(_active_station, _active_group)
+	if recipes.is_empty() and _active_group != "":
+		# Профессию забыли — возвращаемся на первую вкладку.
+		_active_group = _default_group(_active_station)
+		_rebuild_tabs()
+		recipes = RecipeDB.get_at_station(_active_station, _active_group)
+	for r in recipes:
 		_list.add_child(_build_recipe_row(r))
 	UiTheme.refresh(_center)
+
+
+## Пересобрать вкладки станции: «Обычные» + по вкладке на ремесло.
+func _rebuild_tabs() -> void:
+	if _tab_bar == null:
+		return
+	for child in _tab_bar.get_children():
+		_tab_bar.remove_child(child)
+		child.queue_free()
+	_group_buttons.clear()
+	var learned: Array = ProfessionDB.get_learned_ids() if ProfessionDB != null else []
+	var tabs: Array = RecipeDB.get_station_tabs(_active_station, learned)
+	for tab in tabs:
+		var group_id: String = String(tab.get("id", ""))
+		var btn: Button = Button.new()
+		btn.text = String(tab.get("title", "Обычные"))
+		btn.custom_minimum_size = Vector2(0, 36)
+		btn.focus_mode = Control.FOCUS_NONE
+		btn.add_theme_font_size_override("font_size", 15)
+		btn.disabled = bool(tab.get("locked", false))
+		btn.pressed.connect(_on_group_pressed.bind(group_id))
+		_tab_bar.add_child(btn)
+		_group_buttons.append({"id": group_id, "button": btn})
+	_refresh_tabs()
+
+
+func _refresh_tabs() -> void:
+	var buttons: Array = []
+	var active: Button = null
+	for entry in _group_buttons:
+		var btn: Button = entry.get("button") as Button
+		if btn == null:
+			continue
+		buttons.append(btn)
+		if String(entry.get("id", "")) == _active_group:
+			active = btn
+	if buttons.is_empty():
+		return
+	if active == null:
+		active = buttons[0] as Button
+	UiTheme.refresh_tabs(buttons, active)
+	for entry in _group_buttons:
+		var btn: Button = entry.get("button") as Button
+		if btn != null and btn.disabled:
+			btn.modulate = Color(0.62, 0.56, 0.50)
+
+
+## Доступна ли вкладка: она есть в панели и не закрыта (профессия изучена).
+func _is_group_available(group_id: String) -> bool:
+	for entry in _group_buttons:
+		if String(entry.get("id", "")) == group_id:
+			var btn: Button = entry.get("button") as Button
+			return btn != null and not btn.disabled
+	if _group_buttons.is_empty():
+		return group_id == ""
+	return false
+
+
+func _on_group_pressed(group_id: String) -> void:
+	_active_group = group_id
+	_feedback.text = ""
+	_refresh()
 
 
 func _build_recipe_row(r: Dictionary) -> Control:
@@ -364,15 +472,13 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	var era_suffix: String = ""
 	if EpochManager != null and era_id != "stone_age" and EpochManager.get_epoch_index(era_id) >= 0:
 		era_suffix = "  ·  эпоха: %s" % EpochManager.get_epoch_name_by_id(era_id)
+	# Вкладка ремесла: в списке только рецепты этого ремесла; показываем требуемый навык.
 	var prof_id: String = String(r.get("profession", ""))
 	var prof_suffix: String = ""
 	if prof_id != "":
 		var need_skill: int = int(r.get("prof_skill", 0))
-		var learned: bool = ProfessionDB.is_learned(prof_id)
-		var have_skill: int = ProfessionDB.get_skill(prof_id) if learned else 0
-		prof_suffix = "  ·  %s %s" % [ProfessionDB.get_profession_name(prof_id), "✓" if learned else "не изучено"]
 		if need_skill > 0:
-			prof_suffix += " (нужно %d, есть %d)" % [need_skill, have_skill]
+			prof_suffix = "  ·  навык %d" % need_skill
 
 	var title: Label = Label.new()
 	title.text = "%s  →  %s ×%d%s%s%s" % [
@@ -380,6 +486,9 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	]
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.add_theme_font_size_override("font_size", 20)
+	if prof_id != "":
+		# Цвет рецепта как в WoW: оранжевый — растёт всегда, жёлтый/зелёный — медленнее, серый — уже не растёт.
+		title.modulate = RecipeDB.get_prof_color(r["id"], _player.skills if _player != null else null)
 	info.add_child(title)
 
 	var inputs: Label = Label.new()

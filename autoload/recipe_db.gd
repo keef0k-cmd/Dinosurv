@@ -105,15 +105,167 @@ func get_recipe(recipe_id: StringName) -> Dictionary:
 	return _by_id.get(recipe_id, {})
 
 
-## Рецепты одной профессии (пусто — все).
+## Рецепты одной профессии (пусто — все), по возрастанию требуемого навыка (как ветки в WoW).
 func get_by_profession(profession_id: String) -> Array:
-	var result: Array = []
 	if profession_id == "":
 		return _recipes
+	var result: Array = []
 	for r in _recipes:
 		if String(r.get("profession", "")) == profession_id:
 			result.append(r)
+	return _sorted_by_skill(result)
+
+
+## «Обычные» рецепты — без профессии (верёвка, инструменты, костёр, станции…).
+func get_general() -> Array:
+	var result: Array = []
+	for r in _recipes:
+		if String(r.get("profession", "")) == "":
+			result.append(r)
 	return result
+
+
+func is_general(recipe_id: StringName) -> bool:
+	return String(get_recipe(recipe_id).get("profession", "")) == ""
+
+
+## Станции-синонимы: плавильня — это большая печь, рецепты у них общие.
+const STATION_ALIASES: Dictionary = {"smelter": "furnace"}
+
+
+func normalize_station(station: String) -> String:
+	return String(STATION_ALIASES.get(station, station))
+
+
+## Рецепты на конкретной станции: profession_id "" — обычные, иначе рецепты этой профессии.
+func get_at_station(station_id: String, profession_id: String = "") -> Array:
+	var station_key: String = normalize_station(station_id)
+	var result: Array = []
+	for r in _recipes:
+		if String(r.get("station", "hand")) != station_key:
+			continue
+		if String(r.get("profession", "")) != profession_id:
+			continue
+		result.append(r)
+	if profession_id != "":
+		return _sorted_by_skill(result)
+	return result
+
+
+## Сортировка рецептов профессии по требуемому навыку; при равном навыке — порядок из файла.
+func _sorted_by_skill(list: Array) -> Array:
+	var result: Array = list.duplicate()
+	for i in range(1, result.size()):
+		var cur: Dictionary = result[i]
+		var cur_skill: int = int(cur.get("prof_skill", 0))
+		var j: int = i - 1
+		while j >= 0 and int((result[j] as Dictionary).get("prof_skill", 0)) > cur_skill:
+			result[j + 1] = result[j]
+			j -= 1
+		result[j + 1] = cur
+	return result
+
+
+## Вкладки-группы для окна «Крафт» (в руках): «Обычные» + по вкладке на изученную профессию,
+## у которой есть рецепты «в руках». Так обычные крафты и ремёсла не смешиваются.
+func get_hand_tabs(learned_ids: Array = []) -> Array:
+	return get_station_tabs("hand", learned_ids)
+
+
+## Вкладки окна крафта у станции. Как в WoW 3.3.5: «Обычные» и отдельная вкладка на каждое
+## ремесло, у которого есть рецепты на этой станции. Ремёсла, которые игрок не изучил,
+## показываются серой (закрытой) вкладкой — чтобы он знал, куда идти учиться.
+## Возвращает [{"id": "", "title": "Обычные", "locked": false}, …].
+func get_station_tabs(station_id: String, learned_ids: Array = []) -> Array:
+	var tabs: Array = []
+	var station_key: String = normalize_station(station_id)
+	if not get_at_station(station_key, "").is_empty():
+		tabs.append({"id": "", "title": "Обычные", "locked": false})
+	if ProfessionDB == null:
+		return tabs
+	var learned: Dictionary = {}
+	for raw in learned_ids:
+		learned[String(raw)] = true
+	var seen: Dictionary = {}
+	for r in _recipes:
+		if String(r.get("station", "hand")) != station_key:
+			continue
+		var pid: String = String(r.get("profession", ""))
+		if pid == "" or seen.has(pid):
+			continue
+		seen[pid] = true
+		if not ProfessionDB.is_main_profession(pid):
+			continue
+		var known: bool = learned.has(pid)
+		tabs.append({
+			"id": pid,
+			"title": ProfessionDB.get_profession_name(pid) if known else "%s (не изучено)" % ProfessionDB.get_profession_name(pid),
+			"locked": not known,
+		})
+	return tabs
+
+
+## Рецепты профессии по рангам (Ученик 1–75 → Подмастерье 76–150 → Умелец 151–225 → Мастер 226–300).
+## station_id — необязательный фильтр станции ("" — все станции).
+## Возвращает [{"rank": {"name": …, "min": …, "max": …}, "recipes": [...]}, …].
+func get_profession_bands(profession_id: String, station_id: String = "") -> Array:
+	var recipes: Array = get_by_profession(profession_id)
+	if station_id != "":
+		var filtered: Array = []
+		for r in recipes:
+			if String(r.get("station", "hand")) == station_id:
+				filtered.append(r)
+		recipes = filtered
+	var bands: Array = []
+	if ProfessionDB == null:
+		return bands
+	for rank in ProfessionDB.get_ranks():
+		var rmin: int = int(rank.get("min", 1))
+		var rmax: int = int(rank.get("max", 75))
+		var list: Array = []
+		for r in recipes:
+			var need: int = maxi(1, int(r.get("prof_skill", 0)))
+			if need >= rmin and need <= rmax:
+				list.append(r)
+		if not list.is_empty():
+			bands.append({"rank": rank, "recipes": list})
+	return bands
+
+
+## Цвет рецепта профессии относительно текущего навыка (как в WoW 3.3.5):
+##   "orange" — оранжевый (навык растёт всегда), "yellow" — жёлтый (чуть медленнее),
+##   "green" — зелёный (медленно), "gray" — серый (навык больше не растёт),
+##   "" — рецепт без профессии или профессия не изучена.
+func get_prof_color_key(recipe_id: StringName, skills = null) -> String:
+	var r: Dictionary = get_recipe(recipe_id)
+	var prof_id: String = String(r.get("profession", ""))
+	if prof_id == "" or ProfessionDB == null or not ProfessionDB.is_main_profession(prof_id):
+		return ""
+	var current: int = ProfessionDB.get_skill_from_skills(prof_id, skills)
+	if current <= 0:
+		return ""
+	var gap: int = current - int(r.get("prof_skill", 0))
+	if gap <= 0:
+		return "orange"
+	if gap <= 25:
+		return "yellow"
+	if gap <= 50:
+		return "green"
+	return "gray"
+
+
+## Цвет подписи рецепта для окна профессии (тёмные оттенки под кремовый интерфейс).
+func get_prof_color(recipe_id: StringName, skills = null) -> Color:
+	match get_prof_color_key(recipe_id, skills):
+		"orange":
+			return Color(0.55, 0.25, 0.02)
+		"yellow":
+			return Color(0.50, 0.40, 0.05)
+		"green":
+			return Color(0.16, 0.45, 0.18)
+		"gray":
+			return Color(0.42, 0.34, 0.26)
+	return Color("#3B2A1E")
 
 
 func get_work_steps(recipe_id: StringName) -> int:
@@ -222,6 +374,7 @@ func get_station_name(station: String) -> String:
 
 ## Возвращает пустую строку, если рецепт доступен, иначе причину.
 func get_block_reason(recipe_id: StringName, inventory, skills, station: String = "hand") -> String:
+	station = normalize_station(station)
 	var r: Dictionary = get_recipe(recipe_id)
 	if r.is_empty():
 		return "Рецепт не найден"
@@ -302,9 +455,9 @@ func get_prof_xp(recipe_id: StringName) -> float:
 	return float(ProfessionDB.get_profession(prof_id).get("per_level", 1.0))
 
 
-## Сколько навыка растёт профессия: как у WoW — за «жёлтые» и «зелёные» рецепты
-## (те, что ниже уровня профессии) навык растёт медленнее, за «оранжевые» — полный.
-## Здесь: если требуемый навык рецепта сильно ниже текущего (на 50+), рост ×0.35.
+## Сколько навыка растёт профессия: как у WoW 3.3.5 — за оранжевые рецепты полный рост,
+## за жёлтые и зелёные меньше, за серые — навык не растёт вовсе.
+## Цвет рецепта: get_prof_color_key (разрыв = текущий навык − требование рецепта).
 func get_prof_gain(recipe_id: StringName, skills = null) -> float:
 	var base: float = get_prof_xp(recipe_id)
 	if base <= 0.0:
@@ -322,7 +475,7 @@ func get_prof_gain(recipe_id: StringName, skills = null) -> float:
 		return base * 0.75
 	if gap <= 50:
 		return base * 0.5
-	return base * 0.25
+	return 0.0
 
 
 ## Крафт с заданным качеством (0–100). Качество влияет на прочность инструментов,
