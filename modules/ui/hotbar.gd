@@ -87,8 +87,8 @@ func _build_ui() -> void:
 	_selected_label.anchor_bottom = 1.0
 	_selected_label.offset_left = -half_width
 	_selected_label.offset_right = half_width
-	_selected_label.offset_top = -(SLOT_HEIGHT + 20.0 + 34.0)
-	_selected_label.offset_bottom = -(SLOT_HEIGHT + 20.0 + 4.0)
+	_selected_label.offset_top = -(SLOT_HEIGHT + 16.0 + 34.0)
+	_selected_label.offset_bottom = -(SLOT_HEIGHT + 16.0 + 4.0)
 	_selected_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_selected_label.add_theme_font_size_override("font_size", 16)
 	_selected_label.add_theme_constant_override("outline_size", 5)
@@ -103,8 +103,8 @@ func _build_ui() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.offset_left = -half_width
 	_bar.offset_right = half_width
-	_bar.offset_top = -(SLOT_HEIGHT + 20.0)
-	_bar.offset_bottom = -20.0
+	_bar.offset_top = -(SLOT_HEIGHT + 16.0)
+	_bar.offset_bottom = -16.0
 	_bar.add_theme_constant_override("separation", SLOT_SEPARATION)
 	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_bar)

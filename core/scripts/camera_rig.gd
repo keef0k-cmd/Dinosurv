@@ -24,7 +24,16 @@ extends Node3D
 @export var show_aim_marker: bool = true
 @export var aim_marker_color: Color = Color("#8FE3FF")
 ## Насколько поднять точку прицела (доля высоты экрана). Больше — прицел дальше вперёд.
-@export_range(-0.4, 0.6, 0.01) var aim_screen_offset: float = 0.14
+@export_range(-0.4, 0.6, 0.01) var aim_screen_offset: float = 0.0
+## Луч прицела выходит из глаз персонажа, а не из камеры.
+## Так крестик показывает то, что видит сам герой, а не то, что видно сверху.
+@export var aim_from_eye: bool = true
+## Высота глаз над ступнями. Поправка, если прицел стоит чуть высоко или низко.
+@export var eye_height: float = 1.12
+## Ближе этого прицел не подходит: иначе он падает почти под ноги.
+@export var min_aim_distance: float = 3.5
+## Дальше этого прицел не уходит, даже если камера почти горизонтальна.
+@export var max_aim_distance: float = 18.0
 
 @onready var pivot: Node3D = $Pivot
 @onready var camera: Camera3D = $Pivot/Camera
@@ -178,19 +187,69 @@ func get_flat_right() -> Vector3:
 func get_aim_point(plane_height: float = -1.0) -> Vector3:
 	var y: float = aim_plane_height if plane_height < 0.0 else plane_height
 
-	var screen_pos: Vector2
+	# В интерфейсе прицел — это курсор мыши.
 	if _ui_mode:
-		screen_pos = get_viewport().get_mouse_position()
-		var rect: Rect2 = get_viewport().get_visible_rect()
-		screen_pos.x = clampf(screen_pos.x, rect.position.x, rect.end.x)
-		screen_pos.y = clampf(screen_pos.y, rect.position.y, rect.end.y)
-	else:
-		# Берём точку чуть выше центра экрана: так прицел оказывается дальше
-		# от ног персонажа, а не под ним.
-		var view: Vector2 = get_viewport().get_visible_rect().size
-		screen_pos = view * 0.5
-		screen_pos.y -= view.y * aim_screen_offset
+		return _aim_from_screen(get_viewport().get_mouse_position(), y)
 
+	# В игре прицел идёт от глаз персонажа: пересечение луча взгляда
+	# с плоскостью земли. Камера только задаёт направление.
+	if aim_from_eye:
+		return _aim_from_eye(y)
+
+	return _aim_from_screen(_screen_aim_position(), y)
+
+
+## Точка на земле по лучу из глаз, направленному туда же, куда смотрит камера.
+func _aim_from_eye(y: float) -> Vector3:
+	var eye: Vector3 = _get_eye_position()
+	var dir: Vector3 = _get_view_direction()
+	var flat_forward: Vector3 = get_flat_forward()
+
+	# Смотрим вверх или почти горизонтально — держим прицел на комфортном расстоянии.
+	if dir.y > -0.02:
+		var far: Vector3 = eye + flat_forward * max_aim_distance
+		return Vector3(far.x, y, far.z)
+
+	var t: float = (y - eye.y) / dir.y
+	if t <= 0.0:
+		var far2: Vector3 = eye + flat_forward * max_aim_distance
+		return Vector3(far2.x, y, far2.z)
+
+	# Держим прицел в разумных пределах: не под ногами и не за горизонтом.
+	var flat_len: float = Vector2(dir.x, dir.z).length()
+	var distance: float = clampf(t * flat_len, min_aim_distance, max_aim_distance)
+	var target: Vector3 = eye + Vector3(dir.x, 0.0, dir.z).normalized() * distance
+	return Vector3(target.x, y, target.z)
+
+
+## Глаза персонажа. Если игрока нет (например, в тестовой сцене) — берём камеру.
+func _get_eye_position() -> Vector3:
+	var player: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or not is_instance_valid(player):
+		return camera.global_position
+	return player.global_position + Vector3(0.0, eye_height, 0.0)
+
+
+## Направление взгляда: через центр экрана, но выровненное по горизонтали,
+## чтобы прицел не уезжал в небо при наклоне камеры.
+func _get_view_direction() -> Vector3:
+	# Направление = от глаз к точке, которую видно в центре экрана.
+	var center: Vector2 = get_viewport().get_visible_rect().size * 0.5
+	var look_at_point: Vector3 = camera.project_position(center, 40.0)
+	var dir: Vector3 = look_at_point - _get_eye_position()
+	if dir.length_squared() < 0.0001:
+		return Vector3.DOWN
+	return dir.normalized()
+
+
+func _screen_aim_position() -> Vector2:
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	var pos: Vector2 = view * 0.5
+	pos.y -= view.y * aim_screen_offset
+	return pos
+
+
+func _aim_from_screen(screen_pos: Vector2, y: float) -> Vector3:
 	var origin: Vector3 = camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = camera.project_ray_normal(screen_pos)
 
@@ -205,7 +264,9 @@ func get_aim_point(plane_height: float = -1.0) -> Vector3:
 
 
 func _fallback_aim_point(y: float) -> Vector3:
-	var point: Vector3 = global_position + get_flat_forward() * 8.0
+	var player: Node3D = get_tree().get_first_node_in_group("player") as Node3D
+	var from: Vector3 = player.global_position if player != null and is_instance_valid(player) else global_position
+	var point: Vector3 = from + get_flat_forward() * 6.0
 	point.y = y
 	return point
 
