@@ -116,10 +116,11 @@ func _on_interact(actor: Node) -> void:
 		return
 	Events.resource_gathered.emit(resource_id, gained)
 
-	# Дополнительный ресурс по шансу (ягоды с лианы).
+	# Дополнительный ресурс по шансу (ягоды с лианы). Сообщение — только для игрока:
+	# жители тоже собирают лианы, но их находки игроку не интересны.
 	if bonus_resource_id != &"" and bonus_chance > 0.0 and randf() < bonus_chance:
 		var bonus_gained: int = _give(inv, bonus_resource_id, bonus_amount)
-		if bonus_gained > 0:
+		if bonus_gained > 0 and actor != null and actor.is_in_group("player"):
 			Events.notice.emit("Дополнительно: %s ×%d" % [
 				ItemDB.get_item_name(bonus_resource_id),
 				bonus_gained,

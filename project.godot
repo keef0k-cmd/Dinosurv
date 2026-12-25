@@ -24,6 +24,7 @@ SkillDB="*uid://j58l2xucfnr8"
 RecipeDB="*uid://bgieqrm0odiv3"
 ProfessionDB="*uid://bmmg6d76nrvle"
 CreatureDB="*uid://daast06c2smh7"
+NpcDB="*res://autoload/npc_db.gd"
 SaveManager="*uid://ckbpl5un4lbcb"
 
 [display]
