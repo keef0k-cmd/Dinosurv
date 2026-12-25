@@ -88,7 +88,7 @@ func _physics_process(delta: float) -> void:
 		try_jump()
 	move_and_slide()
 
-	if _camera_rig != null:
+	if _camera_rig != null and not _camera_rig.first_person:
 		var aim_point: Vector3 = _camera_rig.get_aim_point()
 		var to_aim: Vector3 = aim_point - global_position
 		to_aim.y = 0.0
@@ -140,8 +140,27 @@ func _attack() -> void:
 		Events.action_failed.emit("Этого нельзя ударить")
 
 
-## Ближайшее живое существо в зоне взаимодействия.
+## Ближайшее живое существо под перекрестием.
 func _find_attack_target() -> Node3D:
+	var origin: Vector3 = global_position + Vector3.UP * 1.62
+	var dir: Vector3 = Vector3.FORWARD
+	var reach: float = 5.5
+	if _camera_rig != null:
+		origin = _camera_rig.get_eye_position()
+		dir = _camera_rig.get_view_direction()
+		reach = _camera_rig.max_aim_distance
+
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + dir * reach)
+	query.exclude = [get_rid()]
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+	if not hit.is_empty() and hit.has("collider"):
+		var collider: Object = hit["collider"]
+		if collider is Node3D and (collider as Node3D).has_method("take_damage"):
+			var hit_node: Node3D = collider as Node3D
+			if not hit_node.has_method("is_alive") or bool(hit_node.is_alive()):
+				return hit_node
+
+	# Если луч ушёл в пустоту — бьём ближайшего зверя рядом и по направлению взгляда.
 	var best: Node3D = null
 	var best_dist: float = INF
 	for body in interact_area.get_overlapping_bodies():
@@ -151,6 +170,13 @@ func _find_attack_target() -> Node3D:
 			continue
 		if body.has_method("is_alive") and not bool(body.is_alive()):
 			continue
+		var to_body: Vector3 = (body as Node3D).global_position - origin
+		to_body.y = 0.0
+		if to_body.length_squared() > 0.01:
+			var flat_dir: Vector3 = dir
+			flat_dir.y = 0.0
+			if flat_dir.normalized().dot(to_body.normalized()) < 0.5:
+				continue
 		var dist: float = global_position.distance_squared_to((body as Node3D).global_position)
 		if dist < best_dist:
 			best_dist = dist
@@ -186,18 +212,44 @@ func _update_target() -> void:
 	var best: Node3D = null
 	var best_dist: float = INF
 
-	for body in interact_area.get_overlapping_bodies():
-		if not (body is Node3D):
-			continue
-		if not body.has_method("can_interact") or not body.has_method("interact"):
-			continue
-		if not body.can_interact():
-			continue
+	# Как в Minecraft: смотрим от глаз по перекрестию и берём то, во что попал луч.
+	var origin: Vector3 = global_position + Vector3.UP * 1.62
+	var dir: Vector3 = Vector3.FORWARD
+	var reach: float = 5.5
+	if _camera_rig != null:
+		origin = _camera_rig.get_eye_position()
+		dir = _camera_rig.get_view_direction()
+		reach = _camera_rig.max_aim_distance
 
-		var dist: float = global_position.distance_squared_to(body.global_position)
-		if dist < best_dist:
-			best_dist = dist
-			best = body
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(origin, origin + dir * reach)
+	query.exclude = [get_rid()]
+	query.collide_with_areas = false
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
+
+	if not hit.is_empty() and hit.has("collider"):
+		var collider: Object = hit["collider"]
+		if collider is Node3D:
+			var candidate: Node3D = collider as Node3D
+			if candidate.has_method("can_interact") and candidate.has_method("interact") and candidate.can_interact():
+				best = candidate
+				best_dist = origin.distance_to(hit.get("position", origin))
+
+	# Запасной вариант: если луч ни во что не попал, но рядом есть объект,
+	# который почти под перекрестием, — берём самый ближний к нему.
+	if best == null:
+		for body in interact_area.get_overlapping_bodies():
+			if not (body is Node3D):
+				continue
+			if not body.has_method("can_interact") or not body.has_method("interact"):
+				continue
+			if not body.can_interact():
+				continue
+			var target_point: Vector3 = (body as Node3D).global_position + Vector3.UP * 0.5
+			var angle: float = dir.angle_to((target_point - origin).normalized())
+			var dist: float = global_position.distance_to(target_point)
+			if angle <= 0.18 and dist < best_dist:
+				best_dist = dist
+				best = body
 
 	if best != current_target:
 		current_target = best
