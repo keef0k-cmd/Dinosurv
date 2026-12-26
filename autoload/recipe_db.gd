@@ -84,6 +84,8 @@ func _load_recipes() -> void:
 
 		r["work_steps"] = maxi(1, int(r.get("work_steps", 3)))
 		r["difficulty"] = maxf(0.1, float(r.get("difficulty", 1.0)))
+		# Группа для подзаголовка в окнах крафта (по-русски; пусто — «Прочее»).
+		r["group"] = String(r.get("group", ""))
 		# Эпоха рецепта: до неё рецепт закрыт, а сама эпоха повышает сложность крафта.
 		r["era"] = String(r.get("era", "stone_age"))
 		# Профессия и требуемый навык профессии (0 — без требований).
@@ -100,6 +102,31 @@ func _load_recipes() -> void:
 		_by_id[rid] = r
 
 	print("RecipeDB: загружено рецептов: %d" % _recipes.size())
+
+
+## Название группы рецепта (подзаголовок в окнах); пусто — без группы.
+func get_group(recipe_id: StringName) -> String:
+	return String(get_recipe(recipe_id).get("group", ""))
+
+
+## Группы рецептов для подзаголовков: [{"group": "Материалы", "recipes": [...]}, …].
+## Порядок групп — по первому появлению рецепта в списке (список уже идёт по навыку),
+## порядок рецептов внутри группы сохраняется. Рецепты без "group" попадают в «Прочее».
+func get_grouped(recipes: Array) -> Array:
+	var result: Array = []
+	var index_by_group: Dictionary = {}
+	for raw in recipes:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var r: Dictionary = raw as Dictionary
+		var g: String = String(r.get("group", ""))
+		if g == "":
+			g = "Прочее"
+		if not index_by_group.has(g):
+			index_by_group[g] = result.size()
+			result.append({"group": g, "recipes": []})
+		(result[int(index_by_group[g])]["recipes"] as Array).append(r)
+	return result
 
 
 func get_all() -> Array:

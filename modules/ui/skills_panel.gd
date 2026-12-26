@@ -323,20 +323,27 @@ func _build_learned_card(profession_id: String) -> Control:
 		band_head.add_theme_font_size_override("font_size", 14)
 		band_head.modulate = Color(0.45, 0.30, 0.12)
 		vbox.add_child(band_head)
-		for r in (band.get("recipes", []) as Array):
-			var need: int = int(r.get("prof_skill", 0))
-			var line: Label = Label.new()
-			line.text = "%d  %s  →  %s  [%s]" % [
-				need, String(r.get("name", "")), ItemDB.get_item_name((r.get("output", {}) as Dictionary).get("item", &"")),
-				RecipeDB.get_station_name(String(r.get("station", "hand")))
-			]
-			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			line.add_theme_font_size_override("font_size", 12)
-			if _player != null:
-				line.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
-			else:
-				line.modulate = RecipeDB.get_prof_color(r["id"])
-			vbox.add_child(line)
+		# Внутри ранга — подзаголовки по группам рецептов («Материалы», «Одежда и броня»…).
+		for group_entry in RecipeDB.get_grouped(band.get("recipes", []) as Array):
+			var sub_head: Label = Label.new()
+			sub_head.text = "  " + String(group_entry.get("group", ""))
+			sub_head.add_theme_font_size_override("font_size", 13)
+			sub_head.modulate = Color(0.42, 0.34, 0.26)
+			vbox.add_child(sub_head)
+			for r in (group_entry.get("recipes", []) as Array):
+				var need: int = int(r.get("prof_skill", 0))
+				var line: Label = Label.new()
+				line.text = "%d  %s  →  %s  [%s]" % [
+					need, String(r.get("name", "")), ItemDB.get_item_name((r.get("output", {}) as Dictionary).get("item", &"")),
+					RecipeDB.get_station_name(String(r.get("station", "hand")))
+				]
+				line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				line.add_theme_font_size_override("font_size", 12)
+				if _player != null:
+					line.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
+				else:
+					line.modulate = RecipeDB.get_prof_color(r["id"])
+				vbox.add_child(line)
 	return card
 
 

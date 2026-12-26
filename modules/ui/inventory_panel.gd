@@ -529,9 +529,23 @@ func _refresh_craft() -> void:
 		child.queue_free()
 	_rebuild_craft_tabs()
 	# В списке — только рецепты выбранной вкладки: «Обычные» или одно ремесло.
+	# Подзаголовки по группам рецептов («Материалы», «Инструменты», «Оружие»…).
 	var recipes: Array = RecipeDB.get_at_station("hand", _craft_group)
-	for r in recipes:
-		_craft_list.add_child(_build_recipe_row(r))
+	for group_entry in RecipeDB.get_grouped(recipes):
+		_craft_list.add_child(_build_group_header(String(group_entry.get("group", ""))))
+		for r in (group_entry.get("recipes", []) as Array):
+			_craft_list.add_child(_build_recipe_row(r))
+
+
+## Подзаголовок группы рецептов в списке крафта.
+func _build_group_header(title: String) -> Control:
+	var label: Label = Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(0, 28)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.add_theme_font_size_override("font_size", 17)
+	label.modulate = Color(0.45, 0.30, 0.12)
+	return label
 
 
 func _build_recipe_row(r: Dictionary) -> Control:

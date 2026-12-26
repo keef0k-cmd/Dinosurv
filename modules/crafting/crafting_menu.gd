@@ -382,9 +382,23 @@ func _refresh() -> void:
 		_active_group = _default_group(_active_station)
 		_rebuild_tabs()
 		recipes = RecipeDB.get_at_station(_active_station, _active_group)
-	for r in recipes:
-		_list.add_child(_build_recipe_row(r))
+	# Подзаголовки по группам рецептов («Материалы», «Оружие», «Постройки»…).
+	for group_entry in RecipeDB.get_grouped(recipes):
+		_list.add_child(_build_group_header(String(group_entry.get("group", ""))))
+		for r in (group_entry.get("recipes", []) as Array):
+			_list.add_child(_build_recipe_row(r))
 	UiTheme.refresh(_center)
+
+
+## Подзаголовок группы рецептов в списке.
+func _build_group_header(title: String) -> Control:
+	var label: Label = Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(0, 30)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	label.add_theme_font_size_override("font_size", 18)
+	label.modulate = Color(0.45, 0.30, 0.12)
+	return label
 
 
 ## Пересобрать вкладки станции: «Обычные» + по вкладке на ремесло.
