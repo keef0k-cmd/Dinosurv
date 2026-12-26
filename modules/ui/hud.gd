@@ -167,7 +167,14 @@ func _update_village_ui() -> void:
 	var stored: int = 0
 	if village.has_method("get_storage_total"):
 		stored = int(village.call("get_storage_total"))
-	_village_label.text = "%s  ·  жителей племени: %d  ·  на складе: %d" % [title, villagers, stored]
+	var huts: int = 0
+	var beds: int = 0
+	if village.has_method("get_huts"):
+		huts = (village.call("get_huts") as Array).size()
+	# Спальные места: по хижине на 2 жителей (hut_beds).
+	if village.has_method("get_total_beds"):
+		beds = int(village.call("get_total_beds"))
+	_village_label.text = "%s  ·  жителей племени: %d  ·  жилищ: %d (мест: %d)  ·  на складе: %d" % [title, villagers, huts, beds, stored]
 	if WorldClock != null:
 		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
 

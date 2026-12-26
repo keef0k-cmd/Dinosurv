@@ -5,7 +5,7 @@ extends Actor
 ## Всё, что делает жителя «таким, а не другим», лежит в data/npcs/npcs_data.gd
 ## (по образцу creatures_data.gd). Здесь — общий «мозг»:
 ##   - фракция и отношение к игроку (-100…+100);
-##   - состояния: отдых у костра, еда, работа, переноска на склад, диалог, бой, бегство;
+##   - состояния: отдых у костра, сон в хижине, еда, работа, переноска на склад, диалог, бой, бегство;
 ##   - ПКМ по жителю — диалог (окно dialog_panel);
 ##   - житель-работник собирает ресурсы или работает на станции и относит добычу
 ##     на склад деревни (если деревня есть);
@@ -14,7 +14,7 @@ extends Actor
 ## У жителя те же компоненты, что у игрока: InventoryComponent, SkillComponent,
 ## NeedsComponent (их создаёт сцена npc.tscn). Сохранение — через группу saveable.
 
-enum State { IDLE, REST, EAT, WORK, CARRY, DIALOG, FIGHT, FLEE }
+enum State { IDLE, REST, EAT, WORK, CARRY, DIALOG, FIGHT, FLEE, SLEEP }
 
 const ATTITUDE_MIN: int = -100
 const ATTITUDE_MAX: int = 100
@@ -96,6 +96,7 @@ var _agro_timer: float = 0.0
 
 var _work_node: Node3D = null
 var _work_station: Node3D = null
+var _sleep_spot: Vector3 = Vector3.ZERO
 var _depot_target: Node3D = null
 var _dialog_partner: Actor = null
 var _fight_target: Actor = null
@@ -270,6 +271,8 @@ func _update_quest_marker() -> void:
 
 
 func _enter_state(new_state: int) -> void:
+	if new_state != State.SLEEP and state == State.SLEEP:
+		_sleep_spot = Vector3.ZERO
 	state = new_state
 	if new_state != State.WORK:
 		_work_node = null
@@ -379,6 +382,8 @@ func get_state_name() -> String:
 	match state:
 		State.REST:
 			return "отдыхает у костра"
+		State.SLEEP:
+			return "спит в хижине"
 		State.EAT:
 			return "ест"
 		State.WORK:
@@ -724,10 +729,17 @@ func _think(dt: float) -> void:
 				_enter_state(State.IDLE)
 			return
 
-	# Ночь: жители племени жмутся к костру и не работают (кроме стражи).
+	# Ночь: жители племени идут спать в хижины, а кому мест не хватило — жмутся к костру.
+	# Не работают (кроме стражи).
 	if _should_rest_at_night() and state != State.DIALOG and state != State.FLEE:
+		if state == State.SLEEP:
+			if _sleep_spot == Vector3.ZERO:
+				_refresh_sleep_spot()
+			if _sleep_spot == Vector3.ZERO:
+				_start_rest()
+			return
 		if state != State.REST:
-			_start_rest()
+			_start_night_rest()
 			_state_timer = 30.0
 		return
 
@@ -754,6 +766,9 @@ func _think(dt: float) -> void:
 		State.REST:
 			if _state_timer <= 0.0:
 				_enter_state(State.IDLE)
+		State.SLEEP:
+			# День (ночь прошла) — встаём и идём по делам.
+			_enter_state(State.IDLE)
 		State.CARRY:
 			if _find_depot() == null or _state_timer <= 0.0:
 				_enter_state(State.IDLE)
@@ -794,6 +809,8 @@ func _act(delta: float) -> void:
 			_act_wander(delta)
 		State.REST:
 			_act_rest(delta)
+		State.SLEEP:
+			_act_sleep(delta)
 		State.EAT:
 			move_horizontal(Vector3.ZERO, delta)
 		State.DIALOG:
@@ -1060,6 +1077,50 @@ func _act_rest(delta: float) -> void:
 		_face_point(fire.global_position, delta)
 
 
+# ---------------------------------------------------------------- Сон в хижине (SLEEP)
+
+## Ночью — в хижину (спальни деревни), а если мест нет — к костру.
+func _start_night_rest() -> void:
+	_refresh_sleep_spot()
+	if _sleep_spot != Vector3.ZERO:
+		_enter_state(State.SLEEP)
+		_state_timer = 30.0
+		return
+	_start_rest()
+
+
+## Пересчитать точку сна: деревня даёт свободное место в хижине или пусто (спать у костра).
+func _refresh_sleep_spot() -> void:
+	var village: Node3D = _find_village()
+	if village == null or not village.has_method("get_sleep_spot"):
+		_sleep_spot = Vector3.ZERO
+		return
+	var spot: Variant = village.call("get_sleep_spot", self)
+	if typeof(spot) == TYPE_VECTOR3 and (spot as Vector3) != Vector3.ZERO:
+		_sleep_spot = spot as Vector3
+	else:
+		_sleep_spot = Vector3.ZERO
+
+
+## Спит ли житель сейчас в хижине (учитывается при подсчёте занятых мест в деревне).
+func is_sleeping_here() -> bool:
+	return _alive and state == State.SLEEP
+
+
+## Идёт к своей хижине и ложится спать; утром встаёт сам (см. _think).
+func _act_sleep(delta: float) -> void:
+	if _sleep_spot == Vector3.ZERO:
+		_start_rest()
+		return
+	if _flat_distance(_sleep_spot) > 0.6:
+		_move_to(_sleep_spot, delta, 0.85)
+		return
+	_stop(delta)
+	var fire: Node3D = _nearest_lit_campfire()
+	if fire != null:
+		_face_point(fire.global_position, delta)
+
+
 # ---------------------------------------------------------------- Еда (EAT)
 
 func _has_food() -> bool:
@@ -1202,6 +1263,13 @@ func _start_work_station() -> void:
 	if station == null:
 		_start_rest()
 		return
+	# За станком нужны материалы: если их нет ни в сумке, ни на складе — ждём у костра.
+	var station_id: String = "workbench"
+	if station.has_method("get_station_id"):
+		station_id = String(station.call("get_station_id"))
+	if _find_station_recipe(station_id).is_empty():
+		_start_rest()
+		return
 	_enter_state(State.WORK)
 	_work_station = station
 	_work_node = null
@@ -1214,6 +1282,12 @@ func _find_station_target() -> Node3D:
 	var best_dist: float = work_radius
 	for node in get_tree().get_nodes_in_group("station"):
 		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		# Колодец, факел и прочие постройки без станка пропускаем: за ними не работают.
+		var sid: String = ""
+		if node.has_method("get_station_id"):
+			sid = String(node.call("get_station_id"))
+		if sid == "":
 			continue
 		var d: float = _flat_distance((node as Node3D).global_position)
 		if d < best_dist:
@@ -1282,17 +1356,20 @@ func _produce_station_item() -> void:
 		station_id = String(_work_station.call("get_station_id"))
 	var recipe: Dictionary = _find_station_recipe(station_id)
 	if recipe.is_empty():
+		# Материалов нет ни в сумке, ни на складе — идём к костру, пока склад не пополнят.
+		_start_rest()
 		return
 	var inputs: Dictionary = recipe.get("inputs", {})
-	# Если нужные материалы есть в сумке — тратим их. Нет — житель обходится подручным.
-	var has_all: bool = true
+	if inputs.is_empty():
+		return
+	# Материалы берутся из сумки жителя, а чего не хватает — со склада деревни.
+	# Без материалов станок не работает: житель идёт к костру ждать, пока склад пополнят.
+	var storage: InventoryComponent = _get_depot_storage(_find_depot())
+	if not _can_pay_inputs(inputs, storage):
+		_start_rest()
+		return
 	for item_id in inputs.keys():
-		if inventory.get_count(item_id) < int(inputs[item_id]):
-			has_all = false
-			break
-	if has_all and not inputs.is_empty():
-		for item_id in inputs.keys():
-			inventory.remove_item(item_id, int(inputs[item_id]))
+		_take_input(item_id, int(inputs[item_id]), storage)
 	var out: Dictionary = recipe.get("output", {})
 	var out_item: StringName = out.get("item", &"")
 	var out_count: int = int(out.get("count", 1))
@@ -1300,8 +1377,34 @@ func _produce_station_item() -> void:
 		inventory.add_item(out_item, out_count)
 
 
+## Хватает ли материалов на рецепт: сначала смотрим сумку жителя, потом склад деревни.
+func _can_pay_inputs(inputs: Dictionary, storage: InventoryComponent) -> bool:
+	for item_id in inputs.keys():
+		var need: int = int(inputs[item_id])
+		var have: int = inventory.get_count(item_id)
+		if storage != null:
+			have += storage.get_count(item_id)
+		if have < need:
+			return false
+	return true
+
+
+## Взять материал на рецепт: сколько есть в сумке — оттуда, остальное — со склада.
+func _take_input(item_id: Variant, need: int, storage: InventoryComponent) -> void:
+	var from_bag: int = mini(need, inventory.get_count(item_id))
+	if from_bag > 0:
+		inventory.remove_item(item_id, from_bag)
+		need -= from_bag
+	if need > 0 and storage != null:
+		storage.remove_item(item_id, need)
+
+
 func _find_station_recipe(station_id: String) -> Dictionary:
-	var fallback: Dictionary = {}
+	# Берём рецепт этой станции, доступный по эпохе и без инструмента,
+	# на который хватает материалов (сумка жителя + склад деревни).
+	var storage: InventoryComponent = _get_depot_storage(_find_depot())
+	var preferred: Dictionary = {}
+	var affordable: Dictionary = {}
 	for r in RecipeDB.get_all():
 		if String(r.get("station", "hand")) != station_id:
 			continue
@@ -1309,11 +1412,15 @@ func _find_station_recipe(station_id: String) -> Dictionary:
 			continue
 		if not (r.get("requires_tool", {}) as Dictionary).is_empty():
 			continue
-		if fallback.is_empty():
-			fallback = r
-		if (r.get("requires_skills", {}) as Dictionary).is_empty() and (r.get("era", "stone_age") == "stone_age"):
-			return r
-	return fallback
+		var can_pay: bool = _can_pay_inputs(r.get("inputs", {}) as Dictionary, storage)
+		if (r.get("requires_skills", {}) as Dictionary).is_empty() and (r.get("era", "stone_age") == "stone_age") and can_pay:
+			preferred = r
+			break
+		if affordable.is_empty() and can_pay:
+			affordable = r
+	if not preferred.is_empty():
+		return preferred
+	return affordable
 
 
 func _check_inventory_after_gain() -> void:
@@ -1355,7 +1462,8 @@ func _act_carry(delta: float) -> void:
 	_state_timer = randf_range(rest_min_time, rest_max_time)
 
 
-## Кладёт всё сырьё и еду из сумки на склад. Возвращает, сколько сдал.
+## Кладёт на склад сырьё, материалы и еду из сумки (готовые вещи, одежду и оружие оставляет себе).
+## Возвращает, сколько сдал.
 func _deposit_all(storage: InventoryComponent) -> int:
 	if inventory == null or storage == null:
 		return 0
@@ -1365,6 +1473,8 @@ func _deposit_all(storage: InventoryComponent) -> int:
 	for id in all.keys():
 		var item_id: StringName = id
 		if ItemDB.is_tool(item_id):
+			continue
+		if ItemDB.is_weapon(item_id) or ItemDB.is_equipment(item_id):
 			continue
 		var count: int = int(all[id])
 		if count <= 0:

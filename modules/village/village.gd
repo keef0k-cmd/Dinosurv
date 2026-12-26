@@ -25,6 +25,8 @@ extends Node3D
 	Vector3(-4.5, 0.0, 6.0),
 ]
 @export var hut_scale: float = 1.0
+## Сколько жителей может спать в одной хижине.
+@export var hut_beds: int = 2
 ## Станции, которые стоят в деревне: путь к сцене и смещение от центра.
 @export var station_slots: Array = [
 	{"scene": "res://modules/building/workbench.tscn", "offset": Vector3(-8.5, 0.0, 1.5), "rot_y": 90.0},
@@ -46,6 +48,8 @@ extends Node3D
 var _depot: Node3D = null
 var _campfire: Node3D = null
 var _huts: Array = []
+## Кто в какой хижине спит: имя жителя -> хижина.
+var _sleep_assign: Dictionary = {}
 var _stations: Array = []
 var _grown_stations: Array = []
 var _epoch_listener: bool = false
@@ -306,6 +310,105 @@ func get_huts() -> Array:
 	return _huts
 
 
+# ---------------------------------------------------------------- Спальни в хижинах
+
+## Сколько всего спальных мест в деревне.
+func get_total_beds() -> int:
+	return _huts.size() * maxi(1, hut_beds)
+
+
+## Сколько спальных мест занято жителями (кто ушёл — место освобождается).
+func get_occupied_beds() -> int:
+	var taken: int = 0
+	for hut in _huts:
+		if hut == null or not is_instance_valid(hut):
+			continue
+		taken += get_sleepers(hut).size()
+	return taken
+
+
+func get_free_beds() -> int:
+	return maxi(0, get_total_beds() - get_occupied_beds())
+
+
+## Кто спит в этой хижине (только живые жители в состоянии сна).
+func get_sleepers(hut: Node3D) -> Array:
+	var result: Array = []
+	if hut == null or get_tree() == null:
+		return result
+	for node in get_tree().get_nodes_in_group("npc"):
+		if node == null or not is_instance_valid(node) or not node.is_inside_tree():
+			continue
+		var npc_name: String = String(node.name)
+		if not _sleep_assign.has(npc_name) or _sleep_assign[npc_name] != hut:
+			continue
+		if node.has_method("is_sleeping_here") and not bool(node.call("is_sleeping_here")):
+			continue
+		result.append(node)
+	return result
+
+
+## Дать жителю место в хижине. Возвращает хижину или null, если мест нет.
+## Сначала ищет самую свободную хижину; если все заняты — null.
+func assign_bed_for(npc: Node3D) -> Node3D:
+	if npc == null or not is_instance_valid(npc):
+		return null
+	var npc_name: String = String(npc.name)
+	if _sleep_assign.has(npc_name):
+		var old: Node3D = _sleep_assign[npc_name]
+		if old != null and is_instance_valid(old) and get_sleepers(old).has(npc):
+			return old
+		_sleep_assign.erase(npc_name)
+	var best: Node3D = null
+	var best_free: int = 0
+	var limit: int = maxi(1, hut_beds)
+	for hut in _huts:
+		if hut == null or not is_instance_valid(hut):
+			continue
+		var used: int = get_sleepers(hut).size()
+		var free: int = limit - used
+		if free > best_free:
+			best_free = free
+			best = hut as Node3D
+	if best == null:
+		return null
+	_sleep_assign[npc_name] = best
+	return best
+
+
+func release_bed(npc: Node3D) -> void:
+	if npc == null:
+		return
+	_sleep_assign.erase(String(npc.name))
+
+
+## Куда идти спать этому жителю: своя хижина, иначе свободная, иначе null (спит у костра).
+func get_sleep_spot(npc: Node3D) -> Vector3:
+	if npc == null or not is_instance_valid(npc):
+		return Vector3.ZERO
+	var hut: Node3D = assign_bed_for(npc)
+	if hut == null:
+		return Vector3.ZERO
+	# У входа в хижину (вход смотрит в сторону костра — локальная +Z).
+	var to_center: Vector3 = get_center() - hut.global_position
+	to_center.y = 0.0
+	if to_center.length_squared() < 0.01:
+		to_center = Vector3.FORWARD
+	var door: Vector3 = hut.global_position + to_center.normalized() * 2.9
+	# Двое спящих стоят по разные стороны от входа.
+	var sleepers: Array = get_sleepers(hut)
+	var slot: int = sleepers.size()
+	if sleepers.has(npc):
+		slot -= 1
+	var side: Vector3 = to_center.normalized().cross(Vector3.UP) * (0.55 if slot % 2 == 0 else -0.55)
+	return door + side
+
+
+## Число жилищ и спальных мест — для HUD и подсказок.
+func get_beds_text() -> String:
+	return "жилищ: %d, спальных мест: %d" % [_huts.size(), get_total_beds()]
+
+
 ## Сколько ресурсов сейчас лежит на складе деревни.
 func get_storage_total() -> int:
 	var depot: Node3D = get_depot()
@@ -361,6 +464,7 @@ func _build_depot() -> void:
 
 func _build_huts() -> void:
 	_huts.clear()
+	_sleep_assign.clear()
 	for i in range(hut_offsets.size()):
 		var offset: Vector3 = hut_offsets[i]
 		var hut: StaticBody3D = StaticBody3D.new()
