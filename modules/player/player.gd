@@ -33,6 +33,7 @@ var _viewmodel_camera: Camera3D = null
 var _smoothed_input: Vector3 = Vector3.ZERO
 var _sprint_blend: float = 0.0
 var _jump_rise_left: float = 0.0
+var _footstep_left: float = 0.0
 
 
 func _ready() -> void:
@@ -181,6 +182,41 @@ func _physics_process(delta: float) -> void:
 		current_target.interact(self)
 		_interact_cooldown = interact_interval
 
+	_update_footsteps(delta, ui_mode, in_water)
+
+# ---------------------------------------------------------------- Шаги
+
+## Шаг звучит через равные промежутки, пока персонаж идёт по земле.
+## По траве — footstep_grass_N, по блокам и постройкам — footstep_wood_N.
+func _update_footsteps(delta: float, ui_mode: bool, in_water: bool) -> void:
+	if ui_mode or in_water or not is_on_floor():
+		_footstep_left = 0.0
+		return
+	var speed: float = Vector2(velocity.x, velocity.z).length()
+	if speed < 0.8:
+		_footstep_left = 0.0
+		return
+	if _footstep_left > 0.0:
+		_footstep_left -= delta
+		return
+	_footstep_left = clampf(1.15 - speed * 0.1, 0.32, 0.75)
+	Audio.play(_footstep_key(), -14.0, 0.09)
+
+
+## Ключ шага по поверхности под ногами: на постройках — дерево, иначе трава.
+func _footstep_key() -> StringName:
+	var space: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	if space != null:
+		var from: Vector3 = global_position + Vector3.UP * 0.4
+		var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 1.1)
+		query.exclude = [get_rid()]
+		var hit: Dictionary = space.intersect_ray(query)
+		if not hit.is_empty():
+			var collider: Variant = hit.get("collider")
+			if collider is PlaceableBlock:
+				return &"footstep_wood"
+	return &"footstep_grass"
+
 
 # ---------------------------------------------------------------- Бой
 
@@ -219,6 +255,7 @@ func _attack() -> void:
 		if target.has_method("is_alive"):
 			was_alive = bool(target.is_alive())
 		target.take_damage(damage, self)
+		Audio.play(&"hit_flesh", -4.0, 0.1)
 		if crit:
 			Events.notice.emit("Критический удар!")
 		# Оружие тупится: тратится 1 единица прочности.

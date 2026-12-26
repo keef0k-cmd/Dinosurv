@@ -15,13 +15,55 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0q** (текстуры на блоках). Headless чист; `_check_tmp` блоков: wall 11/11, fence 7/7, door 8/8, stairs 11/11, trough 6/7 (вода без текстуры), trap 1/11 (основание). В F5 не проверялось.
+Последний этап — **0r** (звук). Headless чист; `_check_tmp` звука 38/38 (ключи, вариации, тишина без файла,
+шины, петля костра с радиусом). В F5 не проверялось. До него — **0q** (текстуры на блоках): `_check_tmp` блоков
+wall 11/11, fence 7/7, door 8/8, stairs 11/11, trough 6/7 (вода без текстуры), trap 1/11 (основание).
 Текущие счётчики: предметов 122, рецептов 110 видимых (+1 скрытый `house_plot`), заданий 24,
 навыков 9, профессий 14, зверей 9, видов НПС 10, объектов мира 6950.
 
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0r. Звук: автозагрузка Audio, шины, костёр с радиусом (26.12.2026)
+
+**Файлы.** 47 `.ogg` в `assets/audio/sfx/` (+ `.import`, коммитятся вместе): удары и шаги из Kenney
+Impact Sounds, UI-клики `ui_click_1..5` / `ui_open` / `ui_close` / `ui_rollover_1..3` из Kenney UI Audio,
+`hit_flesh_1..2`, `door_open_1..2`, `door_close_1..4`, `craft`, `fire_ignite`, `pickup_1..2`, `coins_1..2`,
+`tool_equip_1..2`, `footstep_grass_4..13` из Kenney RPG Audio. Петля костра — `sfx/campfire/campfire_loop.ogg`
+(файл пользователя, лицензия не подтверждена, см. `assets/audio/SOURCES.txt`). Списки ключей и источники:
+`assets/audio/README.txt`, `sfx/README.txt`, `SOURCES.txt`.
+
+**`autoload/audio.gd` (новый, `Audio` после `SaveManager`).** Шины `SFX` и `Music` создаются в `_ready()`,
+если их нет, и уходят в `Master` (ползунок громкости в ESC-меню действует на всё). Пул из 12
+`AudioStreamPlayer` в шине `SFX`. `play(ключ, volume_db, pitch_variation)` ищет `res://assets/audio/sfx/<ключ>.ogg/.wav`,
+затем вариации `<ключ>_1…16`, случайную из них ставит на свободный плеер; нет файла — тихо `false`.
+`has_sound`, `variant_count`, `get_stream(ключ, looped)`, `resource_sound(resource_id)`, `play_click()`.
+`_exit_tree()` останавливает плееры и отпускает потоки (без него Godot ругался на утечку на выходе).
+
+**Подписки (`Events`).** `recipe_crafted` → `craft`; `building_placed` → `build`; `resource_gathered` → по ресурсу
+(`wood` → `hit_wood`, камень/руда → `hit_stone`, прочее → `pickup`), играет только если собрал игрок;
+`campfire_lit` → `fire_ignite`; `trade_completed` → `coins`; `tool_broken` → `tool_break`; `quest_completed` → `quest_done`.
+У сигнала `resource_gathered` появился третий параметр `source: Node` — эмитят `resource_node.gd` (`actor`)
+и `actor.gd::collect_resource` (`self`, лут с убийства).
+
+**Прямые вызовы.** `player.gd::_attack` → `hit_flesh` после `take_damage`; шаги в `_physics_process` →
+`_update_footsteps(delta, ui_mode, in_water)` (интервал 0.32–0.75 с по скорости, `footstep_grass_N` / `footstep_wood_N`;
+поверхность — луч вниз, `PlaceableBlock` под ногами = дерево; в воде и в UI-режиме шагов нет, стоя — тоже).
+`block.gd::_toggle_door` → `door_open` / `door_close`. `UiTheme._dress` вешает на каждую кнопку `_hook_click`
+(метка `audio_click` в meta, повторная покраска не дублирует): `pressed` → `ui_click`, `mouse_entered` → `ui_rollover`.
+
+**Костёр.** `campfire.gd`: `@export var sound_radius = 18.0`, `AudioStreamPlayer3D` «Sound» в `_build_visual()`
+(`stream = Audio.get_stream(Audio.CAMPFIRE_KEY, true)`, `unit_size = 4`, `max_distance = sound_radius`,
+`ATTENUATION_INVERSE_DISTANCE`). `_update_sound()` из `_update_visual()`: при `lit` играет, при погасании — стоп;
+радиус обновляется на лету. Деревенский костёр (`village.gd::_build_campfire`, `lit = true` без сигнала) звучит
+сам, потому что `_ready()` зовёт `_update_visual()`. `_exit_tree()` глушит петлю.
+
+**Проверка.** headless ERR 0 байт (122 предмета, 110 рецептов, 24 задания, 6950 объектов);
+временный `_check_tmp` (удалён) 38/38: 18 ключей найдены, вариации `ui_click` 5 / `hit_flesh` 3 / `door_close` 4 /
+`footstep_grass` 13 / `footstep_wood` 3, отсутствующий ключ молчит и `get_stream` = null, шины `SFX`/`Music` есть
+и идут в `Master`, `play("hit_wood")` играет, петля костра: `loop = true`, при `lit` `playing`, после погасания — нет,
+`max_distance = 18`. В F5 (на слух) не проверялось.
 
 ## Звук 0r — подготовка: папки и список файлов (26.12.2026)
 

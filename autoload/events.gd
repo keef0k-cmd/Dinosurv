@@ -7,7 +7,7 @@ signal action_failed(message: String)
 signal notice(message: String)
 
 # --- Ресурсы и инвентарь ---
-signal resource_gathered(resource_id: StringName, amount: int)
+signal resource_gathered(resource_id: StringName, amount: int, source: Node)
 signal item_added(item_id: StringName, amount: int)
 signal item_removed(item_id: StringName, amount: int)
 signal inventory_changed()

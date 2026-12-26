@@ -124,6 +124,7 @@ func _on_interact(actor: Node) -> void:
 
 
 func _toggle_door() -> void:
+	Audio.play(&"door_close" if is_open else &"door_open", -6.0, 0.05)
 	is_open = not is_open
 	if _pivot != null:
 		var target: float = deg_to_rad(-95.0) if is_open else 0.0

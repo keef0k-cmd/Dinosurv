@@ -121,7 +121,7 @@ func _on_interact(actor: Node) -> void:
 		if not actor.has_meta(seen_key):
 			actor.set_meta(seen_key, true)
 			Events.notice.emit(_first_gather_tip(String(resource_id)))
-	Events.resource_gathered.emit(resource_id, gained)
+	Events.resource_gathered.emit(resource_id, gained, actor)
 
 	# Дополнительный ресурс по шансу (ягоды с лианы). Сообщение — только для игрока:
 	# жители тоже собирают лианы, но их находки игроку не интересны.

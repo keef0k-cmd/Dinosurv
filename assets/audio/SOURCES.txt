@@ -1,13 +1,31 @@
 ИСТОЧНИКИ ЗВУКОВ
 
-Заполнять для каждого файла, если лицензия требует указания автора (CC-BY и т. п.).
-Для CC0 можно писать «CC0» и ссылку — на всякий случай.
+Кто/лицензия/ссылка для каждого файла в assets/audio.
 
-Формат строки:
-  имя_файла.ogg     | лицензия | автор (если есть) | ссылка
+ШАГИ, УДАРЫ, КРАФТ, ДВЕРИ, МОНЕТЫ, UI — Kenney (CC0, указание автора не требуется,
+но приятно: Kenney.nl):
+  build.ogg, hit_wood.ogg, hit_stone.ogg, hit_flesh.ogg, footstep_wood_1..3.ogg
+                              | CC0 | Kenney | https://kenney.nl/assets/impact-sounds
+  footstep_grass_1..3.ogg     | CC0 | Kenney | https://kenney.nl/assets/impact-sounds
+  ui_click_1..5.ogg, ui_open.ogg, ui_close.ogg, ui_rollover_1..3.ogg
+                              | CC0 | Kenney | https://kenney.nl/assets/ui-audio
+  hit_flesh_1..2.ogg, door_open_1..2.ogg, door_close_1..4.ogg, craft.ogg,
+  fire_ignite.ogg, pickup_1..2.ogg, coins_1..2.ogg, tool_equip_1..2.ogg,
+  footstep_grass_4..13.ogg    | CC0 | Kenney | https://kenney.nl/assets/rpg-audio
+    (папка «RPG Audio» пришла без License.txt; теги внутри файлов — Kenney RPG Audio,
+     набор распространяется как CC0)
 
-Примеры (удалить, когда заполните своими):
-  ui_click.ogg      | CC0  | —                | https://kenney.nl/assets/ui-audio
-  campfire_loop.ogg | CC-BY 3.0 | Иван Петров | https://freesound.org/s/123456/
+ПЕТЛЯ КОСТРА:
+  campfire/campfire_loop.ogg  | ЛИЦЕНЗИЯ НЕ ПОДТВЕРЖДЕНА | теги файла: TITLE=Piranha,
+    ARTIST=Jacob, DATE=2009, GENRE=Unsorted, ENCODER=Melody Assistant 7.6.0f
+    (файл «Meadow Thoughts.ogg» с рабочего стола пользователя, 2,4 МБ, 149,7 с)
+    ⚠ Это, судя по тегам, чужая музыкальная тема, а не запись костра. До подтверждения
+      источника считаем временной заглушкой: перед публикацией заменить на CC0-запись
+      костра (OpenGameArt / Freesound / Pixabay) с именем campfire_loop.ogg.
 
-Ваши записи:
+ЧЕГО ПОКА НЕТ (звук молчит, ошибки не будет):
+  eat, drink, tool_break, chop_tree, quest_accept, quest_done, level_up, npc_talk,
+  raid_horn, siege_alarm, hut_fire_loop
+
+Формат строки для новых файлов:
+  имя_файла.ogg | лицензия | автор (если есть) | ссылка

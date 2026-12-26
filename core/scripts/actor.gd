@@ -351,7 +351,7 @@ func collect_resource(resource_id: StringName, amount: int) -> bool:
 		return false
 	if not inventory.add_item(resource_id, amount):
 		return false
-	Events.resource_gathered.emit(resource_id, amount)
+	Events.resource_gathered.emit(resource_id, amount, self)
 	return true
 
 

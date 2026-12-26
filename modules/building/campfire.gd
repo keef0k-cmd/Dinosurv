@@ -7,12 +7,15 @@ extends Interactable
 @export var max_fuel: float = 300.0
 @export var burn_per_second: float = 1.0
 @export var heat_radius: float = 6.0
+## Радиус, на котором слышно костёр (метры). Дальше звука нет.
+@export var sound_radius: float = 18.0
 
 var lit: bool = false
 var fuel: float = 0.0
 
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
+var _sound: AudioStreamPlayer3D = null
 
 
 func _ready() -> void:
@@ -114,6 +117,28 @@ func _update_visual() -> void:
 		_flame.visible = lit
 	if _light != null:
 		_light.light_energy = 2.2 if lit else 0.0
+	_update_sound()
+
+
+## Петля костра: играет, пока горит, и только пока в радиусе слышимости есть слушатель.
+func _update_sound() -> void:
+	if _sound == null:
+		return
+	_sound.max_distance = sound_radius
+	if _sound.stream == null:
+		return
+	if lit and not _sound.playing:
+		_sound.play()
+	elif not lit and _sound.playing:
+		_sound.stop()
+
+
+## На выходе из дерева останавливаем петлю: иначе поток костра «висит» в памяти.
+func _exit_tree() -> void:
+	if _sound == null:
+		return
+	_sound.stop()
+	_sound.stream = null
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
@@ -193,6 +218,17 @@ func _build_visual() -> void:
 	col.shape = shape
 	col.position = Vector3(0.0, 0.4, 0.0)
 	add_child(col)
+
+	_sound = AudioStreamPlayer3D.new()
+	_sound.name = "Sound"
+	_sound.stream = Audio.get_stream(Audio.CAMPFIRE_KEY, true)
+	_sound.bus = &"SFX"
+	_sound.volume_db = -4.0
+	_sound.unit_size = 4.0
+	_sound.max_distance = sound_radius
+	_sound.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	_sound.position = Vector3(0.0, 0.6, 0.0)
+	add_child(_sound)
 
 
 func get_save_data() -> Dictionary:

@@ -9,3 +9,6 @@
 Длина: 1–3 минуты. Громкость с запасом (−6 dBFS): музыка играет тише эффектов.
 Где брать: OpenGameArt (Category → Music, License → CC0), Kenney «Music Jingles»
 (короткие джинглы, не для фона), Pixabay Music.
+
+Плейлист и шину Music заводят через автозагрузку Audio (Audio.play / get_stream);
+шина Music создаётся сама и идёт внутрь Master.

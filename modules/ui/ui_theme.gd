@@ -159,6 +159,7 @@ static func _dress(node: Node, depth: int, tabs: Array = [], active_tab: Button 
 	elif node is Button:
 		var b: Button = node as Button
 		b.focus_mode = Control.FOCUS_NONE
+		_hook_click(b)
 		if tabs.has(b):
 			var on: bool = b == active_tab or (active_tab == null and tabs.find(b) == 0)
 			b.add_theme_stylebox_override("normal", style("Tab_Active" if on else "Tab_Inactive", CORNER, 12, 6))
@@ -200,3 +201,32 @@ static func _fix_label_colors(node: Node) -> void:
 			l.modulate = out
 	for child in node.get_children():
 		_fix_label_colors(child)
+
+
+## Звук клика и наведения на кнопки. Подключается один раз: повторная покраска не дублирует.
+static func _hook_click(b: Button) -> void:
+	if b.has_meta("audio_click"):
+		return
+	b.set_meta("audio_click", true)
+	b.pressed.connect(_on_ui_pressed)
+	b.mouse_entered.connect(_on_ui_hover)
+
+
+static func _on_ui_pressed() -> void:
+	var audio: Node = _audio()
+	if audio != null:
+		audio.call("play_click")
+
+
+static func _on_ui_hover() -> void:
+	var audio: Node = _audio()
+	if audio != null:
+		audio.call("play", &"ui_rollover", -16.0, 0.05)
+
+
+## Автозагрузка Audio (в static-функции берём через дерево, не завися от порядка загрузки).
+static func _audio() -> Node:
+	var loop: SceneTree = Engine.get_main_loop() as SceneTree
+	if loop == null:
+		return null
+	return loop.root.get_node_or_null("Audio")

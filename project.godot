@@ -32,6 +32,7 @@ QuestManager="*res://autoload/quest_manager.gd"
 RaidManager="*res://autoload/raid_manager.gd"
 Economy="*res://autoload/economy.gd"
 SaveManager="*uid://ckbpl5un4lbcb"
+Audio="*res://autoload/audio.gd"
 
 [display]
 
