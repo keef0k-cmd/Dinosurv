@@ -8,6 +8,25 @@
 **Godot:** 4.7.2.stable (редактор на русском языке)
 **Git:** репозиторий есть, последний коммит — см. `git log -1`
 
+## 0e. ЭТАП: плавные механики + подробный каменный век (26.12.2026)
+
+- Плавность: `actor.gd` (ускорение 26, торможение 20, coyote/jump buffer, плавное плавание,
+  `_fall_speed`/`_land_dip`), `player.gd` (сглаживание ввода, плавный разгон бега, переменная
+  высота прыжка), `camera_rig.gd` (сглаживание мыши, покачивание шага, приседание при
+  приземлении, FOV на бегу), `crafting_menu.gd` (плавная мини-игра, пол качества),
+  `npc.gd`/`creature.gd` (вызов `update_movement_feel`).
+- Каменный век: предметы `flint`, `flint_knapped`, `fat`, `dried_hide`, `dried_meat`,
+  `dried_berries`, `dried_herb_early`, `herbal_tea`, `drying_rack`, `stone_lamp`,
+  `leather_scraper`, `flint_axe`, `flint_pickaxe`, `flint_hatchet`, `stone_tip_spear`,
+  `bone_knife`, `bone_club`; звери `fox`, `goose`; постройки `modules/building/drying_rack.*`
+  (ПКМ — сушка шкуры/мяса/ягод/травы, только днём) и `stone_lamp.*` (ПКМ — зажечь с жиром,
+  горит 900 с); кремень спавнится на карте (110) и в стартовом наборе (3); подсказки при
+  первой добыче ресурса; 4 новых задания (`q18_flint`, `q19_tools`, `q20_hunter`, `q21_lamp`).
+- Headless-лог чистый: ItemDB 121, RecipeDB 109, CreatureDB 9, QuestManager 21, WorldSpawner 6950.
+- Автотест каменного века: 65 проверок, 0 ошибок (`_check_tmp.*` удалены).
+- Следующее: баланс первой эпохи (цены/награды), подсказки/обучение новичка, наполнение
+  построек и боя.
+
 ## 0. ЭТАП: крафт профессий отдельно от обычных (как в WoW 3.3.5)
 
 ### Главное правило
