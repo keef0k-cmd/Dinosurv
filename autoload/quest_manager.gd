@@ -44,6 +44,7 @@ func _ready() -> void:
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.player_slept.connect(_on_player_slept)
 	Events.raid_ended.connect(_on_raid_ended)
+	Events.colony_campfire_lit.connect(_on_colony_campfire_lit)
 	print("QuestManager: загружено заданий: %d" % _quests.size())
 
 
@@ -147,6 +148,8 @@ func _normalize(raw: Dictionary) -> Dictionary:
 				pass
 			"sleep":
 				pass
+			"colony_fire":
+				pass
 		if obj["text"] == "":
 			obj["text"] = _default_objective_text(obj)
 		objectives.append(obj)
@@ -200,6 +203,8 @@ func _default_objective_text(obj: Dictionary) -> String:
 			return "Отбить налёт дикарей ×%d" % need
 		"sleep":
 			return "Поспать у костра ночью"
+		"colony_fire":
+			return "Разжечь первый костёр колонии"
 	return "Выполнить условие"
 
 
@@ -400,6 +405,7 @@ func accept_quest(quest_id) -> bool:
 	if not can_accept(qid):
 		return false
 	var q: Dictionary = get_quest(qid)
+	_relocate_reach_to_colony(q)
 	_active.append(qid)
 	var prog: Array = []
 	for i in range((q.get("objectives", []) as Array).size()):
@@ -408,6 +414,23 @@ func accept_quest(quest_id) -> bool:
 	Events.quest_accepted.emit(qid)
 	Events.quest_progress.emit(qid)
 	return true
+
+
+## Если колония уже стоит в новом месте, а задание ведёт к старой деревне (13, 13) —
+## переводим цель «дойти до места» к костру колонии.
+func _relocate_reach_to_colony(q: Dictionary) -> void:
+	if ColonyManager == null or not ColonyManager.is_colony_founded():
+		return
+	var center: Vector3 = ColonyManager.get_center()
+	var objectives: Array = q.get("objectives", [])
+	for obj in objectives:
+		if typeof(obj) != TYPE_DICTIONARY:
+			continue
+		if String((obj as Dictionary).get("type", "")) != "reach":
+			continue
+		var p: Vector2 = (obj as Dictionary).get("point", Vector2.ZERO)
+		if p.distance_to(Vector2(13.0, 13.0)) <= 80.0:
+			(obj as Dictionary)["point"] = Vector2(center.x, center.z)
 
 
 ## Сдать задание: забрать нужные предметы, выдать награды. npc — у кого сдают (может быть null).
@@ -595,6 +618,11 @@ func _is_night_now() -> bool:
 func _on_player_slept(hours: int) -> void:
 	if hours > 0:
 		_advance_matching("sleep", "", "")
+
+
+## Первый огонь колонии разожжён (костёр друга зажгли) — условие «Первый огонь» выполнено.
+func _on_colony_campfire_lit() -> void:
+	_advance_matching("colony_fire", "", "")
 
 
 ## Налёт отбит (все волны) — засчитываем условие raid_defend, если игрок был рядом с деревней.

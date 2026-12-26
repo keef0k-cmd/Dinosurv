@@ -31,8 +31,8 @@ const SPECIES_BY_EPOCH: Dictionary = {
 
 ## Через сколько дней случается налёт.
 @export var raid_interval_days: int = 2
-## В какой день игры первый налёт.
-@export var first_raid_day: int = 2
+## В какой день игры первый налёт (не в первый вечер: сначала колония должна встать на ноги).
+@export var first_raid_day: int = 3
 ## В какой час начинается налёт (ночь).
 @export var raid_hour: int = 22
 ## С какого расстояния от центра деревни выходят налётчики.
@@ -341,7 +341,52 @@ func apply_epoch_animals() -> int:
 			node.add_to_group("epoch_animal")
 			node.set_meta("origin_epoch_animal", current_epoch)
 			spawned += 1
+	_sync_scene_creatures(species_list)
 	return spawned
+
+
+## Звери, расставленные в сцене (волки, кабан, медведь у стоянки), тоже подчиняются эпохе:
+## в каменном веке они спят, а в своей эпохе снова выходят. Это «доводит до ума» первую эпоху:
+## новичок не встретит волка в первый же день.
+## в каменном веке они спят, а в своей эпохе снова выходят. Это «доводит до ума» первую эпоху:
+## новичок не встретит волка в первый же день.
+func _sync_scene_creatures(species_list: Array) -> void:
+	if get_tree() == null:
+		return
+	var listed: Dictionary = {}
+	for sp in species_list:
+		listed[String(sp)] = true
+	for node in get_tree().get_nodes_in_group("creature"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if node.is_queued_for_deletion():
+			continue
+		if node.is_in_group("epoch_animal"):
+			continue
+		var sp_id: String = String(node.get("species")) if node.get("species") != null else ""
+		if sp_id == "":
+			continue
+		_set_creature_awake(node as Node3D, listed.has(sp_id))
+
+
+func _set_creature_awake(node: Node3D, awake: bool) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if awake:
+		if node.has_meta("origin_epoch_parked"):
+			node.remove_meta("origin_epoch_parked")
+			node.visible = true
+			node.process_mode = Node.PROCESS_MODE_INHERIT
+			node.collision_layer = 1
+			node.collision_mask = 1
+		return
+	if node.has_meta("origin_epoch_parked"):
+		return
+	node.set_meta("origin_epoch_parked", true)
+	node.visible = false
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	node.collision_layer = 0
+	node.collision_mask = 0
 
 
 func _find_animal_parent() -> Node3D:

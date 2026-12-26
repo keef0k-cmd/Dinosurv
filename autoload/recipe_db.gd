@@ -369,6 +369,8 @@ func get_station_name(station: String) -> String:
 			return "Ювелирный верстак"
 		"smelter":
 			return "Плавильня"
+		"drying_rack":
+			return "Сушилка"
 	return station
 
 
