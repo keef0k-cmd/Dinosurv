@@ -168,12 +168,27 @@ ESC-меню: настройки, «Сохранить»,
     q13_night_hunt, q14_mammoth, q24_siege — не взять (get_lock_reason «Недоступно в мирном
     режиме»), не сдать, _inc не растёт. Проверено headless и _check_tmp (34/34),
     в игре F5 пока не проверялось.
-18. Группы рецептов (самый свежий этап, раздел 0o): recipes_data.gd — "group" у всех 111 блоков
+18. Группы рецептов (раздел 0o): recipes_data.gd — "group" у всех 111 блоков
     (22 группы по-русски); recipe_db.gd — r["group"], get_group(id), get_grouped(recipes) →
     [{"group": ..., "recipes": [...]}]; подзаголовки: crafting_menu.gd::_refresh (вызов
     _build_group_header), inventory_panel.gd::_refresh_craft (вызов _build_group_header),
     skills_panel.gd::_build_learned_card (внутри ранга, «  <группа>»). Проверено headless
     и _check_tmp (15/15), в игре F5 пока не проверялось.
+19. Ур учит огонь + редкие путники (самый свежий этап, раздел 0p): events.gd — signal
+    fire_taught(npc); npc.gd — CAMPFIRE_SCENE/CAMPFIRE_BUILD_DELAY 2.0/CAMPFIRE_BUILT_FUEL_FACTOR
+    0.75, поля _make_campfire_timer/taught_fire, is_making_campfire/knows_fire/order_make_campfire/
+    _build_taught_campfire (костёр TaughtCampfire в 1.8 м, fuel 0.75, lit, origin_dynamic,
+    Events.campfire_lit), join_tribe (tribe, gatherer, fears_fire false, отношение ≥ 20, дом в
+    3.5 м от костра, группы npc_tribe/village_resident), путник в wanderer ждёт у огня
+    (_pick_activity/IDLE), в сохранении НПС taught_fire/fears_fire/wanderer/resident;
+    dialog_panel.gd — блок «Огонь и путники» (_refresh_special): «Научить добывать огонь» у Ура
+    на FRIEND (4 палочки + 2 древесины, FIRE_STICKS/FIRE_WOOD), «Принять в племя»/«Отпустить»
+    у wanderer; quests_data.gd q16_first_fire — objectives teach_fire + colony_fire; quest_manager.gd
+    — Events.fire_taught.connect, тип teach_fire в _normalize/_default_objective_text,
+    _on_fire_taught; colony_manager.gd — подсказка FRIEND; village.gd — wanderer_every_days 2,
+    wanderer_chance 0.6, wanderer_names, _process_wanderer/_has_wanderer/spawn_wanderer/
+    _pick_wanderer_name, wanderer_day/wanderer_index в сохранении. Проверено headless
+    и _check_tmp (74/74), в игре F5 пока не проверялось.
 
 ОЖИДАЕМЫЙ ЧИСТЫЙ ВЫВОД HEADLESS:
   EpochManager: загружено эпох: 4 (текущая: Каменный век)
@@ -191,20 +206,22 @@ ESC-меню: настройки, «Сохранить»,
   WorldSpawner: объектов: 6950 (радиус 385 м), генерация ~1100 мс
 
 ЗАДАЧА НА ЭТОТ ЧАТ (СОГЛАСОВАННЫЙ ПЛАН, делать по этапам, после каждого — headless и коммит):
-Модель топора, ESC-меню и этапы 1–5 сделаны (разделы 0j, 0k, 0l, 0m, 0n, 0o). Далее по порядку:
+Модель топора, ESC-меню и этапы 1–6 сделаны (разделы 0j–0p). Далее по порядку:
 1. Мастерская рано — СДЕЛАНО (раздел 0l).
 2. Все профессии сразу — СДЕЛАНО (раздел 0l).
 3. Домики убрать — СДЕЛАНО (раздел 0m).
 4. Мирный режим — СДЕЛАНО (раздел 0n).
 5. Группы рецептов — СДЕЛАНО (раздел 0o).
-6. Ур: в dialog_panel.gd для Ура (этап FRIEND) кнопка «Научить добывать огонь» (палочки 4 +
-   древесина 2); npc.order_make_campfire() ставит campfire.tscn через ~2 с, Events.campfire_lit
-   → колония; q16_first_fire — условие teach_fire + colony_fire, событие Events.fire_taught;
-   подсказка FRIEND в colony_manager.gd. Редкие путники: village.spawn_wanderer() (раз в 2 дня,
-   шанс 60%, не ночью, только при основанной колонии, не больше одного; npc_id caveman_wary,
-   faction strangers, имя из списка), npc.join_tribe(), в dialog_panel кнопки «Принять в племя» /
-   «Отпустить»; состояние путника в сохранении. Путник стоит у костра, пока игрок не решит.
-7. Проверка (headless, _check_tmp по всем пунктам, удалить), документ, промт, коммит.
+6. Ур учит огонь + редкие путники — СДЕЛАНО (раздел 0p): events.fire_taught; npc.gd —
+   taught_fire, order_make_campfire/_build_taught_campfire (костёр TaughtCampfire через ~2 с,
+   fuel 0.75, origin_dynamic, Events.campfire_lit), join_tribe, путник в wanderer ждёт у огня;
+   dialog_panel.gd — блок «Огонь и путники»: «Научить добывать огонь» (4 палочки + 2 древесины)
+   у Ура на FRIEND, «Принять в племя»/«Отпустить» у путника; q16_first_fire — условия
+   teach_fire + colony_fire; quest_manager.gd — Events.fire_taught, тип teach_fire; village.gd —
+   spawn_wanderer (раз в 2 дня, шанс 60%, днём, при колонии, один, caveman_wary, 8.6 м от костра),
+   счётчики wanderer_day/wanderer_index в сохранении. Проверено headless и _check_tmp (74/74),
+   в игре F5 пока не проверялось.
+7. Проверка (headless, _check_tmp по всем пунктам 1–6, удалить), документ, промт, коммит — СЛЕДУЮЩИЙ.
 
 Прочие давние идеи (не срочно):
 - Текстуры на блоках (`modules/building/block.gd`: стена, забор,

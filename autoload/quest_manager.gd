@@ -47,6 +47,7 @@ func _ready() -> void:
 	Events.siege_ended.connect(_on_siege_ended)
 	Events.hut_extinguished.connect(_on_hut_extinguished)
 	Events.colony_campfire_lit.connect(_on_colony_campfire_lit)
+	Events.fire_taught.connect(_on_fire_taught)
 	print("QuestManager: загружено заданий: %d" % _quests.size())
 
 
@@ -156,6 +157,8 @@ func _normalize(raw: Dictionary) -> Dictionary:
 				pass
 			"colony_fire":
 				pass
+			"teach_fire":
+				pass
 		if obj["text"] == "":
 			obj["text"] = _default_objective_text(obj)
 		objectives.append(obj)
@@ -215,6 +218,8 @@ func _default_objective_text(obj: Dictionary) -> String:
 			return "Поспать у костра ночью"
 		"colony_fire":
 			return "Разжечь первый костёр колонии"
+		"teach_fire":
+			return "Научить жителя добывать огонь"
 	return "Выполнить условие"
 
 
@@ -661,6 +666,11 @@ func _on_player_slept(hours: int) -> void:
 ## Первый огонь колонии разожжён (костёр друга зажгли) — условие «Первый огонь» выполнено.
 func _on_colony_campfire_lit() -> void:
 	_advance_matching("colony_fire", "", "")
+
+
+## Игрок научил жителя добывать огонь (палочки + древесина) — условие teach_fire.
+func _on_fire_taught(_npc: Node) -> void:
+	_advance_matching("teach_fire", "", "")
 
 
 ## Налёт отбит (все волны) — засчитываем условие raid_defend, если игрок был рядом с деревней.

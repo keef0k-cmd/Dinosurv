@@ -16,6 +16,9 @@ const GIFT_ATTITUDE: int = 8
 ## Обучать ремёслам у мастеров больше не нужно: все 8 ремёсел изучены с начала игры.
 ## Блок «Профессии» (Обучиться/Забыть) выключен, «Передать знание» жителям остался.
 const TRAINING_ENABLED: bool = false
+## Сколько нужно палочек и древесины, чтобы научить жителя добывать огонь.
+const FIRE_STICKS: int = 4
+const FIRE_WOOD: int = 2
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -37,6 +40,9 @@ var _quest_box: VBoxContainer = null
 var _train_title: Label = null
 var _train_box: VBoxContainer = null
 var _train_hint: Label = null
+var _special_title: Label = null
+var _special_box: VBoxContainer = null
+var _special_hint: Label = null
 
 var _open: bool = false
 var _npc: Npc = null
@@ -222,6 +228,25 @@ func _build_ui() -> void:
 	_teach_hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_teach_hint)
 
+	# Особые действия: научить Ура огню (первый огонь колонии), решить судьбу путника.
+	_special_title = Label.new()
+	_special_title.text = "Огонь и путники"
+	_special_title.add_theme_font_size_override("font_size", 17)
+	_special_title.modulate = Color(0.50, 0.32, 0.06)
+	_special_title.visible = false
+	vbox.add_child(_special_title)
+
+	_special_box = VBoxContainer.new()
+	_special_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_special_box)
+
+	_special_hint = Label.new()
+	_special_hint.text = ""
+	_special_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_special_hint.add_theme_font_size_override("font_size", 14)
+	_special_hint.modulate = Color(0.42, 0.34, 0.26)
+	vbox.add_child(_special_hint)
+
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
 	vbox.add_child(buttons)
@@ -378,6 +403,7 @@ func _refresh(first: bool) -> void:
 	_refresh_quests()
 	_refresh_training()
 	_refresh_teaching()
+	_refresh_special()
 	UiTheme.refresh(_root)
 
 
@@ -434,6 +460,118 @@ func _on_teach_pressed(profession_id: String) -> void:
 			_npc.get_greeting(), ProfessionDB.get_profession_name(profession_id), skill
 		]
 	_refresh(false)
+
+
+# ---------------------------------------------------------------- Огонь и путники
+
+## Особые дела: научить друга добывать огонь (первый огонь колонии) или решить судьбу путника.
+func _refresh_special() -> void:
+	if _special_box == null:
+		return
+	for child in _special_box.get_children():
+		_special_box.remove_child(child)
+		child.queue_free()
+	var has_any: bool = false
+	var hint: String = ""
+	if _npc == null or not is_instance_valid(_npc):
+		_special_title.visible = false
+		_special_box.visible = false
+		_special_hint.visible = false
+		return
+	if _player == null or not is_instance_valid(_player):
+		_find_player()
+	if _is_fire_teacher_target():
+		has_any = true
+		var sticks: int = _inv_count(&"sticks")
+		var wood: int = _inv_count(&"wood")
+		var btn: Button = _make_button("Научить добывать огонь (%d палочек + %d древесины)" % [FIRE_STICKS, FIRE_WOOD], _on_teach_fire_pressed)
+		btn.custom_minimum_size = Vector2(460, 40)
+		btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		btn.disabled = sticks < FIRE_STICKS or wood < FIRE_WOOD
+		btn.tooltip_text = "Житель сам сложит костёр и зажжёт его — колония будет основана."
+		_special_box.add_child(btn)
+		if sticks < FIRE_STICKS or wood < FIRE_WOOD:
+			hint = "Нужны палочки (%d из %d) и древесина (%d из %d)." % [sticks, FIRE_STICKS, wood, FIRE_WOOD]
+		else:
+			hint = "Он сложит костёр сам — и у огня соберётся племя."
+	elif _npc.is_in_group("wanderer"):
+		has_any = true
+		var hint_lbl: Label = Label.new()
+		hint_lbl.text = "Путник забрёл на свет. Он боится огня, но голод сильнее."
+		hint_lbl.add_theme_font_size_override("font_size", 15)
+		hint_lbl.modulate = Color(0.30, 0.20, 0.12)
+		_special_box.add_child(hint_lbl)
+		var accept_btn: Button = _make_button("Принять в племя", _on_wanderer_accept_pressed)
+		accept_btn.custom_minimum_size = Vector2(240, 40)
+		accept_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		accept_btn.tooltip_text = "Путник станет жителем деревни и будет собирать ресурсы."
+		_special_box.add_child(accept_btn)
+		var release_btn: Button = _make_button("Отпустить", _on_wanderer_release_pressed)
+		release_btn.custom_minimum_size = Vector2(240, 40)
+		release_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		release_btn.tooltip_text = "Путник уйдёт в лес и больше не вернётся."
+		_special_box.add_child(release_btn)
+	_special_title.visible = has_any
+	_special_box.visible = has_any
+	_special_hint.visible = has_any and hint != ""
+	_special_hint.text = hint
+
+
+## Учит ли этот житель огонь: друг колонии до первого огня, ещё не умеет.
+func _is_fire_teacher_target() -> bool:
+	if ColonyManager == null or _npc == null or not is_instance_valid(_npc):
+		return false
+	if _npc.knows_fire() or _npc.is_making_campfire():
+		return false
+	if ColonyManager.get_stage() != ColonyManager.Stage.FRIEND:
+		return false
+	return ColonyManager.get_friend() == _npc
+
+
+func _inv_count(item_id: StringName) -> int:
+	if _player == null or not is_instance_valid(_player) or _player.inventory == null:
+		return 0
+	return _player.inventory.get_count(item_id)
+
+
+func _on_teach_fire_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc) or _player == null or _player.inventory == null:
+		return
+	var npc: Npc = _npc
+	if npc.knows_fire() or npc.is_making_campfire():
+		_refresh(false)
+		return
+	if _player.inventory.get_count(&"sticks") < FIRE_STICKS or _player.inventory.get_count(&"wood") < FIRE_WOOD:
+		_speech_label.text = "Нужны палочки (%d) и древесина (%d)." % [FIRE_STICKS, FIRE_WOOD]
+		_refresh(false)
+		return
+	if not npc.order_make_campfire():
+		return
+	_player.inventory.remove_item(&"sticks", FIRE_STICKS)
+	_player.inventory.remove_item(&"wood", FIRE_WOOD)
+	Events.fire_taught.emit(npc)
+	Events.notice.emit("Вы научили %s добывать огонь — он складывает костёр." % npc.get_display_name())
+	_set_open(false)
+
+
+func _on_wanderer_accept_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc):
+		return
+	var npc: Npc = _npc
+	var npc_name: String = npc.get_display_name()
+	_set_open(false)
+	npc.join_tribe()
+	Events.notice.emit("%s остался в племени! Теперь он живёт в деревне." % npc_name)
+
+
+func _on_wanderer_release_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc):
+		return
+	var npc: Npc = _npc
+	var npc_name: String = npc.get_display_name()
+	_set_open(false)
+	npc.queue_free()
+	Events.notice.emit("%s ушёл в лес." % npc_name)
 
 
 # ---------------------------------------------------------------- Обучение у мастера

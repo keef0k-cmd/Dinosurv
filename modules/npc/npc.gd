@@ -22,6 +22,12 @@ const ATTITUDE_MAX: int = 100
 const ATTITUDE_FRIEND: int = 40
 ## Ниже этого отношения (или изначально злой) житель нападает.
 const ATTITUDE_HOSTILE: int = -50
+## Костёр, который житель складывает сам (Ур, когда игрок научил его добывать огонь).
+const CAMPFIRE_SCENE: String = "res://modules/building/campfire.tscn"
+## Сколько секунд житель складывает костёр, прежде чем зажечь.
+const CAMPFIRE_BUILD_DELAY: float = 2.0
+## Сколько костёр горит после того, как его разжёг житель (доля от max_fuel).
+const CAMPFIRE_BUILT_FUEL_FACTOR: float = 0.75
 
 @export_group("Кто это")
 ## id из npcs_data.gd: caveman, caveman_hunter, tribesman, shaman, trader, warrior,
@@ -125,6 +131,10 @@ var _burn_timer: float = 0.0
 var _burn_done: bool = false
 ## Пожар, который тушит житель (узел hut_fire).
 var _fire_target: Node3D = null
+## Огонь: житель складывает костёр (Ур). -1 — не занят, иначе секунды до поджига.
+var _make_campfire_timer: float = -1.0
+## Игрок научил жителя добывать огонь (чтобы не предлагать обучение повторно).
+var taught_fire: bool = false
 
 
 ## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
@@ -585,6 +595,95 @@ func interact(actor: Node) -> void:
 	_begin_dialog(partner)
 
 
+# ---------------------------------------------------------------- Добыча огня (учит игрок)
+
+## Складывает ли житель костёр прямо сейчас (или уже складывает).
+func is_making_campfire() -> bool:
+	return _make_campfire_timer > 0.0
+
+
+## Знает ли житель, как добыть огонь: его учили или он уже живёт в племени.
+func knows_fire() -> bool:
+	if taught_fire:
+		return true
+	if faction == "tribe" and _is_village_member():
+		return true
+	return false
+
+
+## Житель берётся сложить костёр сам: через ~2 с рядом с ним встанет горящий костёр
+## (Events.campfire_lit → ColonyManager поднимает колонию). Уже занят — false.
+func order_make_campfire() -> bool:
+	if not _alive or is_making_campfire():
+		return false
+	taught_fire = true
+	_make_campfire_timer = CAMPFIRE_BUILD_DELAY
+	if state == State.DIALOG:
+		_end_dialog()
+	return true
+
+
+func _build_taught_campfire() -> void:
+	if not is_inside_tree() or not _alive:
+		return
+	if not ResourceLoader.exists(CAMPFIRE_SCENE):
+		return
+	var packed: PackedScene = load(CAMPFIRE_SCENE) as PackedScene
+	if packed == null:
+		return
+	var fire: Node3D = packed.instantiate() as Node3D
+	if fire == null:
+		return
+	var away: Vector3 = _flat_direction(_home)
+	if away == Vector3.ZERO:
+		away = Vector3.FORWARD
+	var spot: Vector3 = global_position + away * 1.8
+	fire.name = "TaughtCampfire"
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_tree().root
+	parent.add_child(fire)
+	fire.global_position = Vector3(spot.x, 0.0, spot.z)
+	fire.set_meta("origin_dynamic", true)
+	fire.set_meta("origin_scene_path", CAMPFIRE_SCENE)
+	if fire.get("max_fuel") != null:
+		fire.set("fuel", float(fire.get("max_fuel")) * CAMPFIRE_BUILT_FUEL_FACTOR)
+	fire.set("lit", true)
+	if fire.has_method("_update_visual"):
+		fire.call("_update_visual")
+	Events.campfire_lit.emit(fire)
+
+
+# ---------------------------------------------------------------- Путник → в племя
+
+## Путник (чужак) согласился остаться: становится жителем племени.
+func join_tribe() -> void:
+	if not _alive:
+		return
+	remove_from_group("npc_" + faction)
+	remove_from_group("wanderer")
+	faction = "tribe"
+	job = "gatherer"
+	fears_fire = false
+	attitude = maxi(attitude, 20)
+	add_to_group("npc_tribe")
+	add_to_group("npc")
+	add_to_group("village_resident")
+	var village: Node3D = _find_village()
+	if village != null and village.has_method("get_center"):
+		var c: Variant = village.call("get_center")
+		if c is Vector3:
+			var to_home: Vector3 = _flat_direction(c as Vector3)
+			if to_home == Vector3.ZERO:
+				to_home = Vector3.FORWARD
+			var new_home: Vector3 = (c as Vector3) - to_home * 3.5
+			set_home(new_home)
+			global_position = Vector3(new_home.x, global_position.y, new_home.z)
+	if state == State.DIALOG:
+		_end_dialog()
+	_enter_state(State.IDLE)
+
+
 func _begin_dialog(partner: Actor) -> void:
 	_dialog_partner = partner
 	_enter_state(State.DIALOG)
@@ -810,6 +909,11 @@ func _physics_process(delta: float) -> void:
 	if _quest_marker_timer <= 0.0:
 		_quest_marker_timer = 0.5
 		_update_quest_marker()
+	if _make_campfire_timer > 0.0:
+		_make_campfire_timer -= delta
+		if _make_campfire_timer <= 0.0:
+			_make_campfire_timer = -1.0
+			_build_taught_campfire()
 	_think_timer -= delta
 	if _think_timer <= 0.0:
 		_think_timer = 0.35
@@ -934,6 +1038,9 @@ func _think(dt: float) -> void:
 
 
 func _pick_activity() -> void:
+	# Путник ждёт решения игрока у костра: не работает и не уходит далеко.
+	if is_in_group("wanderer"):
+		return
 	# 0) Пожар в деревне — тушить.
 	if faction == "tribe" and job != "guard":
 		var fire: Node3D = _find_burning_fire()
@@ -971,7 +1078,14 @@ func _pick_activity() -> void:
 func _act(delta: float) -> void:
 	match state:
 		State.IDLE:
-			_act_wander(delta)
+			if is_in_group("wanderer"):
+				# Путник стоит у огня и смотрит на него, пока игрок не решит его судьбу.
+				_stop(delta)
+				var near_fire: Node3D = _nearest_lit_campfire(24.0)
+				if near_fire != null:
+					_face_point(near_fire.global_position, delta)
+			else:
+				_act_wander(delta)
 		State.REST:
 			_act_rest(delta)
 		State.SLEEP:
@@ -1924,6 +2038,10 @@ func get_save_data() -> Dictionary:
 	data["wit"] = wit
 	data["professions"] = known_professions.duplicate(true)
 	data["raid_burner"] = raid_burner
+	data["fears_fire"] = fears_fire
+	data["taught_fire"] = taught_fire
+	data["wanderer"] = is_in_group("wanderer")
+	data["resident"] = is_in_group("village_resident")
 	data["home"] = [_home.x, _home.y, _home.z]
 	if inventory != null:
 		data["inventory"] = inventory.get_save_data()
@@ -1955,6 +2073,28 @@ func load_save_data(data: Dictionary) -> void:
 				known_professions[pid] = clampi(int((data["professions"] as Dictionary)[key]), 1, 300)
 	if data.has("raid_burner"):
 		raid_burner = bool(data["raid_burner"])
+	if data.has("faction") and String(data["faction"]) != "":
+		var old_faction: String = faction
+		faction = String(data["faction"])
+		if old_faction != faction:
+			remove_from_group("npc_" + old_faction)
+			add_to_group("npc_" + faction)
+	if data.has("job") and String(data["job"]) != "":
+		job = String(data["job"])
+	if data.has("fears_fire"):
+		fears_fire = bool(data["fears_fire"])
+	if data.has("taught_fire"):
+		taught_fire = bool(data["taught_fire"])
+	if data.has("wanderer"):
+		if bool(data["wanderer"]):
+			add_to_group("wanderer")
+		else:
+			remove_from_group("wanderer")
+	if data.has("resident"):
+		if bool(data["resident"]):
+			add_to_group("village_resident")
+		else:
+			remove_from_group("village_resident")
 	if data.has("trader"):
 		trader = bool(data["trader"])
 	if data.has("trader_coins"):

@@ -47,6 +47,16 @@ const HUT_FIRE_SCRIPT: String = "res://modules/village/hut_fire.gd"
 	"Ветер", "Огонёк", "Скала", "Тень", "Ласка", "Корень", "Уголёк", "Быстрый", "Сова", "Бобр",
 ]
 
+@export_group("Путники")
+## Редкие путники приходят к костру колонии: раз в столько дней проверяем лес.
+@export var wanderer_every_days: int = 2
+## Шанс, что в такой день кто-то забредёт на свет.
+@export var wanderer_chance: float = 0.6
+## Имена путников (по кругу).
+@export var wanderer_names: Array[String] = [
+	"Тень", "Кремень", "Хромой", "Тихий", "Рыжий", "Клык", "Сойка", "Корявый",
+]
+
 @export_group("Постройки")
 ## Где стоят жилища относительно центра деревни.
 @export var hut_offsets: Array[Vector3] = [
@@ -94,6 +104,9 @@ var _settler_join_timer: float = 0.0
 var _settler_index: int = 0
 ## Поселенцы, пришедшие в новые дома: {"npc_id", "name", "job", "offset": Vector3}.
 var _settlers: Array = []
+## Редкий путник: когда в следующий раз проверять лес и кого уже звали.
+var _wanderer_day: int = -1
+var _wanderer_index: int = 0
 
 
 func _enter_tree() -> void:
@@ -309,6 +322,7 @@ func _add_resident(info: Dictionary) -> bool:
 
 func _process(delta: float) -> void:
 	_process_house_and_rebuild(delta)
+	_process_wanderer()
 	# Племя следит за огнём: костёр в центре деревни не должен погаснуть.
 	if _campfire == null or not is_instance_valid(_campfire):
 		return
@@ -573,6 +587,93 @@ func build_house_at(world_pos: Vector3) -> bool:
 ## Сброс счётчиков осады (новая осада начинается с чистого листа).
 func reset_siege_counters() -> void:
 	_fires_today = 0
+
+
+# ---------------------------------------------------------------- Редкие путники
+
+## Раз в несколько дней (днём) к костру колонии может забрести чужак.
+func _process_wanderer() -> void:
+	if get_tree() == null or _campfire == null or not is_instance_valid(_campfire):
+		return
+	if not is_instance_valid(_campfire) or not _campfire.has_method("is_lit"):
+		return
+	if not bool(_campfire.call("is_lit")):
+		return
+	if not _has_wanderer():
+		if WorldClock != null and WorldClock.is_night():
+			return
+		var day: int = 1 if WorldClock == null else WorldClock.get_day()
+		if _wanderer_day < 0:
+			_wanderer_day = day
+			return
+		if day - _wanderer_day < maxi(1, wanderer_every_days):
+			return
+		_wanderer_day = day
+		if randf() > clampf(wanderer_chance, 0.0, 1.0):
+			return
+		spawn_wanderer()
+
+
+## Стоит ли у костра путник, который ещё не решил свою судьбу.
+func _has_wanderer() -> bool:
+	if get_tree() == null:
+		return false
+	for node in get_tree().get_nodes_in_group("wanderer"):
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			return true
+	return false
+
+
+## Путник приходит к костру: голодный чужак в поисках огня. true — пришёл.
+func spawn_wanderer() -> bool:
+	if get_tree() == null or _campfire == null or not is_instance_valid(_campfire):
+		return false
+	if ColonyManager == null or not ColonyManager.is_colony_founded():
+		return false
+	if _has_wanderer():
+		return false
+	var path: String = "res://modules/npc/npc.tscn"
+	if not ResourceLoader.exists(path):
+		return false
+	var packed: PackedScene = load(path) as PackedScene
+	if packed == null:
+		return false
+	var npc: Node3D = packed.instantiate() as Node3D
+	if npc == null:
+		return false
+	var nm: String = _pick_wanderer_name()
+	var center: Vector3 = get_center()
+	var ang: float = randf() * TAU
+	var pos: Vector3 = center + Vector3(cos(ang) * 8.6, 0.0, sin(ang) * 8.6)
+	npc.name = "Wanderer_%s" % nm
+	npc.set("npc_id", &"caveman_wary")
+	npc.set("display_name", nm)
+	npc.set("faction", "strangers")
+	npc.set("fears_fire", true)
+	npc.set("job", "idle")
+	npc.set("home_position", pos)
+	npc.set("home_radius", 5.0)
+	var parent: Node = get_parent()
+	if parent == null:
+		parent = self
+	parent.add_child(npc)
+	npc.global_position = pos
+	npc.add_to_group("wanderer")
+	npc.set_meta("origin_dynamic", true)
+	npc.set_meta("origin_scene_path", path)
+	Events.notice.emit("К костру забрёл чужак: %s. Поговорите с ним (ПКМ) — принять в племя или отпустить." % nm)
+	return true
+
+
+func _pick_wanderer_name() -> String:
+	if wanderer_names.is_empty():
+		return "Путник"
+	for attempt in range(wanderer_names.size()):
+		var nm: String = wanderer_names[_wanderer_index % wanderer_names.size()]
+		_wanderer_index = (_wanderer_index + 1) % wanderer_names.size()
+		if not _name_taken(nm):
+			return nm
+	return "Путник"
 
 
 # ---------------------------------------------------------------- Что есть в деревне
@@ -927,6 +1028,8 @@ func get_save_data() -> Dictionary:
 		"huts_rebuilt_total": _huts_rebuilt_total,
 		"houses_built": _houses_built,
 		"settler_index": _settler_index,
+		"wanderer_day": _wanderer_day,
+		"wanderer_index": _wanderer_index,
 	}
 
 
@@ -955,6 +1058,8 @@ func load_save_data(data: Dictionary) -> void:
 	_huts_rebuilt_total = int(data.get("huts_rebuilt_total", _huts_rebuilt_total))
 	_houses_built = int(data.get("houses_built", _houses_built))
 	_settler_index = int(data.get("settler_index", _settler_index))
+	_wanderer_day = int(data.get("wanderer_day", _wanderer_day))
+	_wanderer_index = int(data.get("wanderer_index", _wanderer_index))
 	# Дома, поставленные по проекту (и отстроенные после осады): достраиваем те, которых ещё нет.
 	if data.has("huts") and typeof(data["huts"]) == TYPE_ARRAY:
 		for raw_hut in (data["huts"] as Array):

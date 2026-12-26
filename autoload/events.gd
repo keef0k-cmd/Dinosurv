@@ -103,6 +103,8 @@ signal colony_stage_changed(stage: int, title: String)
 signal colony_campfire_lit()
 ## Разожгли костёр (игрок подкинул дров в первый раз или поджёг).
 signal campfire_lit(campfire: Node)
+## Игрок научил жителя добывать огонь (Ур до основания колонии).
+signal fire_taught(npc: Node)
 
 # --- Существа и охота ---
 signal creature_killed(creature_id: StringName, killer: Node)
