@@ -372,8 +372,10 @@ func get_faction_name() -> String:
 	return faction
 
 
-## Нападает ли прямо сейчас.
+## Нападает ли прямо сейчас. В мирном режиме (GameRules.PEACEFUL_TESTING) — никто не нападает.
 func is_hostile_now() -> bool:
+	if GameRules != null and GameRules.is_peaceful():
+		return false
 	if _hostile_start:
 		return attitude < 0
 	return attitude <= ATTITUDE_HOSTILE
@@ -1053,6 +1055,9 @@ func _raid_nearby() -> bool:
 
 ## Ближайший живой налётчик в радиусе 45 м.
 func _nearest_raid_enemy() -> Actor:
+	# Мирный режим: жители не ищут налётчиков и не бросаются в бой.
+	if GameRules != null and GameRules.is_peaceful():
+		return null
 	var best: Actor = null
 	var best_d: float = 45.0
 	for node in get_tree().get_nodes_in_group("raid_raider"):
@@ -1125,6 +1130,9 @@ func _raid_think() -> void:
 
 
 func _find_raid_victim() -> Actor:
+	# Мирный режим: налётчики (даже от ручного start_raid) никого не ищут и не бьют.
+	if GameRules != null and GameRules.is_peaceful():
+		return null
 	var best: Actor = null
 	var best_d: float = 16.0
 	var player: Actor = _find_player()
@@ -1207,6 +1215,9 @@ func _nearest_lit_campfire(max_dist: float = 40.0) -> Node3D:
 
 ## Хижина, которую поджигатель пойдёт жечь (ближайшая целая и не горящая).
 func _pick_hut_to_burn() -> Node3D:
+	# Мирный режим: поджигатели из ручной осады ничего не жгут.
+	if GameRules != null and GameRules.is_peaceful():
+		return null
 	var village: Node3D = _find_village()
 	if village == null or not village.has_method("get_huts"):
 		return null

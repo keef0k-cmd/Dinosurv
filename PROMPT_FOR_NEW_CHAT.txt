@@ -3,7 +3,9 @@
 
 ЧТО ЧИТАТЬ ПЕРВЫМ ДЕЛОМ:
 Прочитай файл C:\Games\Origin\origin\PROJECT_ORIGIN.md целиком — там сюжет, механики,
-структура кода, правила и план. Раздел 0m — самый свежий этап (домики временно убраны: village.huts_enabled = false,
+структура кода, правила и план. Раздел 0n — самый свежий этап (мирный режим PEACEFUL_TESTING:
+autoload/game_rules.gd после Events; никто не нападает, звери мирные, налёты/осады по расписанию
+выключены, задания q10_raid/q13_night_hunt/q14_mammoth/q24_siege недоступны), раздел 0m — домики временно убраны: village.huts_enabled = false,
 хижины не строятся и не горят, домов/поселенцев нет, рецепт house_plot скрыт "hidden": true —
 рецептов 110, HUD без жилищ/мест), раздел 0l — мастерская рано (эпоха tribal,
 плотницкое дело 40, доски 6 / дерево 4 / верёвка 3, строительство 2; все 8 ремёсел изучены
@@ -156,6 +158,14 @@ ESC-меню: настройки, «Сохранить»,
     - player.gd: _huts_available(), _place_house_project → «Дома пока недоступны»;
     - hud.gd: строка деревни без «жилищ/мест».
     Проверено headless и _check_tmp (13/13), в игре F5 пока не проверялось.
+17. Мирный режим (самый свежий этап, раздел 0n): autoload/game_rules.gd после Events,
+    const PEACEFUL_TESTING = true, is_peaceful(), is_quest_blocked(id), PEACEFUL_BLOCKED_QUESTS.
+    npc.gd: is_hostile_now → false, _find_raid_victim / _nearest_raid_enemy / _pick_hut_to_burn → null.
+    creature.gd: _is_hostile_now → false. raid_manager.gd: _check_schedule и _check_siege_schedule
+    выходят сразу (ручные start_raid/start_siege остаются). quest_manager.gd: q10_raid,
+    q13_night_hunt, q14_mammoth, q24_siege — не взять (get_lock_reason «Недоступно в мирном
+    режиме»), не сдать, _inc не растёт. Проверено headless и _check_tmp (34/34),
+    в игре F5 пока не проверялось.
 
 ОЖИДАЕМЫЙ ЧИСТЫЙ ВЫВОД HEADLESS:
   EpochManager: загружено эпох: 4 (текущая: Каменный век)
@@ -168,18 +178,16 @@ ESC-меню: настройки, «Сохранить»,
   NpcDB: загружено жителей: 10
   QuestManager: загружено заданий: 24
   RaidManager: налёты каждые 2 дн., первый в день 3
+  RaidManager: мирный режим — налёты и осады по расписанию выключены
   SaveManager: готов. F6 — сохранить, F9 — загрузить
   WorldSpawner: объектов: 6950 (радиус 385 м), генерация ~1100 мс
 
 ЗАДАЧА НА ЭТОТ ЧАТ (СОГЛАСОВАННЫЙ ПЛАН, делать по этапам, после каждого — headless и коммит):
-Модель топора, ESC-меню и этапы 1–2 сделаны (разделы 0j, 0k, 0l). Далее по порядку:
+Модель топора, ESC-меню и этапы 1–4 сделаны (разделы 0j, 0k, 0l, 0m, 0n). Далее по порядку:
 1. Мастерская рано — СДЕЛАНО (раздел 0l).
 2. Все профессии сразу — СДЕЛАНО (раздел 0l).
 3. Домики убрать — СДЕЛАНО (раздел 0m).
-4. Мирный режим: новый autoload/game_rules.gd (после Events) с const PEACEFUL_TESTING = true;
-   npc.is_hostile_now() → false, налётчики не ищут жертв; creature.gd — звери не враждебны;
-   raid_manager._check_schedule/_check_siege_schedule выходят сразу (ручные start_raid/start_siege
-   остаются). Задания q10_raid, q13_night_hunt, q14_mammoth, q24_siege в мирном режиме не выполнить.
+4. Мирный режим — СДЕЛАНО (раздел 0n).
 5. Группы рецептов: поле "group" у рецептов (по-русски) в recipes_data.gd, RecipeDB.get_grouped,
    подзаголовки в crafting_menu.gd::_refresh, inventory_panel.gd::_refresh_craft,
    skills_panel.gd::_build_learned_card (внутри ранга).

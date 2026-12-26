@@ -90,6 +90,8 @@ func _ready() -> void:
 	Events.epoch_changed.connect(_on_epoch_changed)
 	call_deferred("_apply_epoch_animals_deferred")
 	print("RaidManager: налёты каждые %d дн., первый в день %d" % [raid_interval_days, first_raid_day])
+	if GameRules != null and GameRules.is_peaceful():
+		print("RaidManager: мирный режим — налёты и осады по расписанию выключены")
 
 
 func _on_epoch_changed(_epoch_id: String, _epoch_index: int, _epoch_name: String) -> void:
@@ -391,6 +393,9 @@ func _process(delta: float) -> void:
 
 ## Осада по расписанию: днём, раз в siege_interval_days дней, когда колония основана.
 func _check_siege_schedule() -> void:
+	# Мирный режим: осады по расписанию не начинаются (ручной start_siege() работает).
+	if GameRules != null and GameRules.is_peaceful():
+		return
 	if WorldClock == null:
 		return
 	if WorldClock.is_night():
@@ -410,6 +415,9 @@ func _check_siege_schedule() -> void:
 
 
 func _check_schedule() -> void:
+	# Мирный режим: налёты по расписанию не начинаются (ручной start_raid() работает).
+	if GameRules != null and GameRules.is_peaceful():
+		return
 	if WorldClock == null:
 		return
 	if not WorldClock.is_night():

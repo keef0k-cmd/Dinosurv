@@ -47,7 +47,7 @@ var _hurt_timer: float = 0.0
 func _ready() -> void:
 	add_to_group("creature")
 	add_to_group("saveable")
-	if hostile:
+	if _is_hostile_now():
 		add_to_group("hostile_creature")
 	else:
 		add_to_group("friendly_creature")
@@ -56,6 +56,13 @@ func _ready() -> void:
 	_build_visual()
 	_setup_creature_fx()
 	_pick_wander_target()
+
+
+## Враждебен ли зверь сейчас. В мирном режиме (GameRules.PEACEFUL_TESTING) все звери мирные.
+func _is_hostile_now() -> bool:
+	if GameRules != null and GameRules.is_peaceful():
+		return false
+	return hostile
 
 
 ## Полоска здоровья над зверем и ссылка на модель (для выпада при укусе).
@@ -111,9 +118,9 @@ func take_damage(amount: float, from: Node = null) -> void:
 		push_from((from as Node3D).global_position, 2.5)
 
 	# Мирный зверь после удара убегает, враждебный — бросается в ответ.
-	if not hostile and is_instance_valid(from) and from is Actor:
+	if not _is_hostile_now() and is_instance_valid(from) and from is Actor:
 		_target = from as Actor
-	elif hostile and _target == null and is_instance_valid(from) and from is Actor:
+	elif _is_hostile_now() and _target == null and is_instance_valid(from) and from is Actor:
 		_target = from as Actor
 
 	if health <= 0.0:
@@ -176,7 +183,7 @@ func _physics_process(delta: float) -> void:
 		move_and_slide()
 		return
 
-	if hostile:
+	if _is_hostile_now():
 		_act_hostile(player, dist_to_player, delta)
 	else:
 		_act_peaceful(player, dist_to_player, delta)

@@ -303,6 +303,8 @@ func are_requirements_met(quest_id) -> bool:
 	var q: Dictionary = get_quest(quest_id)
 	if q.is_empty():
 		return false
+	if _is_peaceful_blocked(quest_id):
+		return false
 	for rq in (q.get("requires_quests", []) as Array):
 		if not _completed.has(String(rq)):
 			return false
@@ -339,6 +341,8 @@ func get_lock_reason(quest_id) -> String:
 		return "Выполнено"
 	if _active.has(String(quest_id)):
 		return "Уже взято"
+	if _is_peaceful_blocked(quest_id):
+		return "Недоступно в мирном режиме"
 	var era: String = String(q.get("era", "stone_age"))
 	if EpochManager != null and not EpochManager.is_epoch_reached(era):
 		return "Нужна эпоха: %s" % EpochManager.get_epoch_name_by_id(era)
@@ -355,6 +359,13 @@ func get_lock_reason(quest_id) -> String:
 		if have < int(req_s[key]):
 			return "Нужен навык: %s (ур. %d)" % [SkillDB.get_skill_name(StringName(String(key))), int(req_s[key])]
 	return ""
+
+
+## Задание закрыто мирным режимом (налёты, осада, ночная охота, мамонт)?
+func _is_peaceful_blocked(quest_id) -> bool:
+	if GameRules == null:
+		return false
+	return GameRules.is_quest_blocked(quest_id)
 
 
 # ---------------------------------------------------------------- Кто из жителей что даёт
@@ -541,6 +552,8 @@ func is_quest_ready(quest_id) -> bool:
 	var q: Dictionary = get_quest(quest_id)
 	if q.is_empty():
 		return false
+	if _is_peaceful_blocked(quest_id):
+		return false
 	var objectives: Array = q.get("objectives", [])
 	for i in range(objectives.size()):
 		if not is_objective_done(quest_id, i):
@@ -573,6 +586,8 @@ func _count_in_inventory(item: String) -> int:
 
 
 func _inc(quest_id: String, index: int, amount: int = 1) -> void:
+	if _is_peaceful_blocked(quest_id):
+		return
 	var q: Dictionary = get_quest(quest_id)
 	var objectives: Array = q.get("objectives", [])
 	if index < 0 or index >= objectives.size():
