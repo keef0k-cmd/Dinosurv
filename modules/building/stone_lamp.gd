@@ -1,0 +1,197 @@
+class_name StoneLamp
+extends Interactable
+## Каменная лампа — первый переносной свет каменного века.
+## Строится кодом: выдолбленная каменная чаша, жир и фитиль из травы.
+## ПКМ — зажечь или погасить. Горит fuel_time секунд (жир), светит дальше факела.
+## Сохраняется автоматически (saveable, origin_dynamic).
+
+@export var burn_time: float = 900.0
+@export var light_energy: float = 1.6
+@export var light_range: float = 6.0
+
+var lit: bool = true
+var fuel_left: float = 900.0
+
+var _flame: MeshInstance3D = null
+var _light: OmniLight3D = null
+var _flame_mat: StandardMaterial3D = null
+
+
+func _ready() -> void:
+	if display_name == "Объект" or display_name == "":
+		display_name = "Каменная лампа"
+	super._ready()
+	add_to_group("lamp")
+	fuel_left = burn_time
+	_build_visual()
+	_update_visual()
+
+
+func _process(delta: float) -> void:
+	if not lit:
+		return
+	fuel_left = maxf(0.0, fuel_left - delta)
+	if fuel_left <= 0.0:
+		lit = false
+		_update_visual()
+		Events.notice.emit("Каменная лампа погасла — нужен жир")
+
+
+func can_interact() -> bool:
+	return true
+
+
+func get_interaction_prompt(_actor: Node = null) -> String:
+	if lit:
+		return "ПКМ — погасить лампу (осталось %d с)" % int(ceil(fuel_left))
+	if _has_fat(_actor):
+		return "ПКМ — заправить и зажечь лампу (жир есть)"
+	return "Нужен жир, чтобы зажечь лампу"
+
+
+func _has_fat(actor: Node) -> bool:
+	if actor == null:
+		return false
+	var inv: Variant = actor.get("inventory")
+	if inv == null:
+		return false
+	return int(inv.get_count(&"fat")) > 0
+
+
+func _on_interact(actor: Node) -> void:
+	if lit:
+		lit = false
+		_update_visual()
+		Events.notice.emit("Лампа погашена")
+		return
+	if not _has_fat(actor):
+		Events.action_failed.emit("Нужен жир для лампы (топлёный жир с охоты)")
+		return
+	var inv: Variant = actor.get("inventory")
+	if inv != null and int(inv.get_count(&"fat")) > 0:
+		inv.remove_item(&"fat", 1)
+	lit = true
+	fuel_left = burn_time
+	_update_visual()
+	Events.notice.emit("Лампа заправлена и зажжена")
+
+
+func is_lit() -> bool:
+	return lit
+
+
+func _update_visual() -> void:
+	if _flame != null:
+		_flame.visible = lit
+	if _light != null:
+		_light.light_energy = light_energy if lit else 0.0
+	if _flame_mat != null:
+		_flame_mat.emission_energy_multiplier = 2.0 if lit else 0.0
+
+
+func _make_material(color: Color) -> StandardMaterial3D:
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = color
+	SurfaceTextures.make_matte(mat)
+	return mat
+
+
+func _build_visual() -> void:
+	var visual: Node3D = Node3D.new()
+	visual.name = "Visual"
+	add_child(visual)
+
+	# Каменная чаша: круг из камней и дно.
+	var stone: Color = Color("#8B8F94")
+	var stone_dark: Color = Color("#6E737A")
+	for i in range(8):
+		var ang: float = TAU * float(i) / 8.0
+		var block: MeshInstance3D = MeshInstance3D.new()
+		var mesh: BoxMesh = BoxMesh.new()
+		mesh.size = Vector3(0.2, 0.22, 0.14)
+		block.mesh = mesh
+		block.material_override = _make_material(stone if i % 2 == 0 else stone_dark)
+		block.position = Vector3(cos(ang) * 0.2, 0.11 + 0.05 * float(i % 2), sin(ang) * 0.2)
+		block.rotation.y = -ang
+		visual.add_child(block)
+	var base: MeshInstance3D = MeshInstance3D.new()
+	var base_mesh: CylinderMesh = CylinderMesh.new()
+	base_mesh.top_radius = 0.2
+	base_mesh.bottom_radius = 0.24
+	base_mesh.height = 0.1
+	base_mesh.radial_segments = 10
+	base.mesh = base_mesh
+	base.material_override = _make_material(stone_dark)
+	base.position = Vector3(0.0, 0.05, 0.0)
+	visual.add_child(base)
+
+	# Жир в чаше.
+	var fat: MeshInstance3D = MeshInstance3D.new()
+	var fat_mesh: CylinderMesh = CylinderMesh.new()
+	fat_mesh.top_radius = 0.16
+	fat_mesh.bottom_radius = 0.16
+	fat_mesh.height = 0.04
+	fat_mesh.radial_segments = 10
+	fat.mesh = fat_mesh
+	fat.material_override = _make_material(Color("#D9B96A"))
+	fat.position = Vector3(0.0, 0.22, 0.0)
+	visual.add_child(fat)
+
+	# Фитиль.
+	var wick: MeshInstance3D = MeshInstance3D.new()
+	var wick_mesh: CylinderMesh = CylinderMesh.new()
+	wick_mesh.top_radius = 0.012
+	wick_mesh.bottom_radius = 0.02
+	wick_mesh.height = 0.12
+	wick_mesh.radial_segments = 5
+	wick.mesh = wick_mesh
+	wick.material_override = _make_material(Color("#4A3A28"))
+	wick.position = Vector3(0.0, 0.29, 0.0)
+	visual.add_child(wick)
+
+	# Пламя.
+	_flame = MeshInstance3D.new()
+	var flame_mesh: CylinderMesh = CylinderMesh.new()
+	flame_mesh.top_radius = 0.0
+	flame_mesh.bottom_radius = 0.06
+	flame_mesh.height = 0.2
+	flame_mesh.radial_segments = 7
+	_flame.mesh = flame_mesh
+	_flame_mat = StandardMaterial3D.new()
+	_flame_mat.albedo_color = Color("#FFC066")
+	_flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_flame_mat.emission_enabled = true
+	_flame_mat.emission = Color("#FF9A3C")
+	SurfaceTextures.make_matte(_flame_mat)
+	_flame_mat.emission_energy_multiplier = 2.0
+	_flame.material_override = _flame_mat
+	_flame.position = Vector3(0.0, 0.42, 0.0)
+	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	visual.add_child(_flame)
+
+	_light = OmniLight3D.new()
+	_light.position = Vector3(0.0, 0.5, 0.0)
+	_light.light_color = Color("#FFB86A")
+	_light.light_energy = light_energy
+	_light.omni_range = light_range
+	_light.omni_attenuation = 1.6
+	_light.shadow_enabled = false
+	visual.add_child(_light)
+
+	var col: CollisionShape3D = CollisionShape3D.new()
+	var shape: CylinderShape3D = CylinderShape3D.new()
+	shape.radius = 0.26
+	shape.height = 0.3
+	col.shape = shape
+	col.position = Vector3(0.0, 0.15, 0.0)
+	add_child(col)
+
+
+func get_save_data() -> Dictionary:
+	return {"lit": lit, "fuel_left": fuel_left}
+
+
+func load_save_data(data: Dictionary) -> void:
+	lit = bool(data.get("lit", true))
+	fuel_left = float(data.get("fuel_left", burn_time))
+	_update_visual()

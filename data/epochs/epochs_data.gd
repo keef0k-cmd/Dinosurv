@@ -23,7 +23,7 @@ func get_epochs() -> Array:
 			"trade_sell_rate": 0.45,
 			"requires": {},
 			"npcs": ["caveman", "caveman_wary", "caveman_hunter"],
-			"animals": ["mammoth", "deer", "rabbit"],
+			"animals": ["mammoth", "deer", "rabbit", "fox", "goose"],
 			"unlocks": "Грубые и каменные инструменты, костёр, рюкзак",
 		},
 		{

@@ -93,6 +93,10 @@ class _Grid:
 @export var starter_small_stones: int = 6
 @export var starter_vines: int = 5
 @export var starter_herbs: int = 4
+## Первая эпоха: кремень и несколько камней с киркой рядом со стоянкой.
+@export var starter_flints: int = 3
+## Сколько «кремешковых» камней поставить по континенту (добываются киркой или руками).
+@export var flint_count: int = 110
 
 @export_group("Мир")
 ## Зерно генерации. Одно и то же зерно — один и тот же континент.
@@ -127,6 +131,7 @@ func _generate() -> void:
 	_spawn_group(rng, IRON_SCENE, "IronRock", iron_count, 6.0)
 	_spawn_group(rng, GATHER_SCENE, "Sticks", sticks_count, 1.8, &"sticks")
 	_spawn_group(rng, GATHER_SCENE, "SmallStone", small_stone_count, 1.8, &"small_stone")
+	_spawn_group(rng, GATHER_SCENE, "Flint", flint_count, 2.4, &"flint")
 	_spawn_group(rng, GATHER_SCENE, "Vine", vine_count, 2.0, &"vine")
 	_spawn_group(rng, GATHER_SCENE, "Herb", herb_count, 1.6, &"herb")
 
@@ -136,6 +141,7 @@ func _generate() -> void:
 		starter_rng.seed = world_seed + 7
 		_spawn_starter_group(starter_rng, "SticksStart", starter_sticks, 1.6, &"sticks")
 		_spawn_starter_group(starter_rng, "SmallStoneStart", starter_small_stones, 1.6, &"small_stone")
+		_spawn_starter_group(starter_rng, "FlintStart", starter_flints, 1.5, &"flint")
 		_spawn_starter_group(starter_rng, "VineStart", starter_vines, 1.8, &"vine")
 		_spawn_starter_group(starter_rng, "HerbStart", starter_herbs, 1.4, &"herb")
 

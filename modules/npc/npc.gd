@@ -673,6 +673,7 @@ func _physics_process(delta: float) -> void:
 	apply_knockback(delta)
 	apply_gravity(delta)
 	move_and_slide()
+	update_movement_feel(delta)
 
 
 func _think(dt: float) -> void:

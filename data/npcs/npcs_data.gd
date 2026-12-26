@@ -116,7 +116,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"job": "trader",
 			"trader": true,
-			"shop": ["rope", "meat", "berry", "hide", "stone_axe", "stone_pickaxe", "torch", "backpack"],
+			"shop": ["rope", "meat", "berry", "hide", "stone_axe", "stone_pickaxe", "torch", "backpack", "flint", "fat", "stone_lamp"],
 			"buys": ["*"],
 			"health": 70.0,
 			"damage": 6.0,

@@ -2,15 +2,15 @@ Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
 
 EpochManager: загружено эпох: 4 (текущая: Каменный век)
 WorldClock: сутки 1200 с, старт 08:00, день 1
-ItemDB: загружено предметов: 106
+ItemDB: загружено предметов: 121
 SkillDB: загружено навыков: 10
-RecipeDB: загружено рецептов: 93
+RecipeDB: загружено рецептов: 108
 ProfessionDB: загружено профессий: 14 (основных можно знать: 2)
-CreatureDB: загружено существ: 7
+CreatureDB: загружено существ: 9
 NpcDB: загружено жителей: 10
-QuestManager: загружено заданий: 17
+QuestManager: загружено заданий: 21
 RaidManager: налёты каждые 2 дн., первый в день 2
 SaveManager: готов. F6 — сохранить, F9 — загрузить
 GroundSurface: текстура grass подключена
 GroundSurface: текстура sand подключена
-WorldSpawner: объектов: 6837 (радиус 385 м), генерация 1108 мс
+WorldSpawner: объектов: 6950 (радиус 385 м), генерация 1103 мс

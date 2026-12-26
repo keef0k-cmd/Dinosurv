@@ -115,6 +115,12 @@ func _on_interact(actor: Node) -> void:
 	if gained <= 0:
 		Events.action_failed.emit("Инвентарь полон")
 		return
+	# Каменный век: первый раз, когда игрок берёт ресурс в руки, — короткая подсказка.
+	if actor.is_in_group("player") and actor.has_method("get_modifier_total"):
+		var seen_key: String = "tips_" + String(resource_id)
+		if not actor.has_meta(seen_key):
+			actor.set_meta(seen_key, true)
+			Events.notice.emit(_first_gather_tip(String(resource_id)))
 	Events.resource_gathered.emit(resource_id, gained)
 
 	# Дополнительный ресурс по шансу (ягоды с лианы). Сообщение — только для игрока:
@@ -139,6 +145,29 @@ func _on_interact(actor: Node) -> void:
 		_deplete()
 	else:
 		_punch_visual()
+
+
+## Короткая подсказка каменного века при первой добыче ресурса.
+## Сбрасывается при новой игре (метка живёт на игроке).
+func _first_gather_tip(rid: String) -> String:
+	match rid:
+		"sticks":
+			return "Палочки собраны. Из них сварите верёвку и сделайте первые инструменты (Tab → Крафт)"
+		"small_stone":
+			return "Малые камни — основа костра. Соберите побольше: камень нужен и для топора"
+		"flint":
+			return "Кремень! Серые камни с сизым отливом: из них делают скребки, топоры и наконечники"
+		"herb":
+			return "Травы пригодятся для отвара и фитиля в лампе"
+		"vine":
+			return "Из лианы вьют верёвку (рецепт «Верёвка» в Крафте)"
+		"berry":
+			return "Ягоды утоляют голод и жажду. Пригодятся для сушки и угощения Уру"
+		"wood":
+			return "Древесина! Это топливо для костра и материал для построек"
+		"stone":
+			return "Камень идёт на печь, снасти и постройки"
+	return ""
 
 
 func _tool_ok(actor: Node) -> bool:
@@ -250,6 +279,8 @@ func _apply_surface_textures() -> void:
 				if count > 4:
 					break
 				_texture_mesh(child as MeshInstance3D, "stone", 2.0, 2.0, 0.8)
+		"flint":
+			_texture_meshes(visual, "stone", 1.2, 1.2, 0.9)
 
 
 func _texture_meshes(visual_root: Node, key: String, tile_u: float, tile_v: float, normal_strength: float, only_name_prefix: String = "") -> void:
@@ -323,6 +354,12 @@ func _build_default_visual() -> void:
 			_add_cylinder(Vector3(0.03, 0.17, -0.1), 0.018, 0.025, 0.34, Color("#638F3F"), Vector3(0.0, 0.0, 8.0))
 			_add_sphere(Vector3(0.0, 0.46, 0.0), 0.05, Color("#E4D06A"))
 			_add_sphere(Vector3(0.11, 0.40, 0.05), 0.04, Color("#F0E08A"))
+		"flint":
+			# Кремнёвый валун: тёмные острые осколки с сизой коркой.
+			_add_sphere(Vector3(0.0, 0.22, 0.0), 0.26, Color("#5E6468"))
+			_add_sphere(Vector3(0.24, 0.15, 0.08), 0.17, Color("#6E757A"))
+			_add_sphere(Vector3(-0.2, 0.14, -0.08), 0.14, Color("#4E5357"))
+			_add_sphere(Vector3(0.05, 0.36, 0.02), 0.12, Color("#8A9298"))
 		_:
 			_add_sphere(Vector3(0.0, 0.2, 0.0), 0.25, Color("#8B9098"))
 

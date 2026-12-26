@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://modules/building/drying_rack.gd" id="1_dry"]
+
+[node name="DryingRack" type="StaticBody3D"]
+script = ExtResource("1_dry")

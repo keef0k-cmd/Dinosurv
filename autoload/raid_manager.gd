@@ -23,7 +23,7 @@ const RAIDER_SCENE: String = "res://modules/npc/npc.tscn"
 const CREATURE_SCENE: String = "res://modules/creatures/creature.tscn"
 ## Виды зверей из creatures_data.gd: как в игре называются те или иные виды.
 const SPECIES_BY_EPOCH: Dictionary = {
-	"stone_age": ["deer", "rabbit", "mammoth"],
+	"stone_age": ["deer", "rabbit", "mammoth", "fox", "goose"],
 	"tribal": ["deer", "rabbit", "boar", "wolf"],
 	"bronze_age": ["wolf", "boar_angry", "cave_bear"],
 	"iron_age": ["wolf", "cave_bear"],

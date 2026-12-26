@@ -275,8 +275,11 @@ func _process(delta: float) -> void:
 		_marker_dir = 1.0
 
 	if _track != null and _marker != null and _track.size.x > 20.0:
+		# Плавное движение маркера: у краёв он чуть замедляется (мягкий разворот, а не рывок).
+		var edge_soft: float = clampf(minf(_marker_pos, 1.0 - _marker_pos) * 10.0, 0.55, 1.0)
 		var usable: float = maxf(1.0, _track.size.x - _marker.size.x)
-		_marker.position.x = _marker_pos * usable
+		var target_x: float = _marker_pos * usable
+		_marker.position.x = lerpf(_marker.position.x, target_x, clampf(delta * 30.0 * edge_soft, 0.0, 1.0))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -618,7 +621,12 @@ func _finish_work() -> void:
 	if _player != null and _player.skills != null:
 		skill_bonus = float(_player.skills.get_level(&"crafting")) * 2.0
 
-	var quality: int = clampi(int(round(raw_quality + skill_bonus)), 0, 100)
+	# Плавность: если ни один удар не попал в зону, не казним сразу — даём «мастерство рук».
+	# Опытный ремесленник всегда делает вещь не хуже 35% качества.
+	var floor_quality: float = 20.0 + skill_bonus
+	var quality: int = clampi(int(round(maxf(raw_quality + skill_bonus, floor_quality))), 0, 100)
+	# Удерживаем плавный рост: одна вещь поднимает качество не больше чем на 100.
+	quality = clampi(quality, 0, 100)
 
 	_work_panel.visible = false
 	_panel.visible = true

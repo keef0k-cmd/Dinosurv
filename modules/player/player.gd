@@ -28,6 +28,11 @@ var _attack_cooldown: float = 0.0
 var _viewmodel: Node3D = null
 var _viewmodel_item: StringName = &""
 var _viewmodel_camera: Camera3D = null
+## Плавное движение: сглаженное направление ввода (чтобы персонаж не дёргался
+## при резкой смене клавиш и не «залипал» по диагонали).
+var _smoothed_input: Vector3 = Vector3.ZERO
+var _sprint_blend: float = 0.0
+var _jump_rise_left: float = 0.0
 
 
 func _ready() -> void:
@@ -99,25 +104,50 @@ func _physics_process(delta: float) -> void:
 	else:
 		direction = Vector3(input_vector.x, 0.0, input_vector.y)
 
-	var speed_mult: float = 1.0
-	if not ui_mode and Input.is_action_pressed("sprint") and input_vector.length_squared() > 0.01:
-		speed_mult = sprint_multiplier
+	# Бег разгоняется плавно: множитель 1.0 → 1.7 за ~0.35 с.
+	var want_sprint: bool = not ui_mode and Input.is_action_pressed("sprint") and input_vector.length_squared() > 0.01
+	_sprint_blend = move_toward(_sprint_blend, 1.0 if want_sprint else 0.0, delta * 3.2)
+	var speed_mult: float = lerpf(1.0, sprint_multiplier, _sprint_blend)
 	# В воде движение медленнее — множитель берём у физики воды.
 	speed_mult *= get_environment_speed_multiplier()
 
 	var want_up: bool = not ui_mode and Input.is_action_pressed("jump")
 	var in_water: bool = is_in_water()
 
-	move_horizontal(direction, delta, speed_mult, false)
+	# Плавный разгон: направление ввода сглаживается, резкие повороты не дёргают скорость.
+	var smooth_t: float = clampf(delta * 14.0, 0.0, 1.0)
+	if direction.length_squared() > 0.0001:
+		_smoothed_input = _smoothed_input.lerp(direction.normalized(), smooth_t)
+		if _smoothed_input.length_squared() < 0.0004:
+			_smoothed_input = direction.normalized()
+	else:
+		_smoothed_input = _smoothed_input.move_toward(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
+	move_horizontal(_smoothed_input, delta, speed_mult, false)
 	# Вода и бой: толчок от удара (в воде — тоже), гравитация и прыжок.
 	if in_water:
 		apply_physics_vertical(delta, want_up)
+		_jump_rise_left = 0.0
 	else:
 		apply_gravity(delta)
+		# Прыжок «запоминает» нажатие чуть раньше приземления и прощает сход с края.
 		if not ui_mode and Input.is_action_just_pressed("jump"):
 			try_jump()
+			_jump_rise_left = 0.17
+		elif _jump_buffer_left > 0.0 and (is_on_floor() or _coyote_left > 0.0):
+			_consume_jump()
+			_jump_rise_left = 0.17
+		# Переменная высота прыжка: держишь пробел — летишь чуть выше,
+		# отпустил на подъёме — подъём мягко обрывается (как в современных играх).
+		if _jump_rise_left > 0.0:
+			_jump_rise_left = maxf(0.0, _jump_rise_left - delta)
+			if want_up and velocity.y > 0.0:
+				velocity.y += gravity * 0.12 * delta
+		elif not want_up and velocity.y > 2.5 and not is_on_floor():
+			# Отпустили пробел на подъёме — прыжок мягко «обрывается».
+			velocity.y = move_toward(velocity.y, 2.5, gravity * 2.0 * delta)
 	apply_knockback(delta)
 	move_and_slide()
+	update_movement_feel(delta, in_water)
 
 	if _camera_rig != null and not _camera_rig.first_person:
 		var aim_point: Vector3 = _camera_rig.get_aim_point()

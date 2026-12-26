@@ -3,13 +3,20 @@ extends CharacterBody3D
 ## Общий предок всех существ: игрока, жителей, животных.
 
 @export var move_speed: float = 6.0
-@export var acceleration: float = 30.0
+## Как быстро персонаж набирает скорость. Меньше — плавнее разгон.
+@export var acceleration: float = 26.0
+## Как быстро персонаж останавливается. Меньше — плавнее торможение.
+@export var deceleration: float = 20.0
 @export var turn_speed: float = 12.0
 @export var gravity: float = 20.0
 @export var sprint_multiplier: float = 1.7
 
-@export_group("Прыжок")
+@export_group("Прыжок и приземление")
 @export var jump_velocity: float = 6.5
+## Сколько секунд после схода с края ещё можно прыгнуть («ковбой-тайм»).
+@export var coyote_time: float = 0.12
+## Сколько секунд нажатие прыжка «помнится», если нажали чуть раньше приземления.
+@export var jump_buffer_time: float = 0.14
 
 @export_group("Вода")
 ## В воде человек медленнее и легче: тонет мягко и всплывает по кнопке прыжка.
@@ -38,6 +45,17 @@ var _model_root: Node3D = null
 var _flash_materials: Array = []
 var _flash_gen: int = 0
 var _knockback: Vector3 = Vector3.ZERO
+## Плавные прыжки: время с момента схода с земли и «запомненное» нажатие прыжка.
+var _coyote_left: float = 0.0
+var _jump_buffer_left: float = 0.0
+## Высота «приседания» камеры при приземлении (для плавного вида от первого лица).
+var _land_dip: float = 0.0
+## Скорость падения перед приземлением (для мягкого «приседания» камеры).
+var _fall_speed: float = 0.0
+## Плавное плавание: сглаженная вертикальная скорость в воде.
+var _swim_velocity: float = 0.0
+## Была ли земля под ногами в прошлом физическом кадре.
+var _was_on_floor: bool = true
 
 
 func _enter_tree() -> void:
@@ -174,8 +192,10 @@ func play_attack_anim() -> void:
 func apply_gravity(delta: float) -> void:
 	if is_on_floor():
 		velocity.y = 0.0
+		_fall_speed = 0.0
 	else:
 		velocity.y -= gravity * delta
+		_fall_speed = maxf(_fall_speed, -velocity.y)
 
 
 ## --- Вода ---
@@ -220,33 +240,78 @@ func get_environment_speed_multiplier() -> float:
 
 
 ## Гравитация с учётом воды. Плавание вверх — по кнопке прыжка.
+## Плавность: в воде скорость всплытия/погружения меняется постепенно.
 func apply_physics_vertical(delta: float, want_up: bool = false) -> void:
 	var water: Node3D = get_water_at(global_position)
 	if water == null:
 		apply_gravity(delta)
+		_swim_velocity = 0.0
 		return
 
 	var depth: float = float(water.call("depth_at", global_position))
+	var target: float = 0.0
 	if want_up:
-		velocity.y = swim_up_velocity
-		return
-
-	# Без команды воды персонаж медленно всплывает до поверхости и качается на ней.
-	if depth > float_depth:
-		velocity.y = move_toward(velocity.y, sink_speed * 0.5, 6.0 * delta)
+		target = swim_up_velocity
+	elif depth > float_depth:
+		target = sink_speed * 0.5
 	else:
-		velocity.y = move_toward(velocity.y, 0.6, 4.0 * delta)
+		target = 0.6
+	# Скорость подъёма/погружения набирается плавно, а не рывком.
+	_swim_velocity = move_toward(_swim_velocity, target, 9.0 * delta)
+	velocity.y = _swim_velocity
 
 
 func is_on_ground() -> bool:
 	return is_on_floor()
 
 
+## Запомнить нажатие прыжка. Если земля под ногами (или только что была, либо мы в воде) —
+## прыжок сработает сразу; иначе нажатие «подождёт» jump_buffer_time секунд.
 func try_jump() -> bool:
-	if not is_on_floor():
+	_jump_buffer_left = jump_buffer_time
+	if _consume_jump():
+		return true
+	return false
+
+
+## Внутренний прыжок: с земли или в пределах coyote_time после схода с края.
+func _consume_jump() -> bool:
+	if _jump_buffer_left <= 0.0:
 		return false
-	velocity.y = jump_velocity
-	return true
+	if is_on_floor() or _coyote_left > 0.0:
+		velocity.y = jump_velocity
+		_jump_buffer_left = 0.0
+		_coyote_left = 0.0
+		_was_on_floor = false
+		return true
+	return false
+
+
+## Обновить «прощение» прыжка и плавное приземление. Вызывать каждый физический кадр
+## ПОСЛЕ move_and_slide() (земля под ногами уже определена).
+func update_movement_feel(delta: float, in_water: bool = false) -> void:
+	if _jump_buffer_left > 0.0:
+		_jump_buffer_left = maxf(0.0, _jump_buffer_left - delta)
+	if in_water:
+		_coyote_left = coyote_time
+	else:
+		if is_on_floor():
+			_coyote_left = coyote_time
+			if not _was_on_floor and _fall_speed < -4.0:
+				# Приземление: мягкое «приседание» камеры (тем сильнее, чем выше падение).
+				_land_dip = maxf(_land_dip, clampf(-_fall_speed * 0.012, 0.04, 0.16))
+			_fall_speed = 0.0
+		else:
+			_coyote_left = maxf(0.0, _coyote_left - delta)
+			_fall_speed = velocity.y
+	_was_on_floor = is_on_floor() or in_water
+	if _land_dip > 0.0:
+		_land_dip = move_toward(_land_dip, 0.0, delta * 0.55)
+
+
+## Насколько сейчас «присела» камера от приземления (метры, ≥ 0).
+func get_landing_dip() -> float:
+	return _land_dip
 
 
 func move_horizontal(
@@ -258,13 +323,15 @@ func move_horizontal(
 	if direction.length_squared() > 0.0:
 		var dir: Vector3 = direction.normalized()
 		var target_speed: float = move_speed * speed_multiplier
+		# Разгон плавный: чем меньше текущая скорость, тем мягче набор.
 		velocity.x = move_toward(velocity.x, dir.x * target_speed, acceleration * delta)
 		velocity.z = move_toward(velocity.z, dir.z * target_speed, acceleration * delta)
 		if rotate_to_movement:
 			rotate_visual_toward(dir, delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, acceleration * delta)
-		velocity.z = move_toward(velocity.z, 0.0, acceleration * delta)
+		# Торможение мягче разгона: персонаж не встаёт как вкопанный.
+		velocity.x = move_toward(velocity.x, 0.0, deceleration * delta)
+		velocity.z = move_toward(velocity.z, 0.0, deceleration * delta)
 
 
 func rotate_visual_toward(direction: Vector3, delta: float) -> void:

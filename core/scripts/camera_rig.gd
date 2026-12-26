@@ -42,17 +42,29 @@ extends Node3D
 
 var _yaw: float = 0.0
 var _pitch: float = 0.0
+## Целевые углы (куда мышь «хочет» повернуть). Плавный обзор каждый кадр догоняет их.
+var _yaw_target: float = 0.0
+var _pitch_target: float = 0.0
+## Скорость, с которой обзор догоняет мышь (чем больше — тем резче, 0 — отключено).
+@export var mouse_smoothing: float = 22.0
 var _captured: bool = false
 var _ui_mode: bool = false
 var _ui_holders: Dictionary = {}
 var _aim_marker: MeshInstance3D = null
 var _hidden_visual: Node3D = null
+## Плавное изменение поля зрения: бег (чуть шире), удар/приземление (чуть уже).
+var _fov_current: float = 70.0
+var _fov_extra: float = 0.0
+var _fov_player: Node3D = null
 
 
 func _ready() -> void:
 	add_to_group("camera_rig")
 	_yaw = rotation.y
 	_pitch = deg_to_rad(pitch_degrees)
+	_yaw_target = _yaw
+	_pitch_target = _pitch
+	_fov_current = camera_fov
 	position.y = eye_height
 	_apply_layout()
 	_apply_rotation()
@@ -151,11 +163,67 @@ func _apply_mouse_mode() -> void:
 
 ## --- Ввод ---
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	# Игрок появляется в дереве позже камеры, поэтому видимость модели
 	# проверяем каждый кадр, а не только при старте.
 	_apply_own_model_visibility()
 	_update_aim_marker()
+	_update_smooth_view(delta)
+	_update_camera_feel(delta)
+
+
+## Плавный обзор: углы догоняют цель по кадру (а не прыгают за мышью мгновенно).
+## В интерфейсе мышь свободна — обзор не двигаем.
+func _update_smooth_view(delta: float) -> void:
+	if _ui_mode or mouse_smoothing <= 0.0:
+		_yaw = _yaw_target
+		_pitch = _pitch_target
+		_apply_rotation()
+		return
+	var t: float = clampf(delta * mouse_smoothing, 0.0, 1.0)
+	# Поворот по кратчайшей дуге, чтобы не крутило через весь круг.
+	var yaw_diff: float = wrapf(_yaw_target - _yaw, -PI, PI)
+	_yaw += yaw_diff * t
+	_pitch += (_pitch_target - _pitch) * t
+	_apply_rotation()
+
+
+## Плавные штрихи камеры от первого лица: лёгкое покачивание шага, покачивание
+## при приземлении и беге, плавное расширение обзора на бегу.
+func _update_camera_feel(delta: float) -> void:
+	if _fov_player == null or not is_instance_valid(_fov_player):
+		_fov_player = get_tree().get_first_node_in_group("player") as Node3D if get_tree() != null else null
+	if camera == null:
+		return
+	var extra_fov: float = 0.0
+	var bob: float = 0.0
+	var dip: float = 0.0
+	if _fov_player != null and _fov_player is CharacterBody3D:
+		var body: CharacterBody3D = _fov_player as CharacterBody3D
+		var planar_speed: float = Vector2(body.velocity.x, body.velocity.z).length()
+		var moving: float = clampf(planar_speed / maxf(0.1, float(_fov_player.get("move_speed"))), 0.0, 1.6)
+		if body.is_on_floor():
+			# Покачивание шага: чем быстрее идём, тем заметнее (но всегда мягкое).
+			_bob_time += delta * (4.0 + planar_speed * 1.25)
+			bob = sin(_bob_time) * 0.022 * moving
+		if _fov_player.has_method("get_landing_dip"):
+			dip = float(_fov_player.call("get_landing_dip"))
+		# На беге обзор чуть расширяется (эффект скорости).
+		var sprint_f: float = 0.0
+		if _fov_player.get("_sprint_blend") != null:
+			sprint_f = float(_fov_player.get("_sprint_blend"))
+		extra_fov = 6.0 * sprint_f
+	else:
+		_bob_time = 0.0
+	_fov_extra = lerpf(_fov_extra, extra_fov, clampf(delta * 5.0, 0.0, 1.0))
+	_fov_current = camera_fov + _fov_extra
+	camera.fov = lerpf(camera.fov, _fov_current, clampf(delta * 8.0, 0.0, 1.0))
+	# Высота камеры: глаза + покачивание − приседание при приземлении.
+	var target_y: float = eye_height + bob - dip
+	position.y = lerpf(position.y, target_y, clampf(delta * 14.0, 0.0, 1.0))
+
+
+var _bob_time: float = 0.0
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -179,16 +247,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _rotate_by_motion(motion: InputEventMouseMotion) -> void:
-	_yaw -= motion.relative.x * mouse_sensitivity
+	_yaw_target -= motion.relative.x * mouse_sensitivity
 	var dy: float = motion.relative.y * mouse_sensitivity
 	if invert_y:
 		dy = -dy
-	_pitch = clampf(
-		_pitch - dy,
+	_pitch_target = clampf(
+		_pitch_target - dy,
 		deg_to_rad(min_pitch_degrees),
 		deg_to_rad(max_pitch_degrees)
 	)
-	_apply_rotation()
+	if mouse_smoothing <= 0.0:
+		_yaw = _yaw_target
+		_pitch = _pitch_target
+		_apply_rotation()
 
 
 func _apply_rotation() -> void:
