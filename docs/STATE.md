@@ -1,34 +1,51 @@
 # Состояние
 
-Этап: **0s** — шалаш из палочек и лиан в каменном веке (26.12.2026). Укрытие: тепло рядом + ночной сон (без дров).
-Новые файлы: `modules/building/shelter.gd` (`class_name Shelter extends Interactable`, группа `shelter`,
-`@export heat_radius = 4.0`, `get_heat_radius()`, `can_sleep_here()`, `get_interaction_prompt()`, `_on_interact()` только
-для игрока, `_sleep_until_morning()` как у костра: heal, голод −12, жажда −15, тепло = max, `survival` +6 XP,
-`Events.player_slept`, notice) и `modules/building/shelter.tscn` (StaticBody3D + скрипт). Визуал кодом в `_build_visual()`:
-конёк, 6 наклонных жердей, 2 ската «травы», коньковая трава, подстилка (11 мешей), 2 коллизии-бокса скатов.
-Данные: предмет `"shelter"` (`placeable`, «Шалаш», цена 10, `place_scene` → `shelter.tscn`) в `data/items/items_data.gd`;
-рецепт `"shelter"` (`stone_age`, группа «Постройки и станции», `station: "hand"`, `sticks 8 / vine 4 / herb 3`,
-`xp: survival 10 / building 3`, `work_steps 5`, `difficulty 1.0`) в `data/recipes/recipes_data.gd`.
-Тепло: `needs_component.gd` — `_is_near_lit_campfire()` переименована в `_is_near_heat_source()`, к группе `campfire`
-(радиус 6.0) добавлен цикл по группе `shelter` (радиус `get_heat_radius()`, по умолчанию 4.0).
-Днём ПКМ по шалашу → `Events.action_failed("Ещё рано спать")`; ночью (21:00–5:00) — сон до 7:00.
-Проверка: headless ERR 0 байт; `_check_tmp` 56/56 (предмет, рецепт, крафт 8/4/3 → 1 шалаш, сцена и группы, 2 коллизии,
-11 мешей, тепло 2 м / 4 м растёт, 4.2 м падает, день 10:00 — «Ещё рано спать» и время не сдвинулось, ночь 22:00 —
-`player_slept`, 07:00, health 100, тепло max, голод −12, жажда −15, не-игрок не спит, сохранение в `dynamic_nodes` слота 9,
-после удаления шалаша тепло пропадает).
-Не проверено в F5: как выглядит шалаш в игре, тепло и сон у настоящего игрока, звук 0r на слух.
-Известное: при `get_tree().quit()` сразу после крафта в тесте звук `craft.ogg` из пула `Audio` давал на выходе
-`Leaked instance` / `Resource still in use`; `Audio._exit_tree` глушит плееры, в тесте ждём окончания звуков.
+Этап: **0t** — охота с луком: `crude_bow` / `hunting_bow` / `arrow`, снаряд-стрела (27.12.2026).
+Новые файлы: `modules/projectiles/arrow.gd` (`extends Node3D`, без `class_name`, 66 строк). Поля `shooter: Node3D`,
+`direction`, `damage`, `speed 24.0`, `lifetime 1.6`. `_ready()` рисует древко (цилиндр r 0.011 h 0.5) и наконечник
+(конус-цилиндр r 0.022→0.0005 h 0.08 в z −0.29), оба матовые (`SurfaceTextures.make_matte`), `visual.basis =
+Basis.looking_at(direction)`. `_physics_process`: нет `shooter`/направления → `queue_free()`; `_age > lifetime` →
+`queue_free()`; ручной рейкаст `from → from + dir * speed * delta`, `exclude = [shooter.get_rid()]`,
+`collide_with_areas = false`; попадание считается только при `_age > 0.08`; у цели есть `take_damage` →
+`take_damage(damage, shooter)` + `Audio.play(&"arrow_hit")` + `queue_free()` (иначе стрела летит дальше).
+
+Данные (`data/items/items_data.gd`): `crude_bow` («Грубый лук», `tool`/`weapon_class`/`weapon_kind` `bow`, урон 9.0,
+тир 1, прочность 60, цена 18), `hunting_bow` (урон 13.0, тир 2, прочность 110, цена 40), `arrow` (`resource`,
+`stack 50`, цена 2). Рецепты (`data/recipes/recipes_data.gd`, обе группы «Оружие», стрела — «Стрелы», `station "hand"`):
+`crude_bow` — `sticks 5 / vine 3 / fat 1`, `work_steps 4`, `difficulty 1.0`, xp survival 8 / combat 2;
+`hunting_bow` — `sticks 6 / rope 2 / hide 2 / bone 2`, `work_steps 6`, `difficulty 1.4`, xp survival 14 / combat 4;
+`arrow` — `output.count 6`, `sticks 2 / small_stone 2 / fat 1`, `work_steps 2`, `difficulty 0.6`, xp survival 3.
+
+Код: `autoload/item_db.gd` — `get_weapon_class()` (нет `weapon_class` → берётся `tool_class`); `core/scripts/weapon_visual.gd` —
+`"bow"` в `match kind` и `_build_bow()` (рукоять-цилиндр, 4 бокса дуги, тетива = 6 мешей); `modules/player/player.gd` —
+exports `bow_speed 24.0` / `bow_lifetime 1.6` / `bow_interval 0.9`, `ARROW_SCRIPT`, `_bow_cd` (тикает в `_physics_process`,
+обнуляется в UI-режиме); в ветке ЛКМ: `ItemDB.get_weapon_class(get_selected_item_id()) == &"bow"` → `_shoot_bow()`, иначе
+прежний `_attack()` при `_attack_cooldown <= 0`. `_shoot_bow()`: кулдаун/`inventory` → return; выбран не лук → return;
+стрел нет → `Events.action_failed("Нет стрел")` без кулдауна и износа; иначе `_bow_cd = bow_interval`, `remove_item(arrow, 1)`,
+`use_tool(&"bow", 1, 1)` (изнашивается лук лучшего тира), урон = урон лука + `strength * 0.4`, ×`kill_xp_bonus`, крит ×1.8;
+направление `_camera_rig.get_view_direction()`, старт `get_eye_position() + dir * 0.6`, fallback −Z от игрока; родитель —
+`current_scene`; `global_position` ставится ПОСЛЕ `add_child` (до него Godot игнорировал и ругался `!is_inside_tree()`);
+в конце `_play_attack_anim()` + `Audio.play(&"bow_shot")`.
+
+Проверка: `--headless --import` и `--quit-after 300` без ошибок (126 предметов, 114 рецептов, 24 задания, 6950 объектов);
+временный `_check_tmp` (удалён) 8/8: ItemDB (классы/урон/тиры/прочность/цены/стек/тип), 3 рецепта целиком,
+`WeaponVisual.build` для лука 6 мешей, выстрел (HP оленя 40 → 31, стрел 5 → 4, прочность 60 → 59, стрелы в дереве нет),
+без стрел (событие «Нет стрел», кулдаун 0, прочность цела), ломающийся лук (последняя единица → слот исчез,
+`Events.tool_broken(&"crude_bow")`, стрела потрачена), регресс ближнего боя (`bone_knife`: HP −12, прочность −1, стрелы нет),
+пул `Audio` в простое на выходе.
+Не проверено в F5: лук в руке и полёт стрелы на глаз, звук `bow_shot`/`arrow_hit` (файлов в `assets/audio/sfx` нет — молча);
+из более раннего — вид шалаша, тепло и сон, звук 0r на слух.
+Известное: `use_tool(&"bow", …)` изнашивает лук лучшего тира, а не обязательно выбранный (так и задумано в 0t).
 
 **Лицензия (0r):** `campfire/campfire_loop.ogg` — файл пользователя «Meadow Thoughts.ogg» (теги `TITLE=Piranha ARTIST=Jacob 2009`),
 источник не подтверждён — временная заглушка, перед публикацией заменить на CC0-запись костра (см. `assets/audio/SOURCES.txt`).
 Открытые вопросы: подтвердить `RPG Audio` = Kenney RPG Audio (CC0).
 
 Переключатели: `PEACEFUL_TESTING=true` (`autoload/game_rules.gd`); `huts_enabled=false` (`modules/village/village.gd`); `house_plot` скрыт (`data/recipes/recipes_data.gd`); `TRAINING_ENABLED=false` (`modules/ui/dialog_panel.gd`); все 8 ремёсел сразу (`_learn_all_crafts()` в `autoload/profession_db.gd`).
-Счётчики: предметов 123, рецептов 111 видимых (+1 скрытый `house_plot`), заданий 24, навыков 9, профессий 14, зверей 9, видов НПС 10.
-Следующий шаг: **0t — охота с луком**.
-Звук — очередь файлов: `eat`, `drink`, `tool_break`, `chop_tree`, `quest_accept`, `quest_done`, `level_up`, `npc_talk`
-(ключи уже поддержаны кодом, файлов нет — молчат). Музыка (`assets/audio/music`) — позже.
-Очередь: 0t — охота с луком; 0u — торговля между деревнями; 0v — темы UI Night/Mint.
+Счётчики: предметов 126, рецептов 114 видимых (+1 скрытый `house_plot`), заданий 24, навыков 9, профессий 14, зверей 9, видов НПС 10.
+Следующий шаг: **0u — расы НПС и чужие деревни** (документ согласован: 4 расы, 3 деревни, замедленное развитие, экономика торговли).
+Очередь: 0u — расы НПС + чужие деревни; 0v — торговля между деревнями; 0w — темы UI Night/Mint.
+Звук — очередь файлов: `bow_shot`, `arrow_hit`, `eat`, `drink`, `tool_break`, `chop_tree`, `quest_accept`, `quest_done`,
+`level_up`, `npc_talk` (ключи уже поддержаны кодом, файлов нет — молчат). Музыка (`assets/audio/music`) — позже.
 Отложено до слова пользователя: доработка осады (логика), налёт/осада/звук налёта и осады, возврат переключателей.
 Документы: STATE (этот файл) — «сейчас и дальше»; `docs/HISTORY.md` — история и правила; `PROJECT_ORIGIN.md` и `PROMPT_FOR_NEW_CHAT.txt` заморожены как описание до 0q.

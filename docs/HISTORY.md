@@ -2,7 +2,7 @@
 
 **Проект:** `C:\Games\Origin\origin` · **Godot:** 4.7.2.stable (RU) · **Git:** `C:\Program Files\Git\cmd\git.exe` (в PATH нет)
 **Актуальное состояние и следующий шаг:** `docs/STATE.md`. Правила для агента — раздел 6 этого файла.
-**Документ:** история этапов + механики + правила кода + проверка. Обновлён 26.12.2026.
+**Документ:** история этапов + механики + правила кода + проверка. Обновлён 27.12.2026.
 **Порядок ведения:** `docs/STATE.md` — живой (этап, F5, переключатели, следующий шаг, очередь) и обновляется каждым этапом; этот файл — история (новые разделы сверху), механики и правила; `PROJECT_ORIGIN.md` и `PROMPT_FOR_NEW_CHAT.txt` заморожены как описание до 0q (новое туда не пишется).
 
 ## Текущие переключатели (влияют на чтение кода)
@@ -15,17 +15,73 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0s** (шалаш: рецепт каменного века, тепло и сон). Headless чист; `_check_tmp` 56/56 (предмет,
-рецепт, крафт 8/4/3, сцена `Shelter` с 2 коллизиями и 11 мешами, тепло 2/4/4.2 м, день/ночь, сон до 07:00,
-сохранение в `dynamic_nodes`). В F5 не проверялось. До него — **0r** (звук): `_check_tmp` 38/38 (ключи, вариации,
-тишина без файла, шины, петля костра с радиусом). До него — **0q** (текстуры на блоках): `_check_tmp` блоков
-wall 11/11, fence 7/7, door 8/8, stairs 11/11, trough 6/7 (вода без текстуры), trap 1/11 (основание).
-Текущие счётчики: предметов 123, рецептов 111 видимых (+1 скрытый `house_plot`), заданий 24,
+Последний этап — **0t** (охота с луком: `crude_bow`, `hunting_bow`, `arrow`, снаряд-стрела). Headless чист;
+`_check_tmp` 8/8 (ItemDB, 3 рецепта, модель лука 6 мешей, попадание HP 40 → 31, «Нет стрел», ломающийся лук,
+регресс ближнего боя). В F5 не проверялось. До него — **0s** (шалаш: рецепт каменного века, тепло и сон): `_check_tmp` 56/56.
+До него — **0r** (звук): `_check_tmp` 38/38 (ключи, вариации, тишина без файла, шины, петля костра с радиусом).
+До него — **0q** (текстуры на блоках): `_check_tmp` блоков wall 11/11, fence 7/7, door 8/8, stairs 11/11,
+trough 6/7 (вода без текстуры), trap 1/11 (основание).
+Текущие счётчики: предметов 126, рецептов 114 видимых (+1 скрытый `house_plot`), заданий 24,
 навыков 9, профессий 14, зверей 9, видов НПС 10, объектов мира 6950.
 
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0t. Охота с луком: два лука, стрелы и снаряд (27.12.2026)
+
+**Решено.** Дальний бой — отдельная ветка ЛКМ: выбран лук → выстрел, иначе прежний ближний удар. Стрела — настоящий
+снаряд с полётом и рейкастом, а не мгновенный удар. Ближний бой, налёт, осада, `raider`/`raider_brute` и фракция `wild`
+не трогались.
+
+**Новый файл `modules/projectiles/arrow.gd`** (`extends Node3D`, без `class_name`, чтобы не плодить реестр имён и
+не требовать `--import`). Поля `shooter: Node3D`, `direction`, `damage`, `speed` 24.0, `lifetime` 1.6, `_age`.
+`_ready()` строит визуал кодом: древко (`CylinderMesh` r 0.011 h 0.5) и наконечник (цилиндр r 0.022 → 0.0005 h 0.08
+в z −0.29), оба через `SurfaceTextures.make_matte`, ориентация `visual.basis = Basis.looking_at(direction, Vector3.UP)`.
+`_physics_process(delta)`: нет `shooter`/направления → `queue_free()`; `_age > lifetime` → `queue_free()`; затем ручной
+рейкаст `PhysicsRayQueryParameters3D.create(from, from + dir * speed * delta)`, `exclude = [shooter.get_rid()]`,
+`collide_with_areas = false`, `collide_with_bodies = true`. Попадание засчитывается только при `_age > 0.08` (чтобы
+стрела не била в стрелка на первом кадре); у коллайдера есть `take_damage` → `take_damage(damage, shooter)` +
+`Audio.play(&"arrow_hit", -6.0, 0.1)` + `queue_free()`, иначе стрела летит дальше (в землю — по `lifetime`).
+
+**Данные — `data/items/items_data.gd`:** `crude_bow` («Грубый лук», `type` `tool`, `tool_class`/`weapon_class`/
+`weapon_kind` `bow`, `damage` 9.0, `tier` 1, прочность 60, `stack` 1, цена 18), `hunting_bow` (13.0, тир 2, прочность 110,
+цена 40), `arrow` (`type` `resource`, `stack` 50, цена 2). Комментарий-легенда `weapon_class` дополнен `"bow"`.
+
+**Рецепты — `data/recipes/recipes_data.gd`** (все `station "hand"`, после блока копий): `crude_bow` (группа «Оружие»,
+`sticks 5 / vine 3 / fat 1`, `xp` survival 8 / combat 2, `work_steps` 4, `difficulty` 1.0); `hunting_bow` («Оружие»,
+`sticks 6 / rope 2 / hide 2 / bone 2`, survival 14 / combat 4, `work_steps` 6, `difficulty` 1.4); `arrow` (группа «Стрелы»,
+`output.count 6`, `sticks 2 / small_stone 2 / fat 1`, survival 3, `work_steps` 2, `difficulty` 0.6).
+
+**`autoload/item_db.gd`:** `get_weapon_class()` — если `weapon_class` нет, берётся `tool_class` (у топора, кирки и лука
+они совпадают); `is_weapon()` уже опирался на него.
+
+**`core/scripts/weapon_visual.gd`:** ветка `"bow"` в `match kind` → `_build_bow(root)`: рукоять-цилиндр (`#5c3d22`),
+4 коротких бокса дуги (стороны ±, поворот ±18° по Z, `#7a5230`), тетива (`#d8cfb8`), всего 6 мешей, все матовые.
+
+**`modules/player/player.gd`:** exports `bow_speed` 24.0, `bow_lifetime` 1.6, `bow_interval` 0.9; `const ARROW_SCRIPT`;
+`var _bow_cd` (тикает в `_physics_process`, обнуляется в UI-режиме рядом с `_interact_cooldown`). Ветка ЛКМ:
+`ItemDB.get_weapon_class(get_selected_item_id()) == &"bow"` → `_shoot_bow()`, иначе при `_attack_cooldown <= 0.0` — прежний
+`_attack()`. `_shoot_bow()`: `_bow_cd > 0` или нет `inventory` → return; выбран не лук → return; `arrow` меньше 1 →
+`Events.action_failed.emit("Нет стрел")` без кулдауна и без износа; иначе `_bow_cd = bow_interval`, `remove_item(&"arrow", 1)`,
+`use_tool(&"bow", 1, 1)`, урон = урон лука + `get_total_stat("strength") * 0.4`, ×`1 + kill_xp_bonus`, крит ×1.8 по
+`get_crit_chance()`; направление — `_camera_rig.get_view_direction()`, старт — `get_eye_position() + dir * 0.6`, без камеры
+fallback −Z от игрока; снаряд кладётся в `get_tree().current_scene` (fallback — родитель игрока), `global_position`
+присваивается **после** `add_child` (до этого Godot игнорировал присваивание и писал `!is_inside_tree()`); в конце
+`_play_attack_anim()` и `Audio.play(&"bow_shot", -6.0, 0.08)`.
+
+**Звук.** Ключи `bow_shot` и `arrow_hit` в коде есть, файлов в `assets/audio/sfx` нет — тишина (`Audio.play` вернёт false),
+добавятся файлами без правки кода.
+
+**Проверка.** `--headless --import` и `--quit-after 300` без ошибок (4 эпохи, 126 предметов, 9 навыков, 114 рецептов,
+14 профессий, 9 существ, 10 жителей, 24 задания, 6950 объектов). Временный `_check_tmp` (удалён) 8/8: ItemDB (класс лука,
+`is_tool`, `tool_class`, урон 9.0/13.0, тиры 1/2, прочность 60/110, цены 18/40/2, `stack` стрелы 50, тип `resource`);
+3 рецепта целиком (`output.item`/`count`, `inputs`, `station`, `work_steps`, `difficulty`); `WeaponVisual.build` для
+`crude_bow` → 6 `MeshInstance3D`; выстрел (олень 40 → 31.0, стрел 5 → 4, прочность 60 → 59, узлов стрелы в дереве нет);
+нет стрел (ровно одно событие «Нет стрел», кулдаун 0, прочность цела, снаряда нет); ломающийся лук (прочность 59 → 1,
+выстрел убирает слот, `Events.tool_broken(&"crude_bow")`, стрела потрачена); регресс ближнего боя (`bone_knife`:
+HP 40 → 28, прочность −1, `_attack_cooldown` 0.5, стрелы не появилось); пул `Audio` на выходе свободен (без `Leaked`).
+Повторный `--quit-after 300` после удаления `_check_tmp` — также чисто. В F5 не проверялось.
 
 ## 0s. Шалаш: рецепт каменного века, укрытие (тепло + сон) (26.12.2026)
 
@@ -695,11 +751,12 @@ res://
 │ │ caveman_model.gd
 │ ├── components/ needscomponent.gd, skillcomponent.gd
 │ └── shaders/ caveman_anim.gdshader
-├── data/ items/itemsdata.gd (122), recipes/recipesdata.gd (110 видимых), skills/skills_data.gd (9),
+├── data/ items/itemsdata.gd (126), recipes/recipesdata.gd (114 видимых), skills/skills_data.gd (9),
 │ professions/professionsdata.gd (14), creatures/creaturesdata.gd (9),
 │ npcs/npcsdata.gd (10), quests/questsdata.gd (24), epochs/epochs_data.gd (4)
 ├── modules/
 │ ├── player/ player.gd/.tscn
+│ ├── projectiles/ arrow.gd
 │ ├── world/ watersource, watervolume, worldspawner, groundsurface
 │ ├── resources/ resourcenode.gd, orenode.gd, tree/rock/iron_rock/gatherable.tscn
 │ ├── creatures/ creature.gd/.tscn
@@ -707,7 +764,7 @@ res://
 │ ├── village/ village.gd/.tscn, hut_fire.gd
 │ ├── inventory/ inventory_component.gd
 │ ├── crafting/ crafting_menu.gd/.tscn (станции)
-│ ├── building/ campfire, sawmill, workbench, furnace, torch, chest, dryingrack, stonelamp,
+│ ├── building/ campfire, shelter, sawmill, workbench, furnace, torch, chest, dryingrack, stonelamp,
 │ │ mechanism.gd, station_prop.gd, block.gd + wall/fence/door/stairs/trough/trap.tscn
 │ ├── ui/ hud, hotbar, inventorypanel, storagepanel, crosshair, skills_panel,
 │ │ dialogpanel, tradepanel, questpanel, pausemenu, ui_theme.gd

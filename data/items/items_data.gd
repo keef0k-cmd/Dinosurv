@@ -207,7 +207,7 @@ func get_items() -> Dictionary:
 			"desc": "Кожаный мешок с ремнём через плечо. Ещё 9 слотов инвентаря."},
 
 		# --- Оружие ---
-		# weapon_class — какую модель рисует WeaponVisual: "club", "spear", "knife", "axe", "pickaxe".
+		# weapon_class — какую модель рисует WeaponVisual: "club", "spear", "knife", "axe", "pickaxe", "bow".
 		# damage — урон за удар по существу (если нет — берётся attack_damage игрока).
 		# stats у оружия тоже работают: strength прибавляет урон (0.4 за единицу).
 		"club": {"name": "Дубина", "type": "tool", "weapon_class": "club", "weapon_kind": "club", "damage": 14.0,
@@ -259,6 +259,14 @@ func get_items() -> Dictionary:
 			"tier": 4, "durability": 300, "stack": 1, "price": 160,
 			"stats": {"strength": 10, "stamina": 6},
 			"desc": "Кузнечный молот-великан. Медленный, но сокрушительный."},
+		"crude_bow": {"name": "Грубый лук", "type": "tool", "tool_class": "bow", "weapon_class": "bow", "weapon_kind": "bow", "damage": 9.0,
+			"tier": 1, "durability": 60, "stack": 1, "price": 18,
+			"desc": "Простая палка с тетивой. Бьёт издалека стрелами."},
+		"hunting_bow": {"name": "Охотничий лук", "type": "tool", "tool_class": "bow", "weapon_class": "bow", "weapon_kind": "bow", "damage": 13.0,
+			"tier": 2, "durability": 110, "stack": 1, "price": 40,
+			"desc": "Крепкий лук охотника: дальше и больнее."},
+		"arrow": {"name": "Стрела", "type": "resource", "stack": 50, "price": 2,
+			"desc": "Боеприпас для лука."},
 
 		# --- Грубые инструменты (уровень 1) ---
 		"crude_axe": {"name": "Грубый топор", "type": "tool", "tool_class": "axe",

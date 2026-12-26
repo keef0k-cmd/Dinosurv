@@ -11,6 +11,10 @@ extends Actor
 @export var attack_interval: float = 0.5
 ## Монеты на старте новой игры: чтобы можно было сразу что-то купить у торговца.
 @export var starting_coins: int = 25
+@export var bow_speed: float = 24.0
+@export var bow_lifetime: float = 1.6
+@export var bow_interval: float = 0.9
+const ARROW_SCRIPT := preload("res://modules/projectiles/arrow.gd")
 
 @onready var interact_area: Area3D = $InteractArea
 
@@ -25,6 +29,7 @@ var _ghost_mat: StandardMaterial3D = null
 var _place_valid: bool = false
 var _interact_cooldown: float = 0.0
 var _attack_cooldown: float = 0.0
+var _bow_cd: float = 0.0
 var _viewmodel: Node3D = null
 var _viewmodel_item: StringName = &""
 var _viewmodel_camera: Camera3D = null
@@ -90,6 +95,8 @@ func _physics_process(delta: float) -> void:
 		_interact_cooldown -= delta
 	if _attack_cooldown > 0.0:
 		_attack_cooldown -= delta
+	if _bow_cd > 0.0:
+		_bow_cd -= delta
 
 	var ui_mode: bool = _camera_rig != null and _camera_rig.is_ui_mode()
 	var input_vector: Vector2 = Vector2.ZERO
@@ -166,6 +173,7 @@ func _physics_process(delta: float) -> void:
 		# Пока открыт интерфейс, держим задержку взаимодействия,
 		# чтобы после закрытия меню ПКМ не сработала повторно в тот же миг.
 		_interact_cooldown = maxf(_interact_cooldown, interact_interval)
+		_bow_cd = 0.0
 		if current_target != null:
 			current_target = null
 			Events.interact_target_changed.emit(null)
@@ -173,9 +181,12 @@ func _physics_process(delta: float) -> void:
 
 	_update_target()
 
-	# ЛКМ — атака: сначала по существу под прицелом, иначе по ближайшему в зоне.
-	if not _placing and Input.is_action_just_pressed("attack") and _attack_cooldown <= 0.0:
-		_attack()
+	# ЛКМ — атака: лук стреляет, иначе ближний удар (сначала по существу под прицелом, иначе по ближайшему в зоне).
+	if not _placing and Input.is_action_just_pressed("attack"):
+		if ItemDB.get_weapon_class(get_selected_item_id()) == &"bow":
+			_shoot_bow()
+		elif _attack_cooldown <= 0.0:
+			_attack()
 
 	# Универсальное взаимодействие: ПКМ (можно удерживать).
 	if not _placing and current_target != null and Input.is_action_pressed("interact") and _interact_cooldown <= 0.0:
@@ -270,6 +281,48 @@ func _attack() -> void:
 			add_xp(&"combat", 1.0)
 	else:
 		Events.action_failed.emit("Этого нельзя ударить")
+
+
+func _shoot_bow() -> void:
+	if _bow_cd > 0.0 or inventory == null:
+		return
+	var selected: StringName = get_selected_item_id()
+	if selected == &"" or ItemDB.get_weapon_class(selected) != &"bow":
+		return
+	if inventory.get_count(&"arrow") < 1:
+		Events.action_failed.emit("Нет стрел")
+		return
+	_bow_cd = bow_interval
+	inventory.remove_item(&"arrow", 1)
+	inventory.use_tool(&"bow", 1, 1)
+	var damage: float = ItemDB.get_weapon_damage(selected) + get_total_stat("strength") * 0.4
+	damage *= 1.0 + float(get_modifier_total("kill_xp_bonus"))
+	if randf() < get_crit_chance():
+		damage *= 1.8
+	var dir: Vector3 = Vector3.ZERO
+	var start: Vector3 = Vector3.ZERO
+	if _camera_rig != null and is_instance_valid(_camera_rig):
+		dir = _camera_rig.get_view_direction()
+		start = _camera_rig.get_eye_position() + dir * 0.6
+	if dir.length_squared() < 0.0001:
+		dir = -global_transform.basis.z
+		start = global_position + Vector3.UP * 1.5 + dir * 0.6
+	dir = dir.normalized()
+	var arrow = ARROW_SCRIPT.new()
+	arrow.shooter = self
+	arrow.direction = dir
+	arrow.damage = damage
+	arrow.speed = bow_speed
+	arrow.lifetime = bow_lifetime
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_parent()
+	if parent == null:
+		return
+	parent.add_child(arrow)
+	arrow.global_position = start
+	_play_attack_anim()
+	Audio.play(&"bow_shot", -6.0, 0.08)
 
 
 # ---------------------------------------------------------------- Оружие в руке (вид от первого лица)

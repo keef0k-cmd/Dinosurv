@@ -214,4 +214,6 @@ func get_tool_class_name(tool_class: StringName) -> String:
 			return "Нож"
 		"hammer":
 			return "Молот"
+		"bow":
+			return "Лук"
 	return String(tool_class)

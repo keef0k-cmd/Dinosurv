@@ -3,7 +3,7 @@ extends RefCounted
 ## Модели оружия и инструментов, которые держат в руке (low-poly, из примитивов).
 ##
 ## Вид оружия берётся из поля "weapon_kind" в items_data.gd:
-##   "club" (дубина), "spear" (копьё), "knife" (нож), "axe" (топор), "pickaxe" (кирка).
+##   "club" (дубина), "spear" (копьё), "knife" (нож), "axe" (топор), "pickaxe" (кирка), "bow" (лук).
 ## Если weapon_kind нет — смотрится tool_class (у кирок и топоров он совпадает).
 ##
 ## Точка (0, 0, 0) — это место хвата рукой. Древко идёт вверх по +Y,
@@ -53,6 +53,8 @@ static func build(item_id: StringName, parent: Node3D, scale_factor: float = 1.0
 			_build_axe(root, metal_color)
 		"pickaxe":
 			_build_pickaxe(root, metal_color)
+		"bow":
+			_build_bow(root)
 		_:
 			_build_club(root)
 
@@ -190,3 +192,17 @@ static func _build_pickaxe(root: Node3D, head_color: Color) -> void:
 	_box(root, Vector3(0.0, 0.56, 0.0), Vector3(0.07, 0.09, 0.22), dark)
 	_box(root, Vector3(0.0, 0.52, 0.18), Vector3(0.06, 0.09, 0.24), head, Vector3(24.0, 0.0, 0.0))
 	_box(root, Vector3(0.0, 0.52, -0.18), Vector3(0.06, 0.09, 0.24), head, Vector3(-24.0, 0.0, 0.0))
+
+
+## Лук: рукоять в центре, дуга из коротких боксов по сторонам и тонкая тетива.
+static func _build_bow(root: Node3D) -> void:
+	var wood := _mat(Color("#7a5230"))
+	var wood_dark := _mat(Color("#5c3d22"))
+	var string_mat := _mat(Color("#d8cfb8"))
+	_cyl(root, Vector3(0.0, 0.0, 0.0), 0.022, 0.22, wood_dark, 6)
+	for i in 4:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var y := -0.26 + 0.17 * float(i / 2)
+		var x := side * (0.10 + 0.04 * float(i % 2))
+		_box(root, Vector3(x, y, 0.0), Vector3(0.28, 0.035, 0.03), wood, Vector3(0.0, 0.0, side * 18.0))
+	_box(root, Vector3(0.0, 0.0, 0.0), Vector3(0.012, 0.86, 0.012), string_mat)
