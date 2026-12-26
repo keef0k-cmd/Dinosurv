@@ -3,7 +3,8 @@ extends Node
 ##
 ## Читает res://data/professions/professions_data.gd. Отвечает за:
 ##   - какие профессии ИЗУЧЕНЫ игроком и уровень навыка каждой (1…300);
-##   - правило WoW: не больше MAX_ACTIVE (2) «основных» профессий одновременно;
+##   - все 8 ремёсел (category == "craft") известны с самого начала (навык 1):
+##     учиться у мастеров и забывать профессии не нужно, растут все сразу;
 ##   - ранги: Ученик (1–75) → Подмастерье (76–150) → Умелец (151–225) → Мастер (226–300);
 ##   - рост навыка за крафт: add_skill(id, amount) — вызывается из RecipeDB, когда
 ##     игрок создал предмет по рецепту этой профессии;
@@ -18,13 +19,12 @@ extends Node
 ## Что даёт другим системам:
 ##   is_learned(id) / learn(id) / forget(id) / can_learn(id);
 ##   get_skill(id) / add_skill(id, amount) / get_rank(id) / get_rank_name(id);
-##   get_learned_ids() / get_free_slots() / MAX_ACTIVE;
+##   get_learned_ids() / get_free_slots();
 ##   get_trainer_of(id) / professions_for_trainer(npc_id);
 ##   get_skill_from_skills(id, skills) — уровень для любых профессий (включая добывающие).
 
 signal changed
 
-const MAX_ACTIVE: int = 2
 const MAX_SKILL: int = 300
 const DATA_PATH: String = "res://data/professions/professions_data.gd"
 
@@ -54,7 +54,21 @@ func _load() -> void:
 		_professions = data_obj.call("get_professions")
 	if data_obj.has_method("get_ranks"):
 		_ranks = data_obj.call("get_ranks")
-	print("ProfessionDB: загружено профессий: %d (основных можно знать: %d)" % [_professions.size(), MAX_ACTIVE])
+	_learn_all_crafts()
+	print("ProfessionDB: загружено профессий: %d (все ремёсла изучены с начала игры)" % _professions.size())
+
+
+## Все основные ремёсла известны с самого начала: кто ещё не изучен — навык 1.
+func _learn_all_crafts() -> void:
+	for id in get_craft_ids():
+		if not _learned.has(id):
+			_learned[id] = 1
+	# Порядок как в данных (кулинария, кожевничество, …), а не как попало.
+	var ordered: Dictionary = {}
+	for id in get_craft_ids():
+		if _learned.has(id):
+			ordered[id] = _learned[id]
+	_learned = ordered
 
 
 # ---------------------------------------------------------------- Вопросы о профессиях
@@ -146,7 +160,7 @@ func get_learned_count() -> int:
 
 
 func get_free_slots() -> int:
-	return maxi(0, MAX_ACTIVE - _learned.size())
+	return 0
 
 
 ## Можно ли изучить профессию. Пусто — можно.
@@ -158,13 +172,6 @@ func get_learn_reason(profession_id) -> String:
 		return "Эта профессия доступна всегда"
 	if _learned.has(id):
 		return "Уже изучено"
-	if _learned.size() >= MAX_ACTIVE:
-		var names: Array[String] = []
-		for lid in _learned.keys():
-			names.append(get_profession_name(lid))
-		return "Можно знать не больше %d основных профессий (%s). Сначала забудьте одну." % [
-			MAX_ACTIVE, ", ".join(names)
-		]
 	return ""
 
 
@@ -185,6 +192,7 @@ func learn(profession_id, announce: bool = true) -> bool:
 	return true
 
 
+## Забыть профессию (кнопки «Забыть» в интерфейсе больше нет — все ремёсла изучены сразу).
 func forget(profession_id) -> bool:
 	var id: String = String(profession_id)
 	if not _learned.has(id):
@@ -312,9 +320,13 @@ func load_save_data(data: Dictionary) -> void:
 		if not is_main_profession(id) or not has_profession_data(id):
 			continue
 		_learned[id] = clampi(int(saved[key]), 1, MAX_SKILL)
+	# Старые сохранения знали 1–2 ремесла — остальные добавляем с навыком 1.
+	_learn_all_crafts()
 	changed.emit()
 
 
+## Сброс к началу игры: все ремёсла известны, навык 1.
 func reset() -> void:
 	_learned.clear()
+	_learn_all_crafts()
 	changed.emit()

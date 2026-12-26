@@ -216,15 +216,19 @@ func _build_professions() -> void:
 	learned_col.add_child(head)
 
 	var slots_used: int = ProfessionDB.get_learned_count()
+	var total_crafts: int = ProfessionDB.get_craft_ids().size()
 	var slot_label: Label = Label.new()
-	slot_label.text = "Основных профессий: %d из %d" % [slots_used, ProfessionDB.MAX_ACTIVE]
+	if slots_used >= total_crafts:
+		slot_label.text = "Все ремёсла изучены (%d из %d)" % [slots_used, total_crafts]
+	else:
+		slot_label.text = "Изучено ремёсел: %d из %d" % [slots_used, total_crafts]
 	slot_label.add_theme_font_size_override("font_size", 14)
 	slot_label.modulate = Color(0.42, 0.34, 0.26)
 	learned_col.add_child(slot_label)
 
 	if slots_used == 0:
 		var none: Label = Label.new()
-		none.text = "Пока ничего не изучено. Поговорите с мастером (ПКМ по жителю) — в диалоге есть кнопка «Обучиться», или нажмите ПКМ по мастеру."
+		none.text = "Пока ничего не изучено."
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		none.add_theme_font_size_override("font_size", 13)
 		none.modulate = Color(0.42, 0.34, 0.26)
@@ -362,9 +366,9 @@ func _build_profession_card(profession_id: StringName) -> Control:
 	row.add_child(name_label)
 
 	var state: Label = Label.new()
-	state.text = "изучено" if learned else "не изучено"
+	state.text = "изучено"
 	state.add_theme_font_size_override("font_size", 13)
-	state.modulate = Color(0.16, 0.45, 0.18) if learned else Color(0.62, 0.20, 0.14)
+	state.modulate = Color(0.16, 0.45, 0.18)
 	row.add_child(state)
 
 	var desc: Label = Label.new()
@@ -398,13 +402,6 @@ func _build_profession_card(profession_id: StringName) -> Control:
 		lvl_label.add_theme_font_size_override("font_size", 13)
 		lvl_label.modulate = Color(0.16, 0.45, 0.18)
 		vbox.add_child(lvl_label)
-	else:
-		var reason: Label = Label.new()
-		reason.text = "Мастер: %s — ПКМ по жителю → «Обучиться»" % ProfessionDB.get_trainer_name(id_str)
-		reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		reason.add_theme_font_size_override("font_size", 12)
-		reason.modulate = Color(0.50, 0.32, 0.06)
-		vbox.add_child(reason)
 
 	return card
 

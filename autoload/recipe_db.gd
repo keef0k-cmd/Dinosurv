@@ -173,19 +173,16 @@ func get_hand_tabs(learned_ids: Array = []) -> Array:
 
 
 ## Вкладки окна крафта у станции. Как в WoW 3.3.5: «Обычные» и отдельная вкладка на каждое
-## ремесло, у которого есть рецепты на этой станции. Ремёсла, которые игрок не изучил,
-## показываются серой (закрытой) вкладкой — чтобы он знал, куда идти учиться.
+## ремесло, у которого есть рецепты на этой станции. Все 8 ремёсел изучены с начала игры,
+## поэтому вкладки всегда открыты (locked = false; поле оставлено для совместимости).
 ## Возвращает [{"id": "", "title": "Обычные", "locked": false}, …].
-func get_station_tabs(station_id: String, learned_ids: Array = []) -> Array:
+func get_station_tabs(station_id: String, _learned_ids: Array = []) -> Array:
 	var tabs: Array = []
 	var station_key: String = normalize_station(station_id)
 	if not get_at_station(station_key, "").is_empty():
 		tabs.append({"id": "", "title": "Обычные", "locked": false})
 	if ProfessionDB == null:
 		return tabs
-	var learned: Dictionary = {}
-	for raw in learned_ids:
-		learned[String(raw)] = true
 	var seen: Dictionary = {}
 	for r in _recipes:
 		if String(r.get("station", "hand")) != station_key:
@@ -196,11 +193,10 @@ func get_station_tabs(station_id: String, learned_ids: Array = []) -> Array:
 		seen[pid] = true
 		if not ProfessionDB.is_main_profession(pid):
 			continue
-		var known: bool = learned.has(pid)
 		tabs.append({
 			"id": pid,
-			"title": ProfessionDB.get_profession_name(pid) if known else "%s (не изучено)" % ProfessionDB.get_profession_name(pid),
-			"locked": not known,
+			"title": ProfessionDB.get_profession_name(pid),
+			"locked": false,
 		})
 	return tabs
 

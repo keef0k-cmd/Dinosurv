@@ -13,6 +13,9 @@ extends CanvasLayer
 const LAYER: int = 19
 ## Сколько отношения даёт подаренная еда.
 const GIFT_ATTITUDE: int = 8
+## Обучать ремёслам у мастеров больше не нужно: все 8 ремёсел изучены с начала игры.
+## Блок «Профессии» (Обучиться/Забыть) выключен, «Передать знание» жителям остался.
+const TRAINING_ENABLED: bool = false
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -179,23 +182,25 @@ func _build_ui() -> void:
 	vbox.add_child(_quest_box)
 
 	# Обучение ремёслам: этот житель — мастер своей профессии.
-	_train_title = Label.new()
-	_train_title.text = "Профессии"
-	_train_title.add_theme_font_size_override("font_size", 17)
-	_train_title.modulate = Color(0.50, 0.32, 0.06)
-	_train_title.visible = false
-	vbox.add_child(_train_title)
+	# Все ремёсла изучены с начала игры (TRAINING_ENABLED = false) — блок не показываем.
+	if TRAINING_ENABLED:
+		_train_title = Label.new()
+		_train_title.text = "Профессии"
+		_train_title.add_theme_font_size_override("font_size", 17)
+		_train_title.modulate = Color(0.50, 0.32, 0.06)
+		_train_title.visible = false
+		vbox.add_child(_train_title)
 
-	_train_box = VBoxContainer.new()
-	_train_box.add_theme_constant_override("separation", 6)
-	vbox.add_child(_train_box)
+		_train_box = VBoxContainer.new()
+		_train_box.add_theme_constant_override("separation", 6)
+		vbox.add_child(_train_box)
 
-	_train_hint = Label.new()
-	_train_hint.text = ""
-	_train_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_train_hint.add_theme_font_size_override("font_size", 14)
-	_train_hint.modulate = Color(0.42, 0.34, 0.26)
-	vbox.add_child(_train_hint)
+		_train_hint = Label.new()
+		_train_hint.text = ""
+		_train_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_train_hint.add_theme_font_size_override("font_size", 14)
+		_train_hint.modulate = Color(0.42, 0.34, 0.26)
+		vbox.add_child(_train_hint)
 
 	# Передача знаний: игрок учит жителя своей профессии.
 	# Сами жители профессиям не учатся — только от игрока.
@@ -445,6 +450,10 @@ func _get_trainer_npc_id() -> String:
 func _refresh_training() -> void:
 	if _train_box == null:
 		return
+	if not TRAINING_ENABLED:
+		_train_title.visible = false
+		_train_hint.visible = false
+		return
 	for child in _train_box.get_children():
 		_train_box.remove_child(child)
 		child.queue_free()
@@ -488,7 +497,7 @@ func _refresh_training() -> void:
 				for lid in learned:
 					names.append("%s %d/%d" % [ProfessionDB.get_profession_name(lid), ProfessionDB.get_skill(lid), ProfessionDB.MAX_SKILL])
 				learned_text = ", ".join(names)
-			var hint: String = "Ваши профессии: %s. Основных можно знать не больше %d." % [learned_text, ProfessionDB.MAX_ACTIVE]
+			var hint: String = "Ваши профессии: %s." % learned_text
 			if not hint_parts.is_empty():
 				hint += "\n" + "; ".join(hint_parts)
 			_train_hint.text = hint
@@ -517,7 +526,7 @@ func _on_forget_pressed(profession_id: String) -> void:
 	if ProfessionDB == null:
 		return
 	if ProfessionDB.forget(profession_id):
-		_speech_label.text = "Вы забыли профессию: %s. Слот освободился." % ProfessionDB.get_profession_name(profession_id)
+		_speech_label.text = "Вы забыли профессию: %s." % ProfessionDB.get_profession_name(profession_id)
 	_refresh(false)
 
 
