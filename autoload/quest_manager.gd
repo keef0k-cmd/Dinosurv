@@ -922,5 +922,14 @@ func load_save_data(data: Dictionary) -> void:
 	Events.quest_progress.emit("")
 
 
+## Сброс к началу игры: ни одного взятого или сданного задания.
+func reset_for_new_world() -> void:
+	_active.clear()
+	_completed.clear()
+	_progress.clear()
+	_reach_timer = 0.0
+	Events.quest_progress.emit("")
+
+
 func _on_game_loaded(_slot: int) -> void:
 	Events.quest_progress.emit("")

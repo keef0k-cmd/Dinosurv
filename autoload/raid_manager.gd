@@ -665,6 +665,27 @@ func load_save_data(data: Dictionary) -> void:
 	_villagers_lost = 0
 
 
+## Сброс к началу игры: расписание налётов и осад как в первый день.
+func reset_for_new_world() -> void:
+	_clear_raiders()
+	_raid_active = false
+	_siege_active = false
+	_raid_index = 0
+	_siege_index = 0
+	_next_raid_day = first_raid_day
+	_next_siege_day = first_siege_day
+	_waves_left = 0
+	_siege_waves_left = 0
+	_wave_index = 0
+	_siege_wave_index = 0
+	_elapsed = 0.0
+	_siege_elapsed = 0.0
+	_raiders_killed = 0
+	_villagers_lost = 0
+	_siege_burners_spawned = 0
+	_siege_burned_start = 0
+
+
 func _on_game_loaded(_slot: int) -> void:
 	_clear_raiders()
 	_raid_active = false

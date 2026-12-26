@@ -138,7 +138,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _can_open() -> bool:
-	for group in ["storage_panel", "crafting_menu"]:
+	for group in ["storage_panel", "crafting_menu", "pause_menu"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return false

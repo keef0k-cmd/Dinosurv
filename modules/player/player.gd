@@ -282,16 +282,7 @@ func _fill_viewmodel(item_id: StringName) -> void:
 		child.queue_free()
 	if item_id == &"":
 		return
-	# Кулак: маленький кубик кожи — чтобы было видно, что рука есть.
-	var fist: MeshInstance3D = MeshInstance3D.new()
-	var box: BoxMesh = BoxMesh.new()
-	box.size = Vector3(0.12, 0.12, 0.14)
-	fist.mesh = box
-	var fist_mat: StandardMaterial3D = StandardMaterial3D.new()
-	fist_mat.albedo_color = skin_color
-	SurfaceTextures.make_matte(fist_mat)
-	fist.material_override = fist_mat
-	_viewmodel.add_child(fist)
+	# Кулак-кубик не рисуем: в руке только оружие (модель или примитив).
 	# for_player = true: грубый топор берёт свою модель (у NPC остаётся примитив).
 	WeaponVisual.build(item_id, _viewmodel, 0.9, true)
 

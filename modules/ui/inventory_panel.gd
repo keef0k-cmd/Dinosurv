@@ -385,7 +385,7 @@ func get_current_tab() -> int:
 # ---------------------------------------------------------------- Ввод
 
 func _is_other_menu_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel"]:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "pause_menu"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return true

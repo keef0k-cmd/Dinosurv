@@ -208,6 +208,12 @@ func set_hour(hour: float) -> void:
 
 ## Пересчитывает солнце, небо, туман и свет окружения по текущему времени.
 func _apply_lighting() -> void:
+	# После перезапуска мира старые солнце/окружение могли освободиться — ищем в новой сцене.
+	if _sun != null and not is_instance_valid(_sun):
+		_sun = null
+	if _env != null and not is_instance_valid(_env):
+		_env = null
+		_sky_mat = null
 	if _sun == null and _env == null and not _binding:
 		_bind_scene()
 	var h: float = get_hour_float()
@@ -263,6 +269,20 @@ func load_save_data(data: Dictionary) -> void:
 	_last_hour = -1
 	_apply_lighting()
 	Events.notice.emit("Время: %s" % get_full_text())
+
+
+## Сброс к началу игры: день 1, утро (start_hour), свет ищется заново в новой сцене.
+## Старые солнце и окружение забываем: после перезапуска сцены `_apply_lighting`
+## сам найдёт Sun и WorldEnvironment новой сцены.
+func reset_for_new_world() -> void:
+	_day = 1
+	_time_of_day = fposmod(start_hour / 24.0, 1.0)
+	_was_night = is_night()
+	_last_hour = -1
+	_sun = null
+	_env = null
+	_sky_mat = null
+	_binding = false
 
 
 func _on_game_loaded(_slot: int) -> void:

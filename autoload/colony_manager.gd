@@ -43,6 +43,8 @@ var _world_prepared: bool = false
 var _poll_timer: float = 0.0
 var _loaded_from_save: bool = false
 var _begin_attempts: int = 0
+## Сцена, которую перезапускаем ради нового мира: ждём, пока её сменят.
+var _old_scene: Node = null
 
 
 func _ready() -> void:
@@ -66,9 +68,12 @@ func _begin_new_game() -> void:
 		if _world_prepared or _loaded_from_save:
 			return
 		var scene: Node = get_tree().current_scene
-		if scene != null and scene.get_node_or_null("World") != null:
+		# После «Выйти из мира» ждём именно новую сцену, а не старую, которая сейчас закроется.
+		var still_old: bool = _old_scene != null and is_instance_valid(_old_scene) and scene == _old_scene
+		if scene != null and not still_old and scene.get_node_or_null("World") != null:
 			break
 		await get_tree().process_frame
+	_old_scene = null
 	if _world_prepared or _loaded_from_save:
 		return
 	if get_tree().current_scene == null:
@@ -77,6 +82,32 @@ func _begin_new_game() -> void:
 	_spawn_friend()
 	Events.notice.emit("Вы очнулись в незнакомом лесу. Никого и ничего вокруг — только деревья, камни и птицы.")
 	Events.action_failed.emit("Найдите в чаще живого человека и подружитесь с ним")
+
+
+## Сброс к новому миру («Выйти из мира»): всё как при первом запуске игры.
+## Старые «спящие» жители при этом переводятся в менеджере — их убираем,
+## а новый мир собирается заново после перезапуска сцены (`_begin_new_game`).
+func reset_for_new_world() -> void:
+	for entry in _dormant_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node: Node = (entry as Dictionary).get("node") as Node
+		if node != null and is_instance_valid(node):
+			var parent: Node = node.get_parent()
+			if parent != null:
+				parent.remove_child(node)
+			node.queue_free()
+	_dormant_npcs = []
+	_old_scene = get_tree().current_scene if get_tree() != null else null
+	_dormant_village = null
+	_friend = null
+	_world_prepared = false
+	_loaded_from_save = false
+	_stage = Stage.ALONE
+	_center = Vector3.ZERO
+	_poll_timer = 0.0
+	_begin_attempts = 0
+	call_deferred("_begin_new_game")
 
 
 # ---------------------------------------------------------------- Вопросы

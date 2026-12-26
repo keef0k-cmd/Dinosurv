@@ -1,8 +1,7 @@
 extends CanvasLayer
-## HUD: счётчики предметов, прочность инструментов, навыки,
+## HUD: строка деревни и времени, подсказка задания, тревога осады,
 ## полоски потребностей, подсказка взаимодействия и сообщения.
 
-@onready var counter_label: Label = $CounterLabel
 @onready var prompt_label: Label = $PromptLabel
 
 var _player: Actor = null
@@ -14,9 +13,7 @@ var _need_bars: Dictionary = {}
 var _need_labels: Dictionary = {}
 var _need_titles: Dictionary = {}
 
-var _epoch_label: Label = null
-var _epoch_progress_label: Label = null
-var _epoch_refresh_timer: float = 0.0
+var _ui_refresh_timer: float = 0.0
 
 var _village_label: Label = null
 
@@ -27,7 +24,6 @@ var _siege_label: Label = null
 
 
 func _ready() -> void:
-	Events.inventory_changed.connect(_refresh_counters)
 	Events.interact_target_changed.connect(_on_target_changed)
 	Events.action_failed.connect(_on_action_failed)
 	Events.tool_broken.connect(_on_tool_broken)
@@ -36,66 +32,11 @@ func _ready() -> void:
 	Events.epoch_changed.connect(_on_epoch_changed)
 	prompt_label.text = ""
 	_build_message_label()
-	_build_controls_hint()
 	_build_needs_panel()
-	_build_epoch_panel()
 	_build_village_panel()
 	_build_quest_panel()
 	_build_siege_panel()
 	call_deferred("_find_player")
-
-
-## Строка с управлением внизу экрана: новичку не нужно вспоминать клавиши.
-func _build_controls_hint() -> void:
-	var hint: Label = Label.new()
-	hint.text = "WASD — идти · Shift — бег · Пробел — прыжок · ЛКМ — удар · ПКМ — действие · Tab — инвентарь и крафт · H — навыки · J — задания · B — поставить · F — съесть"
-	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 13)
-	hint.add_theme_constant_override("outline_size", 4)
-	hint.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
-	hint.modulate = Color(0.93, 0.95, 0.85)
-	hint.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	hint.offset_left = 20.0
-	hint.offset_right = -20.0
-	hint.offset_top = 4.0
-	hint.offset_bottom = 26.0
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(hint)
-
-
-## Уголок эпохи в правом верхнем углу: название текущей эпохи и что нужно
-## для перехода к следующей. Обновляется и при смене уровня навыка, и по таймеру.
-func _build_epoch_panel() -> void:
-	_epoch_label = Label.new()
-	_epoch_label.anchor_left = 1.0
-	_epoch_label.anchor_right = 1.0
-	_epoch_label.offset_left = -420.0
-	_epoch_label.offset_right = -20.0
-	_epoch_label.offset_top = 32.0
-	_epoch_label.offset_bottom = 60.0
-	_epoch_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_epoch_label.add_theme_font_size_override("font_size", 22)
-	_epoch_label.add_theme_constant_override("outline_size", 5)
-	_epoch_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
-	_epoch_label.add_theme_color_override("font_color", Color(0.98, 0.9, 0.62))
-	_epoch_label.text = "Эпоха: —"
-	add_child(_epoch_label)
-
-	_epoch_progress_label = Label.new()
-	_epoch_progress_label.anchor_left = 1.0
-	_epoch_progress_label.anchor_right = 1.0
-	_epoch_progress_label.offset_left = -520.0
-	_epoch_progress_label.offset_right = -20.0
-	_epoch_progress_label.offset_top = 62.0
-	_epoch_progress_label.offset_bottom = 100.0
-	_epoch_progress_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_epoch_progress_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_epoch_progress_label.add_theme_font_size_override("font_size", 14)
-	_epoch_progress_label.add_theme_constant_override("outline_size", 4)
-	_epoch_progress_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
-	_epoch_progress_label.modulate = Color(0.9, 0.92, 0.88)
-	_epoch_progress_label.text = ""
-	add_child(_epoch_progress_label)
 
 
 ## Тревожная строка осады: видна только когда идёт осада (дикари жгут деревню).
@@ -135,15 +76,15 @@ func _update_siege_ui() -> void:
 
 
 ## Строка о деревне: название, сколько жителей и сколько лежит на складе.
-## Стоит под строкой эпохи в правом верхнем углу, чтобы не мешать подсказке управления.
+## Стоит в правом верхнем углу, под ней — время суток.
 func _build_village_panel() -> void:
 	_village_label = Label.new()
 	_village_label.anchor_left = 1.0
 	_village_label.anchor_right = 1.0
 	_village_label.offset_left = -520.0
 	_village_label.offset_right = -20.0
-	_village_label.offset_top = 104.0
-	_village_label.offset_bottom = 130.0
+	_village_label.offset_top = 14.0
+	_village_label.offset_bottom = 40.0
 	_village_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_village_label.add_theme_font_size_override("font_size", 15)
 	_village_label.add_theme_constant_override("outline_size", 4)
@@ -153,7 +94,7 @@ func _build_village_panel() -> void:
 	add_child(_village_label)
 
 
-## Подсказка по текущему заданию: что делать прямо сейчас. Слева, под счётчиками предметов.
+## Подсказка по текущему заданию: что делать прямо сейчас. Слева, под полосками.
 func _build_quest_panel() -> void:
 	_quest_label = Label.new()
 	_quest_label.anchor_left = 0.0
@@ -161,8 +102,8 @@ func _build_quest_panel() -> void:
 	_quest_label.anchor_top = 0.0
 	_quest_label.offset_left = 20.0
 	_quest_label.offset_right = 420.0
-	_quest_label.offset_top = 260.0
-	_quest_label.offset_bottom = 400.0
+	_quest_label.offset_top = 60.0
+	_quest_label.offset_bottom = 200.0
 	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quest_label.add_theme_font_size_override("font_size", 15)
 	_quest_label.add_theme_constant_override("outline_size", 5)
@@ -220,21 +161,6 @@ func _update_village_ui() -> void:
 			_village_label.text += "  ·  ПОДЖОГ: %d" % burning
 	if WorldClock != null:
 		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
-
-
-func _update_epoch_ui() -> void:
-	if EpochManager == null or _epoch_label == null:
-		return
-	_epoch_label.text = "Эпоха: %s" % EpochManager.get_current_name()
-	if _epoch_progress_label == null:
-		return
-	var skills = null
-	if _player != null and is_instance_valid(_player):
-		skills = _player.skills
-	_epoch_progress_label.text = "%s  ·  сложность крафта ×%.2f" % [
-		EpochManager.get_progress_text(skills),
-		EpochManager.get_craft_difficulty()
-	]
 
 
 func _build_message_label() -> void:
@@ -313,10 +239,9 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
 	_update_needs_ui()
-	_epoch_refresh_timer -= delta
-	if _epoch_refresh_timer <= 0.0:
-		_epoch_refresh_timer = 0.25
-		_update_epoch_ui()
+	_ui_refresh_timer -= delta
+	if _ui_refresh_timer <= 0.0:
+		_ui_refresh_timer = 0.25
 		_update_village_ui()
 		_update_quest_ui()
 		_update_siege_ui()
@@ -344,50 +269,6 @@ func _set_need(key: StringName, value: float, maximum: float) -> void:
 
 func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as Actor
-	_refresh_counters()
-	_update_epoch_ui()
-
-
-func _refresh_counters() -> void:
-	var counts: Dictionary = {}
-	var tool_lines: Array[String] = []
-
-	if _player != null and _player.inventory != null:
-		for slot in _player.inventory.get_slots():
-			var id: StringName = slot["id"]
-			if ItemDB.is_tool(id):
-				var data: Dictionary = slot.get("data", {})
-				var dur: int = int(data.get("durability", 0))
-				var max_dur: int = ItemDB.get_max_durability(id)
-				tool_lines.append("%s  %d/%d" % [ItemDB.get_item_name(id), dur, max_dur])
-			else:
-				var key: String = String(id)
-				counts[key] = int(counts.get(key, 0)) + int(slot["count"])
-
-	var parts: Array[String] = []
-	for id_str in ItemDB.get_all_ids():
-		if counts.has(String(id_str)):
-			parts.append("%s: %d" % [
-				ItemDB.get_item_name(StringName(String(id_str))),
-				int(counts[String(id_str)])
-			])
-
-	var lines: Array[String] = []
-	if not parts.is_empty():
-		lines.append("  ".join(parts))
-	for t in tool_lines:
-		lines.append(t)
-
-	if _player != null and _player.skills != null:
-		var skill_parts: Array[String] = []
-		for id in SkillDB.get_all_ids():
-			var lvl: int = _player.skills.get_level(StringName(String(id)))
-			if lvl > 0:
-				skill_parts.append("%s %d" % [SkillDB.get_skill_name(StringName(String(id))), lvl])
-		if not skill_parts.is_empty():
-			lines.append("Навыки: " + ", ".join(skill_parts))
-
-	counter_label.text = "\n".join(lines)
 
 
 func _on_target_changed(target: Node3D) -> void:
@@ -423,9 +304,7 @@ func _on_tool_broken(item_id: StringName) -> void:
 
 func _on_skill_level_changed(skill_id: StringName, level: int) -> void:
 	_show_message("Навык повышен: %s — уровень %d" % [SkillDB.get_skill_name(skill_id), level], Color(0.8, 1.0, 0.75))
-	_update_epoch_ui()
 
 
 func _on_epoch_changed(_epoch_id: String, _epoch_index: int, epoch_name: String) -> void:
-	_update_epoch_ui()
 	_show_message("Новая эпоха: %s" % epoch_name, Color(1.0, 0.88, 0.5))
