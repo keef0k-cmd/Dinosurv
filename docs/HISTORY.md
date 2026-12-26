@@ -23,6 +23,15 @@
 
 # 1. История этапов (новые сверху)
 
+## Звук 0r — подготовка: папки и список файлов (26.12.2026)
+
+- Решено: звуки берём из свободных библиотек (Kenney, OpenGameArt, Freesound CC0, Pixabay, sfxr.me),
+  не синтезируем в коде. Налёт/осада и их звук — отложены до слова пользователя.
+- Созданы `assets/audio/README.txt` (где качать и как называть), `assets/audio/sfx/README.txt`
+  (список ключей эффектов), `assets/audio/music/README.txt`, `assets/audio/SOURCES.txt` (источники).
+- Имя файла = ключ звука (`.ogg` или `.wav`), код подхватит файлы по имени; кода звука пока нет.
+- Следующее: пользователь кладёт файлы → `--import` → автозагрузка Audio + шины SFX/Music → раздел 0r.
+
 ## 0q. Текстуры на блоках
 
 - `modules/building/block.gd`: в конце `_ready()` (после групп `water_source`/`trap`) —
@@ -613,4 +622,4 @@ res://
 │ ├── ui/ hud, hotbar, inventorypanel, storagepanel, crosshair, skills_panel,
 │ │ dialogpanel, tradepanel, questpanel, pausemenu, ui_theme.gd
 │ └── savesystem/ savemanager.gd
-└── assets/ textures/ (6 пар albedo/normal), models/caveman/, models/stone_axe/, ui/cozy/ (17)
+└── assets/ audio/ (sfx/, music/, README и SOURCES; файлов пока нет), textures/ (6 пар albedo/normal), models/caveman/, models/stone_axe/, ui/cozy/ (17)
