@@ -72,7 +72,7 @@ func _simulate(dt: float) -> void:
 	hunger = clampf(hunger - hunger_drain_per_second * hunger_mult * dt, 0.0, max_hunger)
 	thirst = clampf(thirst - thirst_drain_per_second * dt, 0.0, max_thirst)
 
-	if _is_near_lit_campfire():
+	if _is_near_heat_source():
 		warmth = clampf(warmth + campfire_warmth_gain * dt, 0.0, max_warmth)
 	else:
 		warmth = clampf(warmth - warmth_drain_per_second * dt, 0.0, max_warmth)
@@ -97,10 +97,12 @@ func _simulate(dt: float) -> void:
 		_die()
 
 
-func _is_near_lit_campfire() -> bool:
+## Тепло: горящий костёр или шалаш рядом.
+func _is_near_heat_source() -> bool:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return false
+	var self_pos: Vector3 = (get_parent() as Node3D).global_position
 	for node in tree.get_nodes_in_group("campfire"):
 		if not is_instance_valid(node):
 			continue
@@ -109,7 +111,15 @@ func _is_near_lit_campfire() -> bool:
 		var radius: float = 6.0
 		if node.has_method("get_heat_radius"):
 			radius = float(node.get_heat_radius())
-		if (get_parent() as Node3D).global_position.distance_to(node.global_position) <= radius:
+		if self_pos.distance_to(node.global_position) <= radius:
+			return true
+	for node in tree.get_nodes_in_group("shelter"):
+		if not is_instance_valid(node):
+			continue
+		var shelter_radius: float = 4.0
+		if node.has_method("get_heat_radius"):
+			shelter_radius = float(node.get_heat_radius())
+		if self_pos.distance_to(node.global_position) <= shelter_radius:
 			return true
 	return false
 

@@ -15,15 +15,63 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0r** (звук). Headless чист; `_check_tmp` звука 38/38 (ключи, вариации, тишина без файла,
-шины, петля костра с радиусом). В F5 не проверялось. До него — **0q** (текстуры на блоках): `_check_tmp` блоков
+Последний этап — **0s** (шалаш: рецепт каменного века, тепло и сон). Headless чист; `_check_tmp` 56/56 (предмет,
+рецепт, крафт 8/4/3, сцена `Shelter` с 2 коллизиями и 11 мешами, тепло 2/4/4.2 м, день/ночь, сон до 07:00,
+сохранение в `dynamic_nodes`). В F5 не проверялось. До него — **0r** (звук): `_check_tmp` 38/38 (ключи, вариации,
+тишина без файла, шины, петля костра с радиусом). До него — **0q** (текстуры на блоках): `_check_tmp` блоков
 wall 11/11, fence 7/7, door 8/8, stairs 11/11, trough 6/7 (вода без текстуры), trap 1/11 (основание).
-Текущие счётчики: предметов 122, рецептов 110 видимых (+1 скрытый `house_plot`), заданий 24,
+Текущие счётчики: предметов 123, рецептов 111 видимых (+1 скрытый `house_plot`), заданий 24,
 навыков 9, профессий 14, зверей 9, видов НПС 10, объектов мира 6950.
 
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0s. Шалаш: рецепт каменного века, укрытие (тепло + сон) (26.12.2026)
+
+**Решено с пользователем.** Шалаш — укрытие: тепло рядом (warmth растёт) и ночной сон (ПКМ, дрова не нужны).
+Рецепт виден игроку в каменном веке; `player.gd`, `block.gd`, `village.gd` (`huts_enabled=false`), `house_plot`
+не трогались — путь обычного `placeable` работает без правок.
+
+**Файлы.** Новые `modules/building/shelter.gd` (`class_name Shelter extends Interactable`) и `modules/building/shelter.tscn`
+(`[gd_scene format=3 uid="uid://bs3x7k2m9vq4n"]`, `StaticBody3D "Shelter"` + скрипт); `core/components/needs_component.gd`;
+`data/items/items_data.gd`; `data/recipes/recipes_data.gd`.
+
+**`Shelter`.** `@export var heat_radius: float = 4.0`, `get_heat_radius()`. `_ready()`: `display_name = "Шалаш"` (если пуст
+или «Объект»), `super._ready()`, группа `shelter`, `_build_visual()`. Своего состояния нет — `get_save_data()` не
+переопределяется (как у блоков, `{}`), звука нет. `can_sleep_here()` — только при `WorldClock.is_night()` (21:00–5:00).
+`get_interaction_prompt()`: ночью «ПКМ — спать до утра в шалаше (%s)», днём «Шалаш. Спать в нём можно ночью».
+`_on_interact(actor)`: только участник группы `player`; днём — `Events.action_failed.emit("Ещё рано спать")`;
+ночью `_sleep_until_morning(actor)` (как у `campfire.gd`): `WorldClock.sleep_until_morning()`, heal до max,
+голод −12, жажда −15, тепло = max, `add_xp(&"survival", 6.0)`, `Events.player_slept.emit(hours)`,
+notice «Вы поспали в шалаше %d ч. Здоровье восстановлено.».
+
+**Визуал (`_build_visual()`, кодом, без бликов — `SurfaceTextures.make_matte`).** Конёк (цилиндр r 0.07 h 2.8,
+`rotation_degrees (0,0,90)`, y 2.0, `#7A4B22`); 6 наклонных жердей (x ∈ [-1.05, 0, 1.05], side ±1: низ `(x, 0, 1.15*side)`
+→ верх `(x*0.85, 2.0, 0)`, r 0.055, `#8B5A2B` / `#7A4B22`); два ската «травы» (`Vector3(2.7, 0.08, 2.31)`,
+`slope = atan2(2.0, 1.15)`, центр `(0, 1.025, ±0.618)`, `rotation.x = ±slope`, `#5E6B3A`); коньковая трава
+`(0, 2.07, 0)` `(2.8, 0.1, 0.36)` `#6B6F3A`; подстилка `(0, 0.03, 0)` `(2.1, 0.06, 1.1)` `#8A7A3D`. Итого 11 мешей в `Visual`.
+Коллизии: два `CollisionShape3D` c `BoxShape3D (2.7, 0.12, 2.31)` в `(0, 1.0, ±0.618)` с `rotation.x = ±slope`.
+
+**Данные.** Предмет `"shelter"`: `name` «Шалаш», `type` `placeable`, `stack` 1, `price` 10, `place_scene`
+`res://modules/building/shelter.tscn`, описание с подсказкой (B — поставить, ПКМ — поспать ночью). Рецепт `"shelter"`:
+`name` «Шалаш», `era` `stone_age`, `group` «Постройки и станции», `output` `shelter` ×1, `inputs` `sticks 8, vine 4, herb 3`,
+`station` `hand`, `requires_skills`/`requires_tool` пустые, `xp` `survival 10.0, building 3.0`, `work_steps` 5, `difficulty` 1.0;
+вставлен после `campfire`, перед секцией «КАМЕННЫЙ ВЕК».
+
+**Тепло (`needs_component.gd`).** `_is_near_lit_campfire()` переименована в `_is_near_heat_source()`; `self_pos`
+вычисляется один раз; к циклу по группе `campfire` (`is_lit`, радиус `get_heat_radius()` или 6.0) добавлен цикл по группе
+`shelter` (без `is_lit`, радиус `get_heat_radius()` или 4.0, переменная `shelter_radius`).
+
+**Проверка.** `--headless --import` ERR 0; `--headless --quit-after 300` ERR 0 байт (4 эпохи, 123 предмета, 9 навыков,
+111 рецептов, 14 профессий, 9 существ, 10 жителей, 24 задания). Временный `_check_tmp` (удалён) 56/56: предмет и сцена,
+рецепт и крафт (без ресурсов — «Не хватает», с 8/4/3 — `can_craft`/`craft` → 1 шалаш, ресурсы списаны), группы
+`interactable`/`saveable`/`shelter`, `heat_radius 4.0`, пустой `get_save_data`, 2 коллизии, 11 мешей; тепло: 2 м растёт,
+4 м растёт, 4.2 м падает, `_is_near_heat_source` true внутри / false снаружи; день 10:00 — спать нельзя, промпт дневной,
+ПКМ → «Ещё рано спать», время не сдвинулось; ночь 22:00 — `can_sleep_here`, промпт, `interact` → `player_slept` > 0,
+07:00, health 100, тепло max, голод −12, жажда −15; не-игрок не спит; `SaveManager.save_game(9)` → шалаш в `dynamic_nodes`
+с позицией (600, 600) и `data`-словарём, слот удалён; после `queue_free` шалаша источник пропал и warmth падает.
+Повторный `--quit-after 300` после удаления `_check_tmp`: ERR 0 байт. В F5 не проверялось.
 
 ## 0r. Звук: автозагрузка Audio, шины, костёр с радиусом (26.12.2026)
 

@@ -133,6 +133,20 @@ func get_recipes() -> Array:
 			"work_steps": 5,
 			"difficulty": 1.0,
 		},
+		{
+			"id": "shelter",
+			"name": "Шалаш",
+			"era": "stone_age",
+			"group": "Постройки и станции",
+			"output": {"item": "shelter", "count": 1},
+			"inputs": {"sticks": 8, "vine": 4, "herb": 3},
+			"station": "hand",
+			"requires_skills": {},
+			"requires_tool": {},
+			"xp": {"survival": 10.0, "building": 3.0},
+			"work_steps": 5,
+			"difficulty": 1.0,
+		},
 		# ============================================================ КАМЕННЫЙ ВЕК: первая эпоха (подробно)
 		# Всё, что новичок держит в руках в первые игровые дни. Здесь же — запас
 		# рецептов «на вырост» (кости, кремень, жир, сушилка, лампа).

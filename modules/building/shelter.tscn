@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://bs3x7k2m9vq4n"]
+
+[ext_resource type="Script" path="res://modules/building/shelter.gd" id="1_sheltr"]
+
+[node name="Shelter" type="StaticBody3D" unique_id=1845320713]
+script = ExtResource("1_sheltr")
