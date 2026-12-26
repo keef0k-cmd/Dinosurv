@@ -90,6 +90,11 @@ func _load_recipes() -> void:
 		r["profession"] = String(r.get("profession", ""))
 		r["prof_skill"] = maxi(0, int(r.get("prof_skill", 0)))
 		r["prof_xp"] = maxf(0.0, float(r.get("prof_xp", 0.0)))
+		# Скрытый рецепт (hidden: true) — временно убран из игры: не показывается в окнах,
+		# не крафтится. Вернуть — снять поле у рецепта.
+		r["hidden"] = bool(r.get("hidden", false))
+		if bool(r["hidden"]):
+			continue
 
 		_recipes.append(r)
 		_by_id[rid] = r

@@ -24,6 +24,10 @@ const HUT_FIRE_SCRIPT: String = "res://modules/village/hut_fire.gd"
 @export var depot_offset: Vector3 = Vector3(4.6, 0.0, 3.2)
 @export var depot_capacity: int = 36
 
+## ВРЕМЕННО (этап «домики убрать»): хижины не строятся и не горят, дома по проекту
+## недоступны, спальных мест нет (жители отдыхают у костра), поселенцы не приходят.
+## Вернуть дома — поставить huts_enabled = true (и "hidden": false у рецепта house_plot).
+@export var huts_enabled: bool = false
 @export_group("Осада и дома")
 ## Сколько секунд горит подожжённая хижина, прежде чем сгорит (игроку — 3 нажатия ПКМ).
 @export var hut_burn_time: float = 45.0
@@ -184,6 +188,9 @@ func _apply_growth_plan(e: int) -> Array:
 	var counts: Array = [0, 0, 0]
 	if plan.is_empty():
 		return counts
+	if not huts_enabled:
+		# Домики временно убраны: рост даёт только станции и жителей.
+		plan["huts"] = []
 	for raw_off in (plan.get("huts", []) as Array):
 		var off: Vector3 = raw_off
 		if _add_hut(off):
@@ -231,6 +238,8 @@ func _grow_to(epoch_index: int, announce: bool) -> void:
 
 
 func _add_hut(offset: Vector3) -> bool:
+	if not huts_enabled:
+		return false
 	for z in _huts:
 		if is_instance_valid(z) and (z as Node3D).position.distance_to(offset) < 2.0:
 			return false
@@ -434,6 +443,8 @@ func _process_house_and_rebuild(delta: float) -> void:
 
 ## Придёт ли в деревню новый житель прямо сейчас (есть свободные спальные места).
 func can_accept_settler() -> bool:
+	if not huts_enabled:
+		return false
 	return get_total_beds() > _count_tribe_residents()
 
 
@@ -483,7 +494,7 @@ func _try_settler_join() -> bool:
 
 ## После загрузки вернуть поселенцев в их дома (если их ещё нет в мире).
 func _restore_settlers() -> void:
-	if get_tree() == null:
+	if not huts_enabled or get_tree() == null:
 		return
 	var existing: Dictionary = {}
 	for node in get_tree().get_nodes_in_group("npc"):
@@ -522,6 +533,8 @@ func get_houses_built() -> int:
 
 ## Можно ли поставить дом в этой точке мира (рядом с деревней и не вплотную к другим).
 func can_build_house_at(world_pos: Vector3) -> bool:
+	if not huts_enabled:
+		return false
 	var center: Vector3 = get_center()
 	var d: Vector2 = Vector2(world_pos.x - center.x, world_pos.z - center.z)
 	if d.length() > house_build_radius or d.length() < 3.0:
@@ -619,6 +632,8 @@ func get_huts() -> Array:
 
 ## Сколько всего спальных мест в деревне.
 func get_total_beds() -> int:
+	if not huts_enabled:
+		return 0
 	return _huts.size() * maxi(1, hut_beds)
 
 
@@ -770,6 +785,8 @@ func _build_depot() -> void:
 func _build_huts() -> void:
 	_huts.clear()
 	_sleep_assign.clear()
+	if not huts_enabled:
+		return
 	for i in range(hut_offsets.size()):
 		var offset: Vector3 = hut_offsets[i]
 		var hut: StaticBody3D = StaticBody3D.new()

@@ -784,7 +784,7 @@ func _update_ghost() -> void:
 	# Дом по проекту ставит деревня, поэтому зелёный призрак — если она разрешает место.
 	if _place_valid and _find_placeable_item() == &"house_plot":
 		var village: Node = get_tree().get_first_node_in_group("village")
-		if village == null or not is_instance_valid(village) or not village.has_method("can_build_house_at"):
+		if not _huts_available() or village == null or not is_instance_valid(village) or not village.has_method("can_build_house_at"):
 			_place_valid = false
 		elif not bool(village.call("can_build_house_at", Vector3(point.x, 0.0, point.z))):
 			_place_valid = false
@@ -839,7 +839,12 @@ func _try_place() -> void:
 
 ## Поставить дом по проекту (house_plot): только рядом с деревней (village.gd::build_house_at).
 ## Дом даёт новые спальные места, и в нём может поселиться новый житель.
+## Сейчас домики временно убраны (village.huts_enabled = false, рецепт скрыт).
 func _place_house_project() -> void:
+	if not _huts_available():
+		Events.action_failed.emit("Дома пока недоступны")
+		_cancel_placing()
+		return
 	var village: Node = get_tree().get_first_node_in_group("village")
 	if village == null or not is_instance_valid(village) or not village.has_method("build_house_at"):
 		Events.action_failed.emit("Дом можно поставить только в деревне")
@@ -856,6 +861,14 @@ func _place_house_project() -> void:
 	add_xp(&"building", 6.0)
 	if _find_placeable_item() == &"":
 		_cancel_placing()
+
+
+## Доступны ли домики (village.huts_enabled; пока временно выключены).
+func _huts_available() -> bool:
+	var village: Node = get_tree().get_first_node_in_group("village")
+	if village == null or not is_instance_valid(village):
+		return false
+	return village.get("huts_enabled") == true
 
 
 # ---------------------------------------------------------------- Смерть и возрождение

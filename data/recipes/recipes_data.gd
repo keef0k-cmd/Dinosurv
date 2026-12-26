@@ -1016,6 +1016,7 @@ func get_recipes() -> Array:
 			"era": "tribal",
 			"profession": "carpentry",
 			"prof_skill": 100,
+			"hidden": true,
 			"output": {"item": "house_plot", "count": 1},
 			"inputs": {"leather": 1, "charcoal": 1, "plank": 2},
 			"station": "workshop",
