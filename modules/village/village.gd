@@ -9,13 +9,39 @@ extends Node3D
 ## Деревня просит спавнер ресурсов не ставить деревья на своей территории
 ## (группа keep_clear + get_clear_radius()).
 ##
+## Осада: во время осады дикари поджигают хижины (hut_fire.gd). Игрок или жители тушат
+## пожар; не успели — хижина сгорает и через несколько дней отстраивается заново.
+## Дом по проекту: игрок ПКМ по «Проекту дома» (house_plot) ставит новый дом-жилище
+## (только рядом с деревней) — это ещё 2 спальных места и, если места есть, новый житель.
+##
 ## Сохранение: деревня статическая, SaveManager сохраняет её по пути в сцене.
+
+const HUT_FIRE_SCRIPT: String = "res://modules/village/hut_fire.gd"
 
 @export_group("Деревня")
 @export var village_name: String = "Племя у Большой скалы"
 @export var village_radius: float = 13.0
 @export var depot_offset: Vector3 = Vector3(4.6, 0.0, 3.2)
 @export var depot_capacity: int = 36
+
+@export_group("Осада и дома")
+## Сколько секунд горит подожжённая хижина, прежде чем сгорит (игроку — 3 нажатия ПКМ).
+@export var hut_burn_time: float = 45.0
+## Через сколько секунд после осады сгоревшая хижина отстраивается сама.
+@export var rebuild_delay: float = 40.0
+## Радиус, в котором можно поставить дом по проекту (от центра деревни).
+@export var house_build_radius: float = 26.0
+## Как часто (секунд) новый дом может приводить нового жителя (проверка, есть ли место).
+@export var resident_join_interval: float = 12.0
+## Виды и имена новых жителей, которые приходят в поставленный дом (по кругу).
+@export var settler_kinds: Array = [
+	{"npc_id": "caveman", "job": "gatherer"},
+	{"npc_id": "caveman_hunter", "job": "hunter"},
+	{"npc_id": "tribesman", "job": "worker"},
+]
+@export var settler_names: Array[String] = [
+	"Ветер", "Огонёк", "Скала", "Тень", "Ласка", "Корень", "Уголёк", "Быстрый", "Сова", "Бобр",
+]
 
 @export_group("Постройки")
 ## Где стоят жилища относительно центра деревни.
@@ -53,10 +79,23 @@ var _sleep_assign: Dictionary = {}
 var _stations: Array = []
 var _grown_stations: Array = []
 var _epoch_listener: bool = false
+## Что сгорело в осаде и ждёт отстройки: {"offset": Vector3, "timer": float}.
+var _burned: Array = []
+## Счётчики для осады и домов.
+var _fires_today: int = 0
+var _huts_burned_total: int = 0
+var _huts_rebuilt_total: int = 0
+var _houses_built: int = 0
+var _settler_join_timer: float = 0.0
+var _settler_index: int = 0
+## Поселенцы, пришедшие в новые дома: {"npc_id", "name", "job", "offset": Vector3}.
+var _settlers: Array = []
 
 
 func _enter_tree() -> void:
 	add_to_group("keep_clear")
+	# Деревня сохраняется как статический объект сцены (SaveManager: статические "saveable").
+	add_to_group("saveable")
 
 
 func _ready() -> void:
@@ -90,6 +129,10 @@ func _on_game_loaded(_slot: int) -> void:
 		var idx: int = EpochManager.get_current_index()
 		if idx > grown_epoch:
 			_grow_to(idx, false)
+	# После загрузки (в т.ч. с нуля) добираем то, что деревня получила с ростом и домами:
+	# станции, жителей, поселенцев. Уже стоящие на месте не дублируются.
+	_ensure_grown_content()
+	_restore_settlers()
 
 
 # ---------------------------------------------------------------- Рост деревни
@@ -134,31 +177,48 @@ func _growth_plan(epoch_index: int) -> Dictionary:
 	return {}
 
 
+## Добавить в деревню то, что положено за эпоху e (жилища, станции, жителей).
+## Возвращает [жилищ, станций, жителей]; уже стоящее на месте пропускается.
+func _apply_growth_plan(e: int) -> Array:
+	var plan: Dictionary = _growth_plan(e)
+	var counts: Array = [0, 0, 0]
+	if plan.is_empty():
+		return counts
+	for raw_off in (plan.get("huts", []) as Array):
+		var off: Vector3 = raw_off
+		if _add_hut(off):
+			counts[0] = int(counts[0]) + 1
+	for raw_slot in (plan.get("stations", []) as Array):
+		if typeof(raw_slot) != TYPE_DICTIONARY:
+			continue
+		if _add_station(raw_slot as Dictionary):
+			counts[1] = int(counts[1]) + 1
+	for raw_res in (plan.get("residents", []) as Array):
+		if typeof(raw_res) != TYPE_DICTIONARY:
+			continue
+		if _add_resident(raw_res as Dictionary):
+			counts[2] = int(counts[2]) + 1
+	# Расширяем радиус деревни под новые постройки.
+	village_radius = maxf(village_radius, 15.0 + float(e) * 1.5)
+	return counts
+
+
+## После загрузки: станции и жители, которые появлялись с ростом (если их ещё нет).
+func _ensure_grown_content() -> void:
+	for e in range(1, grown_epoch + 1):
+		_apply_growth_plan(e)
+
+
 ## Вырастить деревню до указанной эпохи. announce — показать сообщение игроку.
 func _grow_to(epoch_index: int, announce: bool) -> void:
 	var added_huts: int = 0
 	var added_stations: int = 0
 	var added_residents: int = 0
 	for e in range(grown_epoch + 1, epoch_index + 1):
-		var plan: Dictionary = _growth_plan(e)
-		if plan.is_empty():
-			continue
-		for raw_off in (plan.get("huts", []) as Array):
-			var off: Vector3 = raw_off
-			if _add_hut(off):
-				added_huts += 1
-		for raw_slot in (plan.get("stations", []) as Array):
-			if typeof(raw_slot) != TYPE_DICTIONARY:
-				continue
-			if _add_station(raw_slot as Dictionary):
-				added_stations += 1
-		for raw_res in (plan.get("residents", []) as Array):
-			if typeof(raw_res) != TYPE_DICTIONARY:
-				continue
-			if _add_resident(raw_res as Dictionary):
-				added_residents += 1
-		# Расширяем радиус деревни под новые постройки.
-		village_radius = maxf(village_radius, 15.0 + float(e) * 1.5)
+		var counts: Array = _apply_growth_plan(e)
+		added_huts += int(counts[0])
+		added_stations += int(counts[1])
+		added_residents += int(counts[2])
 	grown_epoch = epoch_index
 	if added_huts + added_stations + added_residents <= 0:
 		return
@@ -238,7 +298,8 @@ func _add_resident(info: Dictionary) -> bool:
 	return true
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_process_house_and_rebuild(delta)
 	# Племя следит за огнём: костёр в центре деревни не должен погаснуть.
 	if _campfire == null or not is_instance_valid(_campfire):
 		return
@@ -255,6 +316,250 @@ func _process(_delta: float) -> void:
 		_campfire.set("lit", true)
 		if _campfire.has_method("_update_visual"):
 			_campfire.call("_update_visual")
+
+
+# ---------------------------------------------------------------- Осада: пожары и отстройка
+
+## Поджечь хижину (зовёт RaidManager во время осады). true — загорелась.
+func ignite_hut(hut: Node3D = null) -> bool:
+	if get_tree() == null:
+		return false
+	var target: Node3D = hut
+	if target == null:
+		var alive: Array = []
+		for h in _huts:
+			if not _is_hut_burning(h) and is_instance_valid(h):
+				alive.append(h)
+		if alive.is_empty():
+			return false
+		target = alive[randi() % alive.size()] as Node3D
+	if target == null or not is_instance_valid(target) or _is_hut_burning(target):
+		return false
+	if not ResourceLoader.exists(HUT_FIRE_SCRIPT):
+		return false
+	var fire: Node3D = (load(HUT_FIRE_SCRIPT) as Script).new() as Node3D
+	if fire == null:
+		return false
+	fire.name = "HutFire_%s" % String(target.name)
+	fire.set("village", self)
+	fire.set("hut", target)
+	fire.set("burn_time", hut_burn_time)
+	fire.set("burn_left", hut_burn_time)
+	target.add_child(fire)
+	fire.position = Vector3.ZERO
+	_fires_today += 1
+	Events.hut_caught_fire.emit(target)
+	return true
+
+
+func _is_hut_burning(hut: Node3D) -> bool:
+	if hut == null or not is_instance_valid(hut):
+		return false
+	for child in hut.get_children():
+		if child.is_in_group("hut_fire") and child.get("burning") == true:
+			return true
+	return false
+
+
+## Сколько хижин горит прямо сейчас.
+func get_burning_huts() -> int:
+	var n: int = 0
+	for h in _huts:
+		if _is_hut_burning(h):
+			n += 1
+	return n
+
+
+## Сколько хижин сгорело за всю игру и сколько отстроено.
+func get_burned_total() -> int:
+	return _huts_burned_total
+
+
+func get_rebuilt_total() -> int:
+	return _huts_rebuilt_total
+
+
+## Пожар окончен (зовёт hut_fire.gd). extinguished — потушен, иначе хижина сгорела.
+func on_fire_finished(fire: Node3D, extinguished: bool, by_player: bool) -> void:
+	var hut: Node3D = null
+	if fire != null and is_instance_valid(fire):
+		var h: Variant = fire.get("hut")
+		if h is Node3D:
+			hut = h as Node3D
+		fire.queue_free()
+	if hut == null or not is_instance_valid(hut):
+		return
+	if extinguished:
+		Events.hut_extinguished.emit(hut, by_player)
+		if by_player:
+			Events.notice.emit("Пожар потушен! Хижина спасена.")
+		return
+	# Хижина сгорела: убираем её из деревни и ставим в очередь на отстройку.
+	_huts_burned_total += 1
+	var off: Vector3 = hut.position
+	_huts.erase(hut)
+	_sleep_assign.clear()
+	for child in hut.get_children():
+		if child.is_in_group("hut_fire"):
+			child.queue_free()
+	var parent: Node = hut.get_parent()
+	if parent != null:
+		parent.remove_child(hut)
+	hut.queue_free()
+	_burned.append({"offset": off, "timer": maxf(5.0, rebuild_delay)})
+	Events.hut_burned.emit(hut)
+	Events.notice.emit("Хижина сгорела! Племя отстроит её заново.")
+
+
+func _process_house_and_rebuild(delta: float) -> void:
+	# Отстройка сгоревших хижин.
+	if not _burned.is_empty():
+		for i in range(_burned.size() - 1, -1, -1):
+			var entry: Dictionary = _burned[i]
+			entry["timer"] = float(entry.get("timer", 0.0)) - delta
+			if float(entry["timer"]) > 0.0:
+				continue
+			_burned.remove_at(i)
+			var off: Vector3 = entry.get("offset", Vector3.ZERO)
+			if _add_hut(off):
+				_huts_rebuilt_total += 1
+				Events.notice.emit("Племя отстроило сгоревшую хижину.")
+	# Новый дом (по проекту): если в деревне есть свободные спальные места — приходит новый житель.
+	if _settler_join_timer > 0.0:
+		_settler_join_timer -= delta
+		if _settler_join_timer <= 0.0:
+			_settler_join_timer = 0.0
+			_try_settler_join()
+
+
+## Придёт ли в деревню новый житель прямо сейчас (есть свободные спальные места).
+func can_accept_settler() -> bool:
+	return get_total_beds() > _count_tribe_residents()
+
+
+func _count_tribe_residents() -> int:
+	var n: int = 0
+	if get_tree() == null:
+		return 0
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node) and node.get("faction") == "tribe":
+			n += 1
+	return n
+
+
+func _try_settler_join() -> bool:
+	if not can_accept_settler():
+		return false
+	if settler_kinds.is_empty():
+		return false
+	var kind: Dictionary = settler_kinds[_settler_index % settler_kinds.size()]
+	var nm: String = "Житель"
+	if not settler_names.is_empty():
+		nm = settler_names[_settler_index % settler_names.size()]
+	# Имя не должно повторяться: ищем свободное.
+	if _name_taken(nm):
+		for cand in settler_names:
+			if not _name_taken(cand):
+				nm = cand
+				break
+	_settler_index += 1
+	var info: Dictionary = {
+		"npc_id": String(kind.get("npc_id", "caveman")),
+		"name": nm,
+		"job": String(kind.get("job", "gatherer")),
+		"offset": _free_resident_offset(),
+	}
+	if not _add_resident(info):
+		return false
+	_settlers.append({
+		"npc_id": String(info.get("npc_id", "caveman")),
+		"name": nm,
+		"job": String(info.get("job", "gatherer")),
+		"offset": info.get("offset", Vector3.ZERO),
+	})
+	Events.notice.emit("В деревне новый житель: %s!" % nm)
+	return true
+
+
+## После загрузки вернуть поселенцев в их дома (если их ещё нет в мире).
+func _restore_settlers() -> void:
+	if get_tree() == null:
+		return
+	var existing: Dictionary = {}
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node):
+			existing[String(node.get("display_name"))] = true
+	for raw in _settlers:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw as Dictionary
+		if existing.has(String(info.get("name", ""))):
+			continue
+		_add_resident(info)
+
+
+func _name_taken(nm: String) -> bool:
+	if get_tree() == null:
+		return false
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node) and String(node.get("display_name")) == nm:
+			return true
+	return false
+
+
+func _free_resident_offset() -> Vector3:
+	var ang: float = randf() * TAU
+	var r: float = randf_range(3.0, 6.0)
+	return Vector3(cos(ang) * r, 0.0, sin(ang) * r)
+
+
+# ---------------------------------------------------------------- Дома по проекту
+
+## Сколько домов поставлено по проекту (house_plot).
+func get_houses_built() -> int:
+	return _houses_built
+
+
+## Можно ли поставить дом в этой точке мира (рядом с деревней и не вплотную к другим).
+func can_build_house_at(world_pos: Vector3) -> bool:
+	var center: Vector3 = get_center()
+	var d: Vector2 = Vector2(world_pos.x - center.x, world_pos.z - center.z)
+	if d.length() > house_build_radius or d.length() < 3.0:
+		return false
+	var local: Vector3 = world_pos - global_position
+	local.y = 0.0
+	for hut in _huts:
+		if is_instance_valid(hut) and (hut as Node3D).position.distance_to(local) < 5.5:
+			return false
+	for s in _stations:
+		if is_instance_valid(s) and (s as Node3D).position.distance_to(local) < 3.5:
+			return false
+	if _depot != null and is_instance_valid(_depot) and _depot.position.distance_to(local) < 4.0:
+		return false
+	return true
+
+
+## Поставить новый дом-жилище в точке мира (игрок тратит «Проект дома» — это делает player.gd).
+## true — дом поставлен (плюс 2 спальных места, если есть место — придёт новый житель).
+func build_house_at(world_pos: Vector3) -> bool:
+	if not can_build_house_at(world_pos):
+		return false
+	var off: Vector3 = world_pos - global_position
+	off.y = 0.0
+	if not _add_hut(off):
+		return false
+	_houses_built += 1
+	# Дом сразу даёт место: новый житель придёт через несколько секунд (или при следующей проверке).
+	if _settler_join_timer <= 0.0:
+		_settler_join_timer = resident_join_interval
+	Events.house_built.emit(self, _huts.size())
+	Events.notice.emit("Новый дом построен! Спальных мест: %d" % get_total_beds())
+	return true
+
+
+## Сброс счётчиков осады (новая осада начинается с чистого листа).
+func reset_siege_counters() -> void:
+	_fires_today = 0
 
 
 # ---------------------------------------------------------------- Что есть в деревне
@@ -575,7 +880,37 @@ func _add_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, c
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
-	return {"village": village_name, "radius": village_radius, "grown_epoch": grown_epoch}
+	var burned: Array = []
+	for entry in _burned:
+		var off: Vector3 = entry.get("offset", Vector3.ZERO)
+		burned.append({"offset": [off.x, off.y, off.z], "timer": float(entry.get("timer", 0.0))})
+	var hut_list: Array = []
+	for h in _huts:
+		if is_instance_valid(h):
+			hut_list.append([h.position.x, h.position.y, h.position.z])
+	var settler_list: Array = []
+	for raw_s in _settlers:
+		if typeof(raw_s) != TYPE_DICTIONARY:
+			continue
+		var so: Vector3 = (raw_s as Dictionary).get("offset", Vector3.ZERO)
+		settler_list.append({
+			"npc_id": String((raw_s as Dictionary).get("npc_id", "caveman")),
+			"name": String((raw_s as Dictionary).get("name", "Житель")),
+			"job": String((raw_s as Dictionary).get("job", "gatherer")),
+			"offset": [so.x, so.y, so.z],
+		})
+	return {
+		"settlers": settler_list,
+		"village": village_name,
+		"radius": village_radius,
+		"grown_epoch": grown_epoch,
+		"huts": hut_list,
+		"burned": burned,
+		"huts_burned_total": _huts_burned_total,
+		"huts_rebuilt_total": _huts_rebuilt_total,
+		"houses_built": _houses_built,
+		"settler_index": _settler_index,
+	}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -585,3 +920,42 @@ func load_save_data(data: Dictionary) -> void:
 		village_radius = float(data["radius"])
 	if data.has("grown_epoch"):
 		grown_epoch = clampi(int(data["grown_epoch"]), 0, 3)
+	_settlers.clear()
+	if data.has("settlers") and typeof(data["settlers"]) == TYPE_ARRAY:
+		for raw_s2 in (data["settlers"] as Array):
+			if typeof(raw_s2) != TYPE_DICTIONARY:
+				continue
+			var d2: Dictionary = raw_s2 as Dictionary
+			var sa: Array = d2.get("offset", [0.0, 0.0, 0.0])
+			var so2: Vector3 = Vector3(float(sa[0]), float(sa[1]), float(sa[2])) if sa.size() >= 3 else Vector3.ZERO
+			_settlers.append({
+				"npc_id": String(d2.get("npc_id", "caveman")),
+				"name": String(d2.get("name", "Житель")),
+				"job": String(d2.get("job", "gatherer")),
+				"offset": so2,
+			})
+	_huts_burned_total = int(data.get("huts_burned_total", _huts_burned_total))
+	_huts_rebuilt_total = int(data.get("huts_rebuilt_total", _huts_rebuilt_total))
+	_houses_built = int(data.get("houses_built", _houses_built))
+	_settler_index = int(data.get("settler_index", _settler_index))
+	# Дома, поставленные по проекту (и отстроенные после осады): достраиваем те, которых ещё нет.
+	if data.has("huts") and typeof(data["huts"]) == TYPE_ARRAY:
+		for raw_hut in (data["huts"] as Array):
+			if typeof(raw_hut) != TYPE_ARRAY:
+				continue
+			var ha: Array = raw_hut
+			if ha.size() < 3:
+				continue
+			_add_hut(Vector3(float(ha[0]), float(ha[1]), float(ha[2])))
+	if data.has("burned") and typeof(data["burned"]) == TYPE_ARRAY:
+		_burned.clear()
+		for raw in (data["burned"] as Array):
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			var arr: Array = (raw as Dictionary).get("offset", [0.0, 0.0, 0.0])
+			if arr.size() < 3:
+				continue
+			var off: Vector3 = Vector3(float(arr[0]), float(arr[1]), float(arr[2]))
+			var t: float = float((raw as Dictionary).get("timer", rebuild_delay))
+			# Сгоревшая хижина остаётся в очереди: отстроится через оставшееся время.
+			_burned.append({"offset": off, "timer": maxf(1.0, t)})

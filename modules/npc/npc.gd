@@ -14,7 +14,7 @@ extends Actor
 ## У жителя те же компоненты, что у игрока: InventoryComponent, SkillComponent,
 ## NeedsComponent (их создаёт сцена npc.tscn). Сохранение — через группу saveable.
 
-enum State { IDLE, REST, EAT, WORK, CARRY, DIALOG, FIGHT, FLEE, SLEEP }
+enum State { IDLE, REST, EAT, WORK, CARRY, DIALOG, FIGHT, FLEE, SLEEP, FIREFIGHT }
 
 const ATTITUDE_MIN: int = -100
 const ATTITUDE_MAX: int = 100
@@ -118,6 +118,13 @@ var _quest_marker: Label3D = null
 var _quest_marker_timer: float = 0.0
 var _defend_target: Node3D = null
 var _defend_timer: float = 0.0
+## Осада: налётчик-поджигатель. Идёт к хижине, поджигает её (одну за осаду) и дальше бьётся.
+var raid_burner: bool = false
+var _burn_target: Node3D = null
+var _burn_timer: float = 0.0
+var _burn_done: bool = false
+## Пожар, который тушит житель (узел hut_fire).
+var _fire_target: Node3D = null
 
 
 ## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
@@ -291,6 +298,8 @@ func _update_quest_marker() -> void:
 func _enter_state(new_state: int) -> void:
 	if new_state != State.SLEEP and state == State.SLEEP:
 		_sleep_spot = Vector3.ZERO
+	if new_state != State.FIREFIGHT:
+		_fire_target = null
 	state = new_state
 	if new_state != State.WORK:
 		_work_node = null
@@ -402,6 +411,8 @@ func get_state_name() -> String:
 			return "отдыхает у костра"
 		State.SLEEP:
 			return "спит в хижине"
+		State.FIREFIGHT:
+			return "тушит пожар"
 		State.EAT:
 			return "ест"
 		State.WORK:
@@ -833,6 +844,17 @@ func _think(dt: float) -> void:
 			_enter_state(State.IDLE)
 		return
 
+	# Осада: пожар в деревне. Не стражи бросают дела и бегут тушить (если не в бою).
+	if faction == "tribe" and job != "guard" and state != State.DIALOG and state != State.FIGHT and state != State.FLEE:
+		var fire: Node3D = _find_burning_fire()
+		if fire != null:
+			if state != State.FIREFIGHT or _fire_target != fire:
+				_start_firefight(fire)
+			return
+		if state == State.FIREFIGHT:
+			_fire_target = null
+			_enter_state(State.IDLE)
+
 	# Защита деревни: житель-воин ищет налётчика и вступает в бой.
 	if faction == "tribe" and _raid_nearby():
 		var enemy: Actor = _nearest_raid_enemy()
@@ -896,6 +918,10 @@ func _think(dt: float) -> void:
 		State.SLEEP:
 			# День (ночь прошла) — встаём и идём по делам.
 			_enter_state(State.IDLE)
+		State.FIREFIGHT:
+			if _fire_target == null or not is_instance_valid(_fire_target) or _fire_target.get("burning") != true:
+				_fire_target = null
+				_enter_state(State.IDLE)
 		State.CARRY:
 			if _find_depot() == null or _state_timer <= 0.0:
 				_enter_state(State.IDLE)
@@ -906,6 +932,12 @@ func _think(dt: float) -> void:
 
 
 func _pick_activity() -> void:
+	# 0) Пожар в деревне — тушить.
+	if faction == "tribe" and job != "guard":
+		var fire: Node3D = _find_burning_fire()
+		if fire != null:
+			_start_firefight(fire)
+			return
 	# 1) Голоден и есть еда — поесть.
 	if needs != null and needs.hunger < 28.0 and _has_food():
 		_start_eat()
@@ -956,6 +988,8 @@ func _act(delta: float) -> void:
 			_act_work(delta)
 		State.CARRY:
 			_act_carry(delta)
+		State.FIREFIGHT:
+			_act_firefight(delta)
 
 
 # ---------------------------------------------------------------- Походка и помощники
@@ -1048,6 +1082,30 @@ func _should_rest_at_night() -> bool:
 
 ## Мозги налётчика: бьёт ближайшего врага (жителя племени или игрока), иначе идёт к деревне.
 func _raid_think() -> void:
+	# Поджигатель осады: сначала добегает до хижины и поджигает её (одну за осаду).
+	if raid_burner and not _burn_done:
+		if _burn_target == null or not is_instance_valid(_burn_target):
+			_burn_target = _pick_hut_to_burn()
+			_burn_timer = 2.2
+		if _burn_target != null and is_instance_valid(_burn_target):
+			var d_hut: float = _flat_distance(_burn_target.global_position)
+			if d_hut > 2.6:
+				_face_point(_burn_target.global_position, 0.0)
+				_wander_target = _burn_target.global_position
+				if state == State.FIGHT:
+					_fight_target = null
+					_enter_state(State.IDLE)
+				return
+			# Добежал: поджигатель не отвлекается на драку, пока не подожжёт хижину.
+			if state != State.IDLE:
+				_fight_target = null
+				_enter_state(State.IDLE)
+			_stop(0.0)
+			_burn_timer -= 0.35
+			if _burn_timer <= 0.0:
+				_ignite_burn_target()
+				_burn_done = true
+				_burn_target = null
 	var target: Actor = _find_raid_victim()
 	if target != null:
 		_fight_target = target
@@ -1090,6 +1148,8 @@ func _find_raid_victim() -> Actor:
 
 
 func _raid_goal() -> Vector3:
+	if raid_burner and not _burn_done and _burn_target != null and is_instance_valid(_burn_target):
+		return _burn_target.global_position
 	if raid_target_point.x < 9000.0:
 		return raid_target_point
 	var v: Node3D = _find_village()
@@ -1143,6 +1203,91 @@ func _nearest_lit_campfire(max_dist: float = 40.0) -> Node3D:
 	return best
 
 
+# ---------------------------------------------------------------- Осада: поджоги и тушение
+
+## Хижина, которую поджигатель пойдёт жечь (ближайшая целая и не горящая).
+func _pick_hut_to_burn() -> Node3D:
+	var village: Node3D = _find_village()
+	if village == null or not village.has_method("get_huts"):
+		return null
+	var huts: Array = village.call("get_huts") as Array
+	var best: Node3D = null
+	var best_d: float = INF
+	for h in huts:
+		if not is_instance_valid(h) or not (h is Node3D):
+			continue
+		if _is_node_burning(h as Node3D):
+			continue
+		var d: float = _flat_distance((h as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = h as Node3D
+	return best
+
+
+func _is_node_burning(n: Node3D) -> bool:
+	if n == null or not is_instance_valid(n):
+		return false
+	for child in n.get_children():
+		if child.is_in_group("hut_fire") and child.get("burning") == true:
+			return true
+	return false
+
+
+func _ignite_burn_target() -> void:
+	var village: Node3D = _find_village()
+	if village != null and village.has_method("ignite_hut") and _burn_target != null and is_instance_valid(_burn_target):
+		var ok: Variant = village.call("ignite_hut", _burn_target)
+		if ok == true:
+			Events.notice.emit("%s поджёг хижину!" % display_name)
+
+
+## Ближайший горящий пожар в деревне (группа hut_fire), в пределах 45 м от дома.
+func _find_burning_fire() -> Node3D:
+	if get_tree() == null:
+		return null
+	var best: Node3D = null
+	var best_d: float = 45.0
+	for node in get_tree().get_nodes_in_group("hut_fire"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if node.get("burning") != true:
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node as Node3D
+	return best
+
+
+func _start_firefight(fire: Node3D) -> void:
+	if fire == null or not is_instance_valid(fire):
+		return
+	if state == State.SLEEP:
+		_sleep_spot = Vector3.ZERO
+	if state == State.DIALOG:
+		force_end_dialog_panel()
+		_dialog_partner = null
+	_fire_target = fire
+	_enter_state(State.FIREFIGHT)
+
+
+## Подбежать к огню и заливать его водой (медленнее, чем игрок).
+func _act_firefight(delta: float) -> void:
+	if _fire_target == null or not is_instance_valid(_fire_target) or _fire_target.get("burning") != true:
+		_fire_target = null
+		_enter_state(State.IDLE)
+		return
+	var fp: Vector3 = _fire_target.global_position
+	if _flat_distance(fp) > 2.3:
+		_move_to(fp, delta, 1.15)
+		return
+	_stop(delta)
+	_face_point(fp, delta)
+	if _fire_target.has_method("douse"):
+		_fire_target.call("douse", 0.05 * delta, false)
+
+
 # ---------------------------------------------------------------- Гуляние (IDLE)
 
 func _start_wander() -> void:
@@ -1162,6 +1307,15 @@ func _pick_wander_target() -> void:
 ## Блуждание без дела. Налётчики идут к деревне, а дойдя — кружат вокруг неё.
 func _act_wander(delta: float) -> void:
 	if _is_raid_raider():
+		# Поджигатель осады: идёт к выбранной хижине и стоит у неё, пока не подожжёт.
+		if raid_burner and not _burn_done and _burn_target != null and is_instance_valid(_burn_target):
+			var hp: Vector3 = _burn_target.global_position
+			if _flat_distance(hp) > 2.0:
+				_move_to(hp, delta, 0.9)
+			else:
+				_stop(delta)
+				_face_point(hp, delta)
+			return
 		var goal: Vector3 = _raid_goal()
 		if _flat_distance(goal) > 4.0:
 			_move_to(goal, delta, 0.8)
@@ -1645,6 +1799,9 @@ func _deposit_all(storage: InventoryComponent) -> int:
 			continue
 		if ItemDB.is_weapon(item_id) or ItemDB.is_equipment(item_id):
 			continue
+		# Дома не носят на склад: иначе житель утащил бы проект дома или чужой станок.
+		if item_id == &"house_plot" or ItemDB.is_placeable(item_id):
+			continue
 		var count: int = int(all[id])
 		if count <= 0:
 			continue
@@ -1661,6 +1818,10 @@ func _deposit_all(storage: InventoryComponent) -> int:
 # ---------------------------------------------------------------- Бой (FIGHT)
 
 func _act_fight(delta: float) -> void:
+	# Поджигатель осады, пока не поджёг хижину, не дерётся — идёт к ней (см. _raid_think).
+	if _is_raid_raider() and raid_burner and not _burn_done:
+		_act_wander(delta)
+		return
 	var target: Actor = _fight_target
 	if target != null and (not is_instance_valid(target) or (target.has_method("is_alive") and not bool(target.call("is_alive")))):
 		target = null
@@ -1751,6 +1912,7 @@ func get_save_data() -> Dictionary:
 	data["dexterity"] = dexterity
 	data["wit"] = wit
 	data["professions"] = known_professions.duplicate(true)
+	data["raid_burner"] = raid_burner
 	data["home"] = [_home.x, _home.y, _home.z]
 	if inventory != null:
 		data["inventory"] = inventory.get_save_data()
@@ -1780,6 +1942,8 @@ func load_save_data(data: Dictionary) -> void:
 			var pid: String = String(key)
 			if ProfessionDB == null or ProfessionDB.has_profession_data(pid):
 				known_professions[pid] = clampi(int((data["professions"] as Dictionary)[key]), 1, 300)
+	if data.has("raid_burner"):
+		raid_burner = bool(data["raid_burner"])
 	if data.has("trader"):
 		trader = bool(data["trader"])
 	if data.has("trader_coins"):

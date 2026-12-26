@@ -22,6 +22,8 @@ var _village_label: Label = null
 
 var _quest_label: Label = null
 var _quest_refresh_timer: float = 0.0
+## Тревога осады: «ОСАДА! Горит хижин: 2 — туши пожар (ПКМ)».
+var _siege_label: Label = null
 
 
 func _ready() -> void:
@@ -39,6 +41,7 @@ func _ready() -> void:
 	_build_epoch_panel()
 	_build_village_panel()
 	_build_quest_panel()
+	_build_siege_panel()
 	call_deferred("_find_player")
 
 
@@ -93,6 +96,42 @@ func _build_epoch_panel() -> void:
 	_epoch_progress_label.modulate = Color(0.9, 0.92, 0.88)
 	_epoch_progress_label.text = ""
 	add_child(_epoch_progress_label)
+
+
+## Тревожная строка осады: видна только когда идёт осада (дикари жгут деревню).
+func _build_siege_panel() -> void:
+	_siege_label = Label.new()
+	_siege_label.anchor_left = 0.5
+	_siege_label.anchor_right = 0.5
+	_siege_label.offset_left = -360.0
+	_siege_label.offset_right = 360.0
+	_siege_label.offset_top = 34.0
+	_siege_label.offset_bottom = 62.0
+	_siege_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_siege_label.add_theme_font_size_override("font_size", 22)
+	_siege_label.add_theme_constant_override("outline_size", 6)
+	_siege_label.add_theme_color_override("font_outline_color", Color(0.12, 0.02, 0.02))
+	_siege_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35))
+	_siege_label.text = ""
+	_siege_label.visible = false
+	add_child(_siege_label)
+
+
+func _update_siege_ui() -> void:
+	if _siege_label == null:
+		return
+	if RaidManager == null or not RaidManager.is_siege_active():
+		_siege_label.visible = false
+		return
+	var burning: int = 0
+	var village: Node = get_tree().get_first_node_in_group("village")
+	if village != null and is_instance_valid(village) and village.has_method("get_burning_huts"):
+		burning = int(village.call("get_burning_huts"))
+	if burning > 0:
+		_siege_label.text = "ОСАДА! Горит хижин: %d — туши пожар (ПКМ по огню)!" % burning
+	else:
+		_siege_label.text = "ОСАДА! Дикари идут жечь деревню — бей их!"
+	_siege_label.visible = true
 
 
 ## Строка о деревне: название, сколько жителей и сколько лежит на складе.
@@ -175,6 +214,10 @@ func _update_village_ui() -> void:
 	if village.has_method("get_total_beds"):
 		beds = int(village.call("get_total_beds"))
 	_village_label.text = "%s  ·  жителей племени: %d  ·  жилищ: %d (мест: %d)  ·  на складе: %d" % [title, villagers, huts, beds, stored]
+	if village.has_method("get_burning_huts"):
+		var burning: int = int(village.call("get_burning_huts"))
+		if burning > 0:
+			_village_label.text += "  ·  ПОДЖОГ: %d" % burning
 	if WorldClock != null:
 		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
 
@@ -276,6 +319,7 @@ func _process(delta: float) -> void:
 		_update_epoch_ui()
 		_update_village_ui()
 		_update_quest_ui()
+		_update_siege_ui()
 
 
 func _update_needs_ui() -> void:

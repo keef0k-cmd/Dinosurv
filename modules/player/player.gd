@@ -653,7 +653,7 @@ func use_inventory_slot(index: int) -> void:
 		eat_item(item_id)
 		return
 
-	if ItemDB.is_placeable(item_id):
+	if _is_placeable_any(item_id):
 		equip_slot(index)
 		Events.notice.emit("Выбрано: %s — закройте инвентарь и нажмите B" % ItemDB.get_item_name(item_id))
 		return
@@ -715,15 +715,21 @@ func _eat_food() -> void:
 
 # ---------------------------------------------------------------- Установка объектов
 
+## Что из инвентаря можно поставить клавишей B: обычные постройки и «Проект дома»
+## (house_plot — его ставит не игрок, а деревня рядом с собой: village.gd::build_house_at).
+func _is_placeable_any(item_id: StringName) -> bool:
+	return ItemDB.is_placeable(item_id) or item_id == &"house_plot"
+
+
 func _find_placeable_item() -> StringName:
 	var selected: StringName = get_selected_item_id()
-	if selected != &"" and ItemDB.is_placeable(selected):
+	if selected != &"" and _is_placeable_any(selected):
 		return selected
 	if inventory == null:
 		return &""
 	for slot in inventory.get_slots():
 		var id: StringName = slot["id"]
-		if ItemDB.is_placeable(id):
+		if _is_placeable_any(id):
 			return id
 	return &""
 
@@ -783,6 +789,13 @@ func _update_ghost() -> void:
 		point.x - global_position.x,
 		point.z - global_position.z
 	).length() <= placement_range
+	# Дом по проекту ставит деревня, поэтому зелёный призрак — если она разрешает место.
+	if _place_valid and _find_placeable_item() == &"house_plot":
+		var village: Node = get_tree().get_first_node_in_group("village")
+		if village == null or not is_instance_valid(village) or not village.has_method("can_build_house_at"):
+			_place_valid = false
+		elif not bool(village.call("can_build_house_at", Vector3(point.x, 0.0, point.z))):
+			_place_valid = false
 	if _ghost_mat != null:
 		if _place_valid:
 			_ghost_mat.albedo_color = Color(0.4, 1.0, 0.5, 0.55)
@@ -799,6 +812,10 @@ func _try_place() -> void:
 	var item_id: StringName = _find_placeable_item()
 	if item_id == &"":
 		_cancel_placing()
+		return
+	# Дом по проекту (house_plot) — не вещь в поле: его ставит деревня рядом с собой.
+	if item_id == &"house_plot":
+		_place_house_project()
 		return
 	var scene_path: String = ItemDB.get_place_scene(item_id)
 	if scene_path == "" or not ResourceLoader.exists(scene_path):
@@ -824,6 +841,27 @@ func _try_place() -> void:
 	Events.notice.emit("Установлено: %s" % ItemDB.get_item_name(item_id))
 	# Постройки и блоки учат строить: навык «Строительство» растёт с каждой установкой.
 	add_xp(&"building", 2.0 + (1.0 if node is PlaceableBlock else 0.0))
+	if _find_placeable_item() == &"":
+		_cancel_placing()
+
+
+## Поставить дом по проекту (house_plot): только рядом с деревней (village.gd::build_house_at).
+## Дом даёт новые спальные места, и в нём может поселиться новый житель.
+func _place_house_project() -> void:
+	var village: Node = get_tree().get_first_node_in_group("village")
+	if village == null or not is_instance_valid(village) or not village.has_method("build_house_at"):
+		Events.action_failed.emit("Дом можно поставить только в деревне")
+		return
+	var pos: Vector3 = Vector3(_ghost.global_position.x, 0.0, _ghost.global_position.z)
+	if village.has_method("can_build_house_at") and not bool(village.call("can_build_house_at", pos)):
+		Events.action_failed.emit("Здесь дом не поставить: нужно место в деревне, подальше от других построек")
+		return
+	if not bool(village.call("build_house_at", pos)):
+		Events.action_failed.emit("Не удалось поставить дом")
+		return
+	if inventory != null and inventory.has_item(&"house_plot", 1):
+		inventory.remove_item(&"house_plot", 1)
+	add_xp(&"building", 6.0)
 	if _find_placeable_item() == &"":
 		_cancel_placing()
 

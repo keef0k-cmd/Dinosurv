@@ -44,6 +44,8 @@ func _ready() -> void:
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.player_slept.connect(_on_player_slept)
 	Events.raid_ended.connect(_on_raid_ended)
+	Events.siege_ended.connect(_on_siege_ended)
+	Events.hut_extinguished.connect(_on_hut_extinguished)
 	Events.colony_campfire_lit.connect(_on_colony_campfire_lit)
 	print("QuestManager: загружено заданий: %d" % _quests.size())
 
@@ -146,6 +148,10 @@ func _normalize(raw: Dictionary) -> Dictionary:
 				obj["at_night"] = bool(o.get("at_night", false))
 			"raid_defend":
 				pass
+			"siege_defend":
+				pass
+			"firefight":
+				pass
 			"sleep":
 				pass
 			"colony_fire":
@@ -201,6 +207,10 @@ func _default_objective_text(obj: Dictionary) -> String:
 			return "Поставить ночью: %s ×%d" % [ItemDB.get_item_name(StringName(String(obj.get("item", "")))), need]
 		"raid_defend":
 			return "Отбить налёт дикарей ×%d" % need
+		"siege_defend":
+			return "Отбить осаду деревни ×%d" % need
+		"firefight":
+			return "Потушить пожар в деревне ×%d" % need
 		"sleep":
 			return "Поспать у костра ночью"
 		"colony_fire":
@@ -255,6 +265,19 @@ func is_active(quest_id) -> bool:
 
 func is_completed(quest_id) -> bool:
 	return _completed.has(String(quest_id))
+
+
+## Отладка, осада и тесты: отметить задание сданным, не трогая награды и прогресс.
+## Так можно открыть следующее задание цепочки (например q24_siege после q10_raid).
+func debug_mark_completed(quest_id) -> bool:
+	var qid: String = String(quest_id)
+	if not _by_id.has(qid) or _completed.has(qid):
+		return false
+	_active.erase(qid)
+	_completed.append(qid)
+	Events.quest_completed.emit(qid)
+	Events.quest_progress.emit(qid)
+	return true
 
 
 ## Кто может выдать задание: «Ур» (имя жителя), «caveman» (npc_id) или пусто — любой племенной.
@@ -647,6 +670,36 @@ func _on_raid_ended(_raid_index: int, repelled: bool, _killed: int, _lost: int) 
 			for i in range(objectives.size()):
 				if String(objectives[i].get("type", "")) == "raid_defend":
 					_inc(qid, i, 1)
+
+
+## Осада отбита — засчитываем условие siege_defend, если игрок был рядом с деревней.
+func _on_siege_ended(_siege_index: int, repelled: bool, _killed: int, _burned: int, _lost: int) -> void:
+	if not repelled:
+		return
+	if _player_near_village():
+		_advance_matching("siege_defend", "", "")
+
+
+## Игрок потушил пожар в деревне — условие firefight.
+func _on_hut_extinguished(_hut: Node, by_player: bool) -> void:
+	if not by_player:
+		return
+	_advance_matching("firefight", "", "")
+
+
+func _player_near_village() -> bool:
+	var player: Node = _get_player()
+	if player == null or not (player is Node3D):
+		return false
+	var pos: Vector3 = (player as Node3D).global_position
+	var village: Node = get_tree().get_first_node_in_group("village")
+	var center: Vector3 = Vector3(13.0, 0.0, 13.0)
+	var radius: float = 40.0
+	if village != null and village is Node3D:
+		center = (village as Node3D).global_position
+		if village.has_method("get_radius"):
+			radius = maxf(radius, float(village.call("get_radius")) + 20.0)
+	return Vector2(pos.x - center.x, pos.z - center.z).length() <= radius
 
 
 func _on_npc_died(npc: Node, killer: Node) -> void:

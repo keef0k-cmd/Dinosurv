@@ -16,6 +16,12 @@ extends Node
 ##   start_raid(force_waves = -1) — запустить налёт вручную (отладка, тесты, сюжет);
 ##   stop_raid() — прекратить налёт.
 ##
+## ОСАДА (отдельно от ночных налётов): раз в siege_interval_days дней днём большая волна
+## «дикари жгут деревню». Часть дикарей — поджигатели: добегают до хижины и поджигают её
+## (village.gd::ignite_hut → hut_fire.gd). Пожар тушат игрок (ПКМ по огню) и жители
+## (состояние FIREFIGHT); не успели — хижина сгорает и потом отстраивается заново.
+## Осада идёт только когда колония основана (деревня стоит на месте).
+##
 ## Сохранение: get_save_data() / load_save_data() — номер следующего налёта
 ## и день, в который он случится. Активный налёт при загрузке сбрасывается.
 
@@ -42,6 +48,18 @@ const SPECIES_BY_EPOCH: Dictionary = {
 ## Пауза между волнами, секунд.
 @export var wave_delay: float = 25.0
 
+@export_group("Осада деревни")
+## Через сколько дней случается осада (большая волна с поджогами).
+@export var siege_interval_days: int = 5
+## В какой день игры первая осада.
+@export var first_siege_day: int = 4
+## В какой час начинается осада (днём: видно пожар и дым).
+@export var siege_hour: int = 14
+## Сколько секунд длится осада, прежде чем дикари уйдут (провал).
+@export var siege_timeout: float = 300.0
+## На сколько поджигателей больше, чем в обычной волне.
+@export var siege_extra_burners: int = 2
+
 var _raid_active: bool = false
 var _raid_index: int = 0
 var _waves_left: int = 0
@@ -52,10 +70,21 @@ var _raiders_killed: int = 0
 var _villagers_lost: int = 0
 var _next_raid_day: int = 2
 var _raid_spawned: Array = []
+## Осада: идёт ли сейчас, номер осады, день следующей осады, счётчики.
+var _siege_active: bool = false
+var _siege_index: int = 0
+var _next_siege_day: int = 4
+var _siege_waves_left: int = 0
+var _siege_wave_index: int = 0
+var _siege_next_wave_timer: float = 0.0
+var _siege_elapsed: float = 0.0
+var _siege_burners_spawned: int = 0
+var _siege_burned_start: int = 0
 
 
 func _ready() -> void:
 	_next_raid_day = first_raid_day
+	_next_siege_day = first_siege_day
 	Events.npc_died.connect(_on_npc_died)
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.epoch_changed.connect(_on_epoch_changed)
@@ -76,6 +105,18 @@ func _apply_epoch_animals_deferred() -> void:
 
 func is_raid_active() -> bool:
 	return _raid_active
+
+
+func is_siege_active() -> bool:
+	return _siege_active
+
+
+func get_siege_index() -> int:
+	return _siege_index
+
+
+func get_next_siege_day() -> int:
+	return _next_siege_day
 
 
 func get_raid_index() -> int:
@@ -144,6 +185,104 @@ func stop_raid() -> void:
 		return
 	_clear_raiders()
 	_finish(false)
+
+
+## ОСАДА: большая волна «дикари жгут деревню». force_waves > 0 — ровно столько волн.
+func start_siege(force_waves: int = -1) -> bool:
+	if _raid_active:
+		return false
+	if get_tree() == null:
+		return false
+	if get_tree().get_first_node_in_group("village") == null:
+		return false
+	_raid_active = true
+	_siege_active = true
+	_siege_index += 1
+	_raid_index += 1
+	_raiders_killed = 0
+	_villagers_lost = 0
+	_elapsed = 0.0
+	_siege_elapsed = 0.0
+	_wave_index = 0
+	_siege_wave_index = 0
+	_siege_burners_spawned = 0
+	_raid_spawned.clear()
+	var waves: int = force_waves if force_waves > 0 else 1
+	_waves_left = waves
+	_siege_waves_left = waves
+	_next_wave_timer = 0.0
+	_siege_next_wave_timer = 0.0
+	var v: Node = get_tree().get_first_node_in_group("village")
+	if v != null and v.has_method("reset_siege_counters"):
+		v.call("reset_siege_counters")
+	_siege_burned_start = int(v.call("get_burned_total")) if v != null and v.has_method("get_burned_total") else 0
+	var size: int = _siege_wave_size(0)
+	Events.siege_started.emit(_siege_index, size)
+	Events.raid_started.emit(_raid_index, size)
+	Events.notice.emit("ОСАДА! Дикари идут жечь деревню! (осада %d)" % _siege_index)
+	Events.action_failed.emit("Дикари жгут хижины! Туши пожар (ПКМ) и защити племя!")
+	_spawn_siege_wave()
+	return true
+
+
+func _siege_wave_size(wave_index: int) -> int:
+	var base: int = 5
+	if EpochManager != null:
+		base += EpochManager.get_current_index()
+	base += wave_index
+	return clampi(base, 3, 12)
+
+
+func _spawn_siege_wave() -> void:
+	if not ResourceLoader.exists(RAIDER_SCENE):
+		return
+	var packed: PackedScene = load(RAIDER_SCENE) as PackedScene
+	if packed == null:
+		return
+	var center: Vector3 = _village_center()
+	var size: int = _siege_wave_size(_siege_wave_index)
+	_siege_wave_index += 1
+	_wave_index += 1
+	_siege_waves_left -= 1
+	_waves_left = _siege_waves_left
+	var burners: int = mini(size, 1 + siege_extra_burners + _siege_wave_index - 1)
+	var base_angle: float = randf() * TAU
+	var has_brute: bool = EpochManager != null and EpochManager.get_current_index() >= 1
+	for i in range(size):
+		var ang: float = base_angle + TAU * float(i) / float(size) + randf_range(-0.2, 0.2)
+		var pos: Vector3 = center + Vector3(cos(ang), 0.0, sin(ang)) * spawn_radius
+		if Vector2(pos.x, pos.z).length() > 360.0:
+			pos = center + (center - pos).limit_length(spawn_radius)
+		var npc: Node3D = packed.instantiate() as Node3D
+		if npc == null:
+			continue
+		var is_brute: bool = has_brute and i == 0
+		var is_burner: bool = (not is_brute) and i < burners
+		npc.set("npc_id", &"raider_brute" if is_brute else &"raider")
+		var nm: String = "Дикарь-громила" if is_brute else "Дикарь-налётчик"
+		if is_burner:
+			nm += "-поджигатель"
+		npc.set("display_name", nm)
+		npc.set("home_position", pos)
+		npc.set("fears_fire", false)
+		npc.set("work_radius", 70.0)
+		npc.set("home_radius", 70.0)
+		npc.set("raid_burner", is_burner)
+		npc.name = "Siege_%d_%d_%d" % [_siege_index, _siege_wave_index, i]
+		var parent: Node = get_tree().current_scene
+		if parent == null:
+			parent = get_tree().root
+		parent.add_child(npc)
+		npc.global_position = pos
+		npc.set_meta("origin_raid", true)
+		npc.set_meta("origin_siege", true)
+		npc.set_meta("origin_scene_path", RAIDER_SCENE)
+		npc.add_to_group("raid_raider")
+		npc.set("raid_target_point", center)
+		_raid_spawned.append(npc)
+		if is_burner:
+			_siege_burners_spawned += 1
+	Events.raid_wave_started.emit(_wave_index, size)
 
 
 func _waves_for_epoch() -> int:
@@ -225,19 +364,49 @@ func _spawn_wave() -> void:
 func _process(delta: float) -> void:
 	if not _raid_active:
 		_check_schedule()
+		_check_siege_schedule()
 		return
 	_elapsed += delta
+	if _siege_active:
+		_siege_elapsed += delta
 	if get_raiders_alive() <= 0:
 		if _waves_left > 0:
 			_next_wave_timer -= delta
 			if _next_wave_timer <= 0.0:
-				_spawn_wave()
+				if _siege_active:
+					_spawn_siege_wave()
+				else:
+					_spawn_wave()
 				_next_wave_timer = wave_delay
 		else:
 			_finish(true)
 			return
-	if _elapsed >= raid_timeout:
-		_finish(false)
+	if _siege_active:
+		if _siege_elapsed >= siege_timeout:
+			_finish(false)
+	else:
+		if _elapsed >= raid_timeout:
+			_finish(false)
+
+
+## Осада по расписанию: днём, раз в siege_interval_days дней, когда колония основана.
+func _check_siege_schedule() -> void:
+	if WorldClock == null:
+		return
+	if WorldClock.is_night():
+		return
+	var v: Node = get_tree().get_first_node_in_group("village")
+	if v == null:
+		return
+	if ColonyManager != null and not ColonyManager.is_colony_founded():
+		return
+	var day: int = WorldClock.get_day()
+	if day < _next_siege_day:
+		return
+	if day == _next_siege_day and WorldClock.get_hour() < siege_hour:
+		return
+	_next_siege_day = day + maxi(1, siege_interval_days)
+	start_siege()
 
 
 func _check_schedule() -> void:
@@ -291,11 +460,29 @@ func _finish(repelled: bool) -> void:
 	if not _raid_active:
 		return
 	_raid_active = false
+	var was_siege: bool = _siege_active
+	_siege_active = false
 	var killed: int = _raiders_killed
 	var lost: int = _villagers_lost
 	var idx: int = _raid_index
 	_clear_raiders()
 	Events.raid_ended.emit(idx, repelled, killed, lost)
+	if was_siege:
+		var burned: int = 0
+		var v: Node = get_tree().get_first_node_in_group("village")
+		if v != null and v.has_method("get_burned_total"):
+			burned = maxi(0, int(v.call("get_burned_total")) - _siege_burned_start)
+		Events.siege_ended.emit(_siege_index, repelled, killed, burned, lost)
+		if repelled:
+			Events.notice.emit("Осада отбита! Дикарей побеждено: %d, сгорело хижин: %d" % [killed, burned])
+			var p: Node = get_tree().get_first_node_in_group("player")
+			if p != null and p.get("inventory") != null:
+				var bonus: int = 25 + killed * 4
+				p.get("inventory").add_item(&"coin", bonus)
+				Events.notice.emit("Награда за оборону деревни: %d монет" % bonus)
+		else:
+			Events.action_failed.emit("Осада не отбита: дикари ушли, сгорело хижин: %d" % burned)
+		return
 	if repelled:
 		Events.notice.emit("Налёт отбит! Налётчиков побеждено: %d, потери племени: %d" % [killed, lost])
 		var player: Node = get_tree().get_first_node_in_group("player")
@@ -456,15 +643,24 @@ func _spawn_animal(scene_path: String, species: String, pos: Vector3, parent: No
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
-	return {"raid_index": _raid_index, "next_raid_day": _next_raid_day}
+	return {
+		"raid_index": _raid_index,
+		"next_raid_day": _next_raid_day,
+		"siege_index": _siege_index,
+		"next_siege_day": _next_siege_day,
+	}
 
 
 func load_save_data(data: Dictionary) -> void:
 	_clear_raiders()
 	_raid_active = false
+	_siege_active = false
 	_raid_index = int(data.get("raid_index", 0))
 	_next_raid_day = maxi(1, int(data.get("next_raid_day", first_raid_day)))
+	_siege_index = int(data.get("siege_index", 0))
+	_next_siege_day = maxi(1, int(data.get("next_siege_day", first_siege_day)))
 	_waves_left = 0
+	_siege_waves_left = 0
 	_raiders_killed = 0
 	_villagers_lost = 0
 

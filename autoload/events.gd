@@ -72,6 +72,20 @@ signal raid_wave_started(wave_index: int, wave_size: int)
 ## Налёт окончен: номер, отбит ли, убито налётчиков, погибло жителей племени.
 signal raid_ended(raid_index: int, repelled: bool, raiders_killed: int, villagers_lost: int)
 
+# --- Осада деревни (большая волна: дикари жгут хижины) ---
+## Началась осада: номер осады, сколько дикарей в большой волне.
+signal siege_started(siege_index: int, wave_size: int)
+## В осаде загорелась хижина.
+signal hut_caught_fire(hut: Node)
+## Пожар потушен (by_player — тушил игрок).
+signal hut_extinguished(hut: Node, by_player: bool)
+## Хижина сгорела (не успели потушить).
+signal hut_burned(hut: Node)
+## Осада окончена: номер, отбита ли, убито дикарей, сгорело хижин, погибло жителей.
+signal siege_ended(siege_index: int, repelled: bool, raiders_killed: int, huts_burned: int, villagers_lost: int)
+## В деревне прибавилось жилище (отстроили сгоревшее или поставили дом по проекту).
+signal house_built(village: Node, houses: int)
+
 # --- Профессии (ремёсла) в духе WoW ---
 ## Игрок изучил ремесло (profession_id из professions_data.gd).
 signal profession_learned(profession_id: String)
