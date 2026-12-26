@@ -70,8 +70,12 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	var saved_xp: Dictionary = data.get("xp", {})
 	for key in saved_xp.keys():
+		if SkillDB.get_skill(String(key)).is_empty():
+			continue
 		_xp[String(key)] = float(saved_xp[key])
 	var saved_levels: Dictionary = data.get("levels", {})
 	for key in saved_levels.keys():
+		if SkillDB.get_skill(String(key)).is_empty():
+			continue
 		_levels[String(key)] = int(saved_levels[key])
 	changed.emit()

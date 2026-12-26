@@ -11,7 +11,7 @@ extends Node
 ##   is_epoch_reached(era_id) — открыта ли эпоха (проверяет RecipeDB у рецептов);
 ##   get_trade_buy_multiplier() / get_trade_sell_rate() — курс торговли (читает Economy);
 ##   get_epoch_npcs() / get_epoch_animals() — кого можно встретить в эту эпоху;
-##   get_progress_text(skills) — строка «До “Племя”: Ремесло ур. 2 (есть 1)» для HUD.
+##   get_progress_text(skills) — строка «До “Племя”: Выживание ур. 2 (есть 1)» для HUD.
 
 const DATA_PATH: String = "res://data/epochs/epochs_data.gd"
 

@@ -619,7 +619,7 @@ func _finish_work() -> void:
 
 	var skill_bonus: float = 0.0
 	if _player != null and _player.skills != null:
-		skill_bonus = float(_player.skills.get_level(&"crafting")) * 2.0
+		skill_bonus = float(_player.skills.get_level(&"survival")) * 2.0
 
 	# Плавность: если ни один удар не попал в зону, не казним сразу — даём «мастерство рук».
 	# Опытный ремесленник всегда делает вещь не хуже 35% качества.

@@ -170,7 +170,7 @@ func _build_ui() -> void:
 
 	# Обучение ремёслам: этот житель — мастер своей профессии.
 	_train_title = Label.new()
-	_train_title.text = "Ремёсла"
+	_train_title.text = "Профессии"
 	_train_title.add_theme_font_size_override("font_size", 17)
 	_train_title.modulate = Color(0.50, 0.32, 0.06)
 	_train_title.visible = false
@@ -401,7 +401,7 @@ func _refresh_training() -> void:
 				for lid in learned:
 					names.append("%s %d/%d" % [ProfessionDB.get_profession_name(lid), ProfessionDB.get_skill(lid), ProfessionDB.MAX_SKILL])
 				learned_text = ", ".join(names)
-			var hint: String = "Ваши ремёсла: %s. Основных можно знать не больше %d." % [learned_text, ProfessionDB.MAX_ACTIVE]
+			var hint: String = "Ваши профессии: %s. Основных можно знать не больше %d." % [learned_text, ProfessionDB.MAX_ACTIVE]
 			if not hint_parts.is_empty():
 				hint += "\n" + "; ".join(hint_parts)
 			_train_hint.text = hint
@@ -420,7 +420,7 @@ func _on_learn_pressed(profession_id: String) -> void:
 		return
 	if ProfessionDB.learn(profession_id):
 		_npc.improve_attitude(3)
-		_speech_label.text = "«%s»\nВы изучили ремесло: %s. Теперь оно растёт с каждым созданным предметом (до 300)." % [
+		_speech_label.text = "«%s»\nВы изучили профессию: %s. Теперь она растёт с каждым созданным предметом (до 300)." % [
 			_npc.get_greeting(), ProfessionDB.get_profession_name(profession_id)
 		]
 	_refresh(false)
@@ -430,7 +430,7 @@ func _on_forget_pressed(profession_id: String) -> void:
 	if ProfessionDB == null:
 		return
 	if ProfessionDB.forget(profession_id):
-		_speech_label.text = "Вы забыли ремесло: %s. Слот освободился." % ProfessionDB.get_profession_name(profession_id)
+		_speech_label.text = "Вы забыли профессию: %s. Слот освободился." % ProfessionDB.get_profession_name(profession_id)
 	_refresh(false)
 
 

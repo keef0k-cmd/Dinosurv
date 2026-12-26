@@ -634,7 +634,7 @@ func _on_craft_pressed(recipe_id: StringName) -> void:
 
 	var quality: int = 60
 	if _player != null and _player.skills != null:
-		quality = clampi(60 + _player.skills.get_level(&"crafting") * 2, 0, 100)
+		quality = clampi(60 + _player.skills.get_level(&"survival") * 2, 0, 100)
 
 	var ok: bool = RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, "hand", quality)
 	if not ok:

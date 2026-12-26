@@ -1266,7 +1266,7 @@ func _act_work(delta: float) -> void:
 ## Один «удар» за станком: опыт и постепенно — готовая вещь.
 func _work_station_pulse() -> void:
 	if skills != null:
-		skills.add_xp(&"crafting", 1.5)
+		skills.add_xp(&"survival", 1.5)
 	_work_progress += 1
 	if _work_progress >= 6:
 		_work_progress = 0

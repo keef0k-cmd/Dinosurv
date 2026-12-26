@@ -153,9 +153,9 @@ func get_free_slots() -> int:
 func get_learn_reason(profession_id) -> String:
 	var id: String = String(profession_id)
 	if not has_profession_data(id):
-		return "Неизвестное ремесло"
+		return "Неизвестная профессия"
 	if not is_main_profession(id):
-		return "Это ремесло доступно всегда"
+		return "Эта профессия доступна всегда"
 	if _learned.has(id):
 		return "Уже изучено"
 	if _learned.size() >= MAX_ACTIVE:
@@ -181,7 +181,7 @@ func learn(profession_id, announce: bool = true) -> bool:
 	changed.emit()
 	Events.profession_learned.emit(id)
 	if announce:
-		Events.notice.emit("Изучено ремесло: %s (%s)" % [get_profession_name(id), get_rank_name_for_skill(1)])
+		Events.notice.emit("Изучена профессия: %s (%s)" % [get_profession_name(id), get_rank_name_for_skill(1)])
 	return true
 
 

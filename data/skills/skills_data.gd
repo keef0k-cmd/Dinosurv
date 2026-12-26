@@ -41,13 +41,6 @@ func get_skills() -> Dictionary:
 			"xp_growth": 1.45,
 			"effect_per_level": {"kill_xp_bonus": 0.04},
 		},
-		"crafting": {
-			"name": "Ремесло",
-			"max_level": 20,
-			"base_xp": 8.0,
-			"xp_growth": 1.35,
-			"effect_per_level": {"craft_xp_bonus": 0.05},
-		},
 		"building": {
 			"name": "Строительство",
 			"max_level": 20,
@@ -60,7 +53,7 @@ func get_skills() -> Dictionary:
 			"max_level": 20,
 			"base_xp": 10.0,
 			"xp_growth": 1.40,
-			"effect_per_level": {"hunger_rate_reduction": 0.02},
+			"effect_per_level": {"hunger_rate_reduction": 0.02, "craft_xp_bonus": 0.03},
 		},
 		"research": {
 			"name": "Исследование",

@@ -13,7 +13,7 @@ extends RefCounted
 ##   era              — с какой эпохи задание доступно ("stone_age", "tribal",
 ##                      "bronze_age", "iron_age"). Эпохи — в data/epochs/epochs_data.gd.
 ##   requires_quests  — какие задания должны быть сданы раньше (массив id).
-##   requires_skills  — какие навыки нужны: {"crafting": 2}.
+##   requires_skills  — какие навыки нужны: {"survival": 2}.
 ##   desc             — описание для журнала (зачем это герою из 2026 года).
 ##   text_start       — что говорит житель, когда задание берут.
 ##   text_progress    — что говорит, пока задание не выполнено.
@@ -62,7 +62,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"campfire": 1, "coin": 10},
-				"xp": {"survival": 12.0, "crafting": 6.0},
+				"xp": {"survival": 18.0},
 				"attitude": 8,
 			},
 		},
@@ -89,7 +89,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 20, "meat": 2},
-				"xp": {"crafting": 14.0, "research": 6.0},
+				"xp": {"research": 6.0, "survival": 14.0},
 				"attitude": 8,
 			},
 		},
@@ -211,7 +211,7 @@ func get_quests() -> Array:
 			"giver": "Мастер",
 			"era": "bronze_age",
 			"requires_quests": ["q4_supplies"],
-			"requires_skills": {"crafting": 2},
+			"requires_skills": {"survival": 2},
 			"desc": "Мастер-ремесленник завидует каменным топорам и хочет настоящий металл. " +
 				"Руда лежит в валунах, плавится в печи. В моём мире из железа делают всё — " +
 				"от гвоздя до небоскрёба. Пора начинать с гвоздя.",
@@ -226,7 +226,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 40, "iron_ore": 2},
-				"xp": {"mining": 20.0, "crafting": 20.0},
+				"xp": {"mining": 20.0, "survival": 20.0},
 				"attitude": 12,
 			},
 		},
@@ -264,7 +264,7 @@ func get_quests() -> Array:
 			"giver": "Седой",
 			"era": "iron_age",
 			"requires_quests": ["q7_iron", "q8_defence"],
-			"requires_skills": {"crafting": 4},
+			"requires_skills": {"survival": 4},
 			"desc": "Последний шаг: не выжить, а построить. Частокол вокруг деревни, железный топор " +
 				"в руках и общий склад — с этого в моём мире начинались города. " +
 				"Значит, и здесь начнётся.",
@@ -280,7 +280,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 100, "iron_ingot": 2},
-				"xp": {"research": 30.0, "building": 20.0, "crafting": 10.0},
+				"xp": {"research": 30.0, "building": 20.0, "survival": 10.0},
 				"attitude": 20,
 			},
 		},
@@ -452,8 +452,8 @@ func get_quests() -> Array:
 			"desc": "Огонь есть, друг есть — пора строить дом. В моём мире с этого начинались " +
 				"все города: сначала стены, потом школа, потом профессии. Научим племя ремёслам.",
 			"text_start": "Огонь есть, люди идут. Но жить негде. Поставь несколько стен вокруг " +
-				"костра да обучись ремеслу — и колония станет поселением.",
-			"text_progress": "Стены ставятся клавишей B. Ремёслам учат мастера — поговори с Уром (Кулинария) или Мастером.",
+				"костра да обучись профессии — и колония станет поселением.",
+			"text_progress": "Стены ставятся клавишей B. Профессиям учат мастера — поговори с Уром (Кулинария) или Мастером.",
 			"text_done": "Теперь у нас есть и огонь, и крыша над головой. Ты не просто человек из леса — " +
 				"ты наш вождь. Веди племя дальше!",
 			"objectives": [
@@ -462,7 +462,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 30, "rope": 2, "plank": 4},
-				"xp": {"building": 12.0, "crafting": 10.0},
+				"xp": {"building": 12.0, "survival": 10.0},
 				"attitude": 15,
 			},
 		},
@@ -490,7 +490,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 15, "flint": 2, "fat": 1},
-				"xp": {"crafting": 10.0, "gathering": 8.0},
+				"xp": {"gathering": 8.0, "survival": 10.0},
 				"attitude": 8,
 			},
 		},
@@ -515,7 +515,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 20, "rope": 2},
-				"xp": {"crafting": 16.0, "woodcutting": 6.0, "mining": 6.0},
+				"xp": {"woodcutting": 6.0, "mining": 6.0, "survival": 16.0},
 				"attitude": 10,
 			},
 		},
@@ -566,7 +566,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 20, "fat": 2},
-				"xp": {"crafting": 12.0, "research": 8.0, "survival": 6.0},
+				"xp": {"research": 8.0, "survival": 18.0},
 				"attitude": 10,
 			},
 		},
@@ -592,7 +592,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 15, "berry": 3, "herb": 2},
-				"xp": {"survival": 12.0, "crafting": 8.0},
+				"xp": {"survival": 20.0},
 				"attitude": 8,
 			},
 		},
@@ -619,7 +619,7 @@ func get_quests() -> Array:
 			],
 			"rewards": {
 				"items": {"coin": 20, "rope": 2},
-				"xp": {"crafting": 12.0, "survival": 6.0},
+				"xp": {"survival": 18.0},
 				"attitude": 12,
 			},
 		},

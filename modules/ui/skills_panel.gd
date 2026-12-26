@@ -6,11 +6,11 @@ extends CanvasLayer
 ## а каждый уровень даёт бонус, который читают другие системы через
 ## SkillComponent.get_modifier_total("имя_бонуса").
 ##
-## Ветки: Добыча, Ремесло, Бой, Цивилизация.
+## Ветки: Добыча, Строительство, Бой, Цивилизация.
 
 const BRANCHES: Array = [
 	{"title": "Добыча", "skills": ["gathering", "woodcutting", "mining", "hunting"]},
-	{"title": "Ремесло", "skills": ["crafting", "building"]},
+	{"title": "Строительство", "skills": ["building"]},
 	{"title": "Бой", "skills": ["combat", "survival"]},
 	{"title": "Цивилизация", "skills": ["research", "trade"]},
 ]
@@ -82,7 +82,7 @@ func _build_ui() -> void:
 	_mode_bar.add_theme_constant_override("separation", 8)
 	vbox.add_child(_mode_bar)
 	_add_mode_button("Навыки", "skills")
-	_add_mode_button("Ремёсла", "professions")
+	_add_mode_button("Профессии", "professions")
 
 	var hint: Label = Label.new()
 	hint.text = "Опыт даёт добыча ресурсов, охота и бой. Уровни растут сами, бонусы вступают в силу сразу.  H / Esc / Tab — закрыть."
@@ -217,7 +217,7 @@ func _build_professions() -> void:
 
 	var slots_used: int = ProfessionDB.get_learned_count()
 	var slot_label: Label = Label.new()
-	slot_label.text = "Основных ремёсел: %d из %d" % [slots_used, ProfessionDB.MAX_ACTIVE]
+	slot_label.text = "Основных профессий: %d из %d" % [slots_used, ProfessionDB.MAX_ACTIVE]
 	slot_label.add_theme_font_size_override("font_size", 14)
 	slot_label.modulate = Color(0.42, 0.34, 0.26)
 	learned_col.add_child(slot_label)
@@ -514,7 +514,7 @@ func _describe_effect(skill_id: StringName, level: int) -> String:
 		"wood_yield_bonus": "древесина",
 		"ore_yield_bonus": "руда",
 		"tool_save_chance": "сохранность инструмента",
-		"craft_xp_bonus": "опыт ремесла",
+		"craft_xp_bonus": "опыт за изготовление",
 		"build_speed_bonus": "скорость постройки",
 		"hunger_rate_reduction": "меньше голода",
 		"research_speed_bonus": "скорость исследований",
