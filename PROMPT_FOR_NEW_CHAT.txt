@@ -3,7 +3,9 @@
 
 ЧТО ЧИТАТЬ ПЕРВЫМ ДЕЛОМ:
 Прочитай файл C:\Games\Origin\origin\PROJECT_ORIGIN.md целиком — там сюжет, механики,
-структура кода, правила и план. Раздел 0n — самый свежий этап (мирный режим PEACEFUL_TESTING:
+структура кода, правила и план. Раздел 0o — самый свежий этап (группы рецептов: поле group
+у всех рецептов (22 группы по-русски), RecipeDB.get_group/get_grouped, подзаголовки
+в crafting_menu, inventory_panel и skills_panel внутри ранга), раздел 0n — мирный режим PEACEFUL_TESTING:
 autoload/game_rules.gd после Events; никто не нападает, звери мирные, налёты/осады по расписанию
 выключены, задания q10_raid/q13_night_hunt/q14_mammoth/q24_siege недоступны), раздел 0m — домики временно убраны: village.huts_enabled = false,
 хижины не строятся и не горят, домов/поселенцев нет, рецепт house_plot скрыт "hidden": true —
@@ -166,6 +168,12 @@ ESC-меню: настройки, «Сохранить»,
     q13_night_hunt, q14_mammoth, q24_siege — не взять (get_lock_reason «Недоступно в мирном
     режиме»), не сдать, _inc не растёт. Проверено headless и _check_tmp (34/34),
     в игре F5 пока не проверялось.
+18. Группы рецептов (самый свежий этап, раздел 0o): recipes_data.gd — "group" у всех 111 блоков
+    (22 группы по-русски); recipe_db.gd — r["group"], get_group(id), get_grouped(recipes) →
+    [{"group": ..., "recipes": [...]}]; подзаголовки: crafting_menu.gd::_refresh (вызов
+    _build_group_header), inventory_panel.gd::_refresh_craft (вызов _build_group_header),
+    skills_panel.gd::_build_learned_card (внутри ранга, «  <группа>»). Проверено headless
+    и _check_tmp (15/15), в игре F5 пока не проверялось.
 
 ОЖИДАЕМЫЙ ЧИСТЫЙ ВЫВОД HEADLESS:
   EpochManager: загружено эпох: 4 (текущая: Каменный век)
@@ -183,14 +191,12 @@ ESC-меню: настройки, «Сохранить»,
   WorldSpawner: объектов: 6950 (радиус 385 м), генерация ~1100 мс
 
 ЗАДАЧА НА ЭТОТ ЧАТ (СОГЛАСОВАННЫЙ ПЛАН, делать по этапам, после каждого — headless и коммит):
-Модель топора, ESC-меню и этапы 1–4 сделаны (разделы 0j, 0k, 0l, 0m, 0n). Далее по порядку:
+Модель топора, ESC-меню и этапы 1–5 сделаны (разделы 0j, 0k, 0l, 0m, 0n, 0o). Далее по порядку:
 1. Мастерская рано — СДЕЛАНО (раздел 0l).
 2. Все профессии сразу — СДЕЛАНО (раздел 0l).
 3. Домики убрать — СДЕЛАНО (раздел 0m).
 4. Мирный режим — СДЕЛАНО (раздел 0n).
-5. Группы рецептов: поле "group" у рецептов (по-русски) в recipes_data.gd, RecipeDB.get_grouped,
-   подзаголовки в crafting_menu.gd::_refresh, inventory_panel.gd::_refresh_craft,
-   skills_panel.gd::_build_learned_card (внутри ранга).
+5. Группы рецептов — СДЕЛАНО (раздел 0o).
 6. Ур: в dialog_panel.gd для Ура (этап FRIEND) кнопка «Научить добывать огонь» (палочки 4 +
    древесина 2); npc.order_make_campfire() ставит campfire.tscn через ~2 с, Events.campfire_lit
    → колония; q16_first_fire — условие teach_fire + colony_fire, событие Events.fire_taught;
