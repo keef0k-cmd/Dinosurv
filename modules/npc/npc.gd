@@ -56,6 +56,15 @@ const ATTITUDE_HOSTILE: int = -50
 @export var rest_min_time: float = 10.0
 @export var rest_max_time: float = 20.0
 
+@export_group("Возраст и характер")
+## Возраст жителя, лет. 0 — подобрать при появлении (по npc_id и с разбросом).
+@export var age: int = 0
+## Характеристики 1..10: сила (урон и ноша), сноровка (скорость работы),
+## смекалка (как быстро растёт профессия). 0 — подобрать при появлении.
+@export var strength: int = 0
+@export var dexterity: int = 0
+@export var wit: int = 0
+
 @export_group("Торговля")
 ## Что продаёт (id предметов из items_data.gd). Пусто — берётся из npcs_data.gd.
 @export var shop_items: Array[StringName] = []
@@ -83,6 +92,7 @@ var loot: Dictionary = {}
 var body_scale: float = 1.0
 
 var _alive: bool = true
+var _traits_rolled: bool = false
 var _pending_killer: Node = null
 var _hostile_start: bool = false
 var _home: Vector3 = Vector3.ZERO
@@ -96,6 +106,9 @@ var _agro_timer: float = 0.0
 
 var _work_node: Node3D = null
 var _work_station: Node3D = null
+## Профессии, которым жителя научил игрок: id профессии -> навык 1..300.
+## Сами жители профессиям не учатся: только передача знания от игрока.
+var known_professions: Dictionary = {}
 var _sleep_spot: Vector3 = Vector3.ZERO
 var _depot_target: Node3D = null
 var _dialog_partner: Actor = null
@@ -128,6 +141,9 @@ func _ready() -> void:
 
 
 func _load_from_data() -> void:
+	if _traits_rolled:
+		return
+	_traits_rolled = true
 	var d: Dictionary = NpcDB.get_npc(npc_id)
 	if d.is_empty():
 		push_warning("Npc: неизвестный npc_id %s" % String(npc_id))
@@ -151,7 +167,9 @@ func _load_from_data() -> void:
 		needs.thirst_drain_per_second = 0.0
 		needs.warmth_drain_per_second = 0.0
 
-	damage = float(d.get("damage", 6.0))
+	_roll_traits()
+	damage = float(d.get("damage", 6.0)) * (0.85 + 0.03 * float(strength))
+	carry_threshold = maxi(carry_threshold, 4 + strength)
 	attack_interval = maxf(0.3, float(d.get("attack_interval", 1.4)))
 	sight_radius = float(d.get("sight", 11.0))
 	# Дикари замечают игрока ближе, чем прочие жители (было 13–14 м).
@@ -416,6 +434,115 @@ func get_job_name() -> String:
 		"none":
 			return "налётчик"
 	return "житель"
+
+
+# ---------------------------------------------------------------- Возраст, характер, профессии
+
+## Возраст и характеристики. Заданные в инспекторе/сохранении не трогаем,
+## иначе подбираем по npc_id: старейшина старше, воин сильнее, охотник ловчее.
+func _roll_traits() -> void:
+	var d: Dictionary = NpcDB.get_npc(npc_id)
+	var base_age: int = int(d.get("age", 0))
+	if age <= 0:
+		if base_age > 0:
+			age = base_age + randi_range(-2, 2)
+		elif String(d.get("faction", "tribe")) == "tribe":
+			age = randi_range(18, 45)
+		else:
+			age = randi_range(22, 40)
+	age = clampi(age, 16, 80)
+	strength = clampi(strength if strength > 0 else int(d.get("strength", 0)) + randi_range(-1, 1), 1, 10)
+	dexterity = clampi(dexterity if dexterity > 0 else int(d.get("dexterity", 0)) + randi_range(-1, 1), 1, 10)
+	wit = clampi(wit if wit > 0 else int(d.get("wit", 0)) + randi_range(-1, 1), 1, 10)
+
+func get_age() -> int:
+	return age
+
+
+func get_age_text() -> String:
+	if age >= 60:
+		return "%d лет (старик)" % age
+	if age < 20:
+		return "%d лет (юнец)" % age
+	return "%d лет" % age
+
+
+## Строка характеристик для окна диалога.
+func get_traits_text() -> String:
+	return "Сила %d · Сноровка %d · Смекалка %d" % [strength, dexterity, wit]
+
+
+## Строка для окна диалога: «Возраст: 34 года · Сила 6 · Сноровка 5 · Смекалка 4».
+func get_bio_text() -> String:
+	return "Возраст: %s  ·  %s" % [get_age_text(), get_traits_text()]
+
+
+## Сноровка ускоряет работу за станком (1.0 … 1.5).
+func get_work_speed_mult() -> float:
+	return 0.9 + 0.05 * float(dexterity)
+
+
+## Смекалка ускоряет рост профессии, которой научил игрок (1.0 … 1.6).
+func get_learning_mult() -> float:
+	return 0.9 + 0.06 * float(wit)
+
+
+# ---------------------------------------------------------------- Профессии жителя (учит только игрок)
+
+func knows_profession(profession_id: String) -> bool:
+	return known_professions.has(profession_id)
+
+
+func get_profession_skill(profession_id: String) -> int:
+	return int(known_professions.get(profession_id, 0))
+
+
+## Может ли житель делать рецепты этой профессии с нужным навыком.
+func can_make_recipe(recipe: Dictionary) -> bool:
+	var prof_id: String = String(recipe.get("profession", ""))
+	if prof_id == "":
+		return true
+	return get_profession_skill(prof_id) >= int(recipe.get("prof_skill", 0))
+
+
+## Передать жителю профессию (это делает игрок; сами жители не учатся).
+## Навык — уровень навыка игрока, но не ниже 1. Возвращает false, если уже знает.
+func teach_profession(profession_id: String, skill: int = 1, announce: bool = true) -> bool:
+	var id: String = String(profession_id)
+	if id == "" or ProfessionDB == null or not ProfessionDB.has_profession_data(id):
+		return false
+	if not ProfessionDB.is_main_profession(id):
+		return false
+	if known_professions.has(id):
+		return false
+	known_professions[id] = clampi(skill, 1, ProfessionDB.MAX_SKILL)
+	if announce:
+		Events.notice.emit("%s освоил профессию: %s" % [display_name, ProfessionDB.get_profession_name(id)])
+	return true
+
+
+## Прибавка к навыку профессии жителя (растёт, пока он работает).
+func add_profession_skill(profession_id: String, amount: float) -> void:
+	var id: String = String(profession_id)
+	if not known_professions.has(id) or amount <= 0.0:
+		return
+	var now: int = int(known_professions[id])
+	var cap: int = ProfessionDB.MAX_SKILL if ProfessionDB != null else 300
+	known_professions[id] = clampi(now + int(round(amount * get_learning_mult())), 1, cap)
+
+
+## Строка профессий жителя для окна диалога.
+func get_professions_text() -> String:
+	if known_professions.is_empty():
+		return "ничего не умеет — знания передаёт только игрок"
+	var names: Array[String] = []
+	for id in known_professions.keys():
+		var lvl: int = int(known_professions[id])
+		var pname: String = id
+		if ProfessionDB != null:
+			pname = ProfessionDB.get_profession_name(id)
+		names.append("%s %d/%d" % [pname, lvl, 300])
+	return ", ".join(names)
 
 
 # ---------------------------------------------------------------- Взаимодействие (ПКМ)
@@ -787,7 +914,11 @@ func _pick_activity() -> void:
 	if _should_flee_fire():
 		_start_flee()
 		return
-	# 3) Работа по профессии.
+	# 3) Работа: у станка — работник или тот, кому игрок передал профессию;
+	#    собиратели и охотники — собирают руками; остальные отдыхают или гуляют.
+	if _has_station_profession() and job != "guard":
+		_start_work_station()
+		return
 	match job:
 		"gatherer", "hunter":
 			_start_work_gather()
@@ -1263,7 +1394,8 @@ func _start_work_station() -> void:
 	if station == null:
 		_start_rest()
 		return
-	# За станком нужны материалы: если их нет ни в сумке, ни на складе — ждём у костра.
+	# За станком нужны материалы и право делать вещи этой станции.
+	# Нет материалов или нет профессии — житель ждёт у костра (профессии учит только игрок).
 	var station_id: String = "workbench"
 	if station.has_method("get_station_id"):
 		station_id = String(station.call("get_station_id"))
@@ -1275,6 +1407,14 @@ func _start_work_station() -> void:
 	_work_node = null
 	_work_timer = 0.6
 	_work_progress = 0
+
+
+## Есть ли у жителя профессия (переданная игроком), по которой работают за станком.
+func _has_station_profession() -> bool:
+	for pid in known_professions.keys():
+		if ProfessionDB != null and ProfessionDB.is_main_profession(String(pid)):
+			return true
+	return false
 
 
 func _find_station_target() -> Node3D:
@@ -1297,7 +1437,7 @@ func _find_station_target() -> Node3D:
 
 
 func _validate_work() -> void:
-	if job == "worker":
+	if job == "worker" or _has_station_profession():
 		if _work_station == null or not is_instance_valid(_work_station):
 			_start_work_station()
 	else:
@@ -1310,7 +1450,7 @@ func _validate_work() -> void:
 
 
 func _act_work(delta: float) -> void:
-	if job == "worker" and _work_station != null and is_instance_valid(_work_station):
+	if _work_station != null and is_instance_valid(_work_station):
 		var sp: Vector3 = _work_station.global_position
 		if _flat_distance(sp) > 2.7:
 			_move_to(sp, delta)
@@ -1342,7 +1482,9 @@ func _work_station_pulse() -> void:
 	if skills != null:
 		skills.add_xp(&"survival", 1.5)
 	_work_progress += 1
-	if _work_progress >= 6:
+	# Сноровка: чем ловчее житель, тем быстрее падает счётчик до готовой вещи.
+	var need: int = maxi(2, int(round(6.0 / get_work_speed_mult())))
+	if _work_progress >= need:
 		_work_progress = 0
 		_produce_station_item()
 	_check_inventory_after_gain()
@@ -1375,6 +1517,10 @@ func _produce_station_item() -> void:
 	var out_count: int = int(out.get("count", 1))
 	if out_item != &"":
 		inventory.add_item(out_item, out_count)
+	# Профессия растёт, пока житель за станком (медленнее, чем у игрока; смекалка ускоряет).
+	var prof_id: String = String(recipe.get("profession", ""))
+	if prof_id != "" and knows_profession(prof_id):
+		add_profession_skill(prof_id, 0.5)
 
 
 ## Хватает ли материалов на рецепт: сначала смотрим сумку жителя, потом склад деревни.
@@ -1400,11 +1546,19 @@ func _take_input(item_id: Variant, need: int, storage: InventoryComponent) -> vo
 
 
 func _find_station_recipe(station_id: String) -> Dictionary:
-	# Берём рецепт этой станции, доступный по эпохе и без инструмента,
-	# на который хватает материалов (сумка жителя + склад деревни).
+	# Что житель может сделать на этой станции:
+	#   1) вещь его профессии, на которую хватает материалов, — самую сложную,
+	#      что ещё растёт от работы (разрыв навыка не больше 25), иначе просто сложную;
+	#   2) общий рецепт эпохи без требований (например, уголь в очаге);
+	#   3) любой подходящий рецепт с материалами.
+	# Профессиям жителя учит только игрок: чужие рецепты ему недоступны.
 	var storage: InventoryComponent = _get_depot_storage(_find_depot())
-	var preferred: Dictionary = {}
-	var affordable: Dictionary = {}
+	var best_growing: Dictionary = {}
+	var best_growing_skill: int = -1
+	var best_any_prof: Dictionary = {}
+	var best_any_skill: int = -1
+	var general: Dictionary = {}
+	var fallback: Dictionary = {}
 	for r in RecipeDB.get_all():
 		if String(r.get("station", "hand")) != station_id:
 			continue
@@ -1412,15 +1566,30 @@ func _find_station_recipe(station_id: String) -> Dictionary:
 			continue
 		if not (r.get("requires_tool", {}) as Dictionary).is_empty():
 			continue
-		var can_pay: bool = _can_pay_inputs(r.get("inputs", {}) as Dictionary, storage)
-		if (r.get("requires_skills", {}) as Dictionary).is_empty() and (r.get("era", "stone_age") == "stone_age") and can_pay:
-			preferred = r
-			break
-		if affordable.is_empty() and can_pay:
-			affordable = r
-	if not preferred.is_empty():
-		return preferred
-	return affordable
+		if not can_make_recipe(r):
+			continue
+		if not _can_pay_inputs(r.get("inputs", {}) as Dictionary, storage):
+			continue
+		var prof_id: String = String(r.get("profession", ""))
+		if prof_id != "" and knows_profession(prof_id):
+			var need: int = int(r.get("prof_skill", 0))
+			if need > best_any_skill:
+				best_any_skill = need
+				best_any_prof = r
+			if get_profession_skill(prof_id) - need <= 25 and need > best_growing_skill:
+				best_growing_skill = need
+				best_growing = r
+		if general.is_empty() and (r.get("requires_skills", {}) as Dictionary).is_empty() and String(r.get("era", "stone_age")) == "stone_age":
+			general = r
+		if fallback.is_empty():
+			fallback = r
+	if not best_growing.is_empty():
+		return best_growing
+	if not best_any_prof.is_empty():
+		return best_any_prof
+	if not general.is_empty():
+		return general
+	return fallback
 
 
 func _check_inventory_after_gain() -> void:
@@ -1577,6 +1746,11 @@ func get_save_data() -> Dictionary:
 	data["attitude"] = attitude
 	data["state"] = state
 	data["alive"] = _alive
+	data["age"] = age
+	data["strength"] = strength
+	data["dexterity"] = dexterity
+	data["wit"] = wit
+	data["professions"] = known_professions.duplicate(true)
 	data["home"] = [_home.x, _home.y, _home.z]
 	if inventory != null:
 		data["inventory"] = inventory.get_save_data()
@@ -1592,6 +1766,20 @@ func load_save_data(data: Dictionary) -> void:
 	attitude = clampi(int(data.get("attitude", attitude)), ATTITUDE_MIN, ATTITUDE_MAX)
 	if data.has("display_name") and String(data["display_name"]) != "":
 		display_name = String(data["display_name"])
+	if data.has("age"):
+		age = clampi(int(data["age"]), 16, 80)
+	if data.has("strength"):
+		strength = clampi(int(data["strength"]), 1, 10)
+	if data.has("dexterity"):
+		dexterity = clampi(int(data["dexterity"]), 1, 10)
+	if data.has("wit"):
+		wit = clampi(int(data["wit"]), 1, 10)
+	if data.has("professions") and typeof(data["professions"]) == TYPE_DICTIONARY:
+		known_professions.clear()
+		for key in (data["professions"] as Dictionary).keys():
+			var pid: String = String(key)
+			if ProfessionDB == null or ProfessionDB.has_profession_data(pid):
+				known_professions[pid] = clampi(int((data["professions"] as Dictionary)[key]), 1, 300)
 	if data.has("trader"):
 		trader = bool(data["trader"])
 	if data.has("trader_coins"):

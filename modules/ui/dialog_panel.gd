@@ -18,6 +18,10 @@ var _root: Control = null
 var _panel: PanelContainer = null
 var _name_label: Label = null
 var _info_label: Label = null
+var _bio_label: Label = null
+var _teach_title: Label = null
+var _teach_box: VBoxContainer = null
+var _teach_hint: Label = null
 var _attitude_bar: ProgressBar = null
 var _attitude_label: Label = null
 var _desc_label: Label = null
@@ -113,6 +117,12 @@ func _build_ui() -> void:
 	_info_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_info_label)
 
+	_bio_label = Label.new()
+	_bio_label.add_theme_font_size_override("font_size", 15)
+	_bio_label.modulate = Color(0.42, 0.34, 0.26)
+	_bio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	vbox.add_child(_bio_label)
+
 	var att_row: HBoxContainer = HBoxContainer.new()
 	att_row.add_theme_constant_override("separation", 10)
 	vbox.add_child(att_row)
@@ -186,6 +196,26 @@ func _build_ui() -> void:
 	_train_hint.add_theme_font_size_override("font_size", 14)
 	_train_hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_train_hint)
+
+	# Передача знаний: игрок учит жителя своей профессии.
+	# Сами жители профессиям не учатся — только от игрока.
+	_teach_title = Label.new()
+	_teach_title.text = "Передать знание"
+	_teach_title.add_theme_font_size_override("font_size", 17)
+	_teach_title.modulate = Color(0.50, 0.32, 0.06)
+	_teach_title.visible = false
+	vbox.add_child(_teach_title)
+
+	_teach_box = VBoxContainer.new()
+	_teach_box.add_theme_constant_override("separation", 6)
+	vbox.add_child(_teach_box)
+
+	_teach_hint = Label.new()
+	_teach_hint.text = ""
+	_teach_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_teach_hint.add_theme_font_size_override("font_size", 14)
+	_teach_hint.modulate = Color(0.42, 0.34, 0.26)
+	vbox.add_child(_teach_hint)
 
 	var buttons: HBoxContainer = HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
@@ -332,6 +362,7 @@ func _refresh(first: bool) -> void:
 		else:
 			fill.bg_color = Color(0.85, 0.72, 0.35)
 	_desc_label.text = _npc.get_description()
+	_bio_label.text = "%s\nЗнает: %s" % [_npc.get_bio_text(), _npc.get_professions_text()]
 	_trade_btn.visible = _npc.is_trader()
 	_gift_btn.disabled = _find_food_in_inventory() == &""
 	if first:
@@ -341,7 +372,63 @@ func _refresh(first: bool) -> void:
 			_speech_label.text = quest_hint
 	_refresh_quests()
 	_refresh_training()
+	_refresh_teaching()
 	UiTheme.refresh(_root)
+
+
+# ---------------------------------------------------------------- Передача знаний жителю
+
+## Кнопки «Научить: …» для профессий, которые знает игрок, а житель ещё нет.
+## Навык передаётся равным уровню игрока (но не ниже 1) — дальше растёт от работы.
+func _refresh_teaching() -> void:
+	if _teach_box == null:
+		return
+	for child in _teach_box.get_children():
+		_teach_box.remove_child(child)
+		child.queue_free()
+	var has_any: bool = false
+	if ProfessionDB != null and _npc != null and is_instance_valid(_npc) and _npc.faction == "tribe":
+		if _player == null or not is_instance_valid(_player):
+			_find_player()
+		var learned: Array[String] = ProfessionDB.get_learned_ids()
+		var own_names: Array[String] = []
+		for id in learned:
+			own_names.append("%s %d" % [ProfessionDB.get_profession_name(id), ProfessionDB.get_skill(id)])
+		if own_names.is_empty():
+			_teach_hint.text = "Вы пока не знаете ни одной основной профессии — учиться у мастеров, потом передавайте знания жителям."
+		else:
+			_teach_hint.text = "Ваши профессии: %s. Житель перенимает профессию с вашим навыком и растёт, работая за станком (смекалка %d — быстрее)." % [", ".join(own_names), _npc.wit]
+		for id in learned:
+			var id_str: String = String(id)
+			if _npc.knows_profession(id_str):
+				has_any = true
+				var lbl: Label = Label.new()
+				lbl.text = "✓ %s — %d / %d" % [ProfessionDB.get_profession_name(id_str), _npc.get_profession_skill(id_str), ProfessionDB.MAX_SKILL]
+				lbl.add_theme_font_size_override("font_size", 16)
+				lbl.modulate = Color(0.16, 0.45, 0.18)
+				_teach_box.add_child(lbl)
+			else:
+				has_any = true
+				var btn: Button = _make_button("Научить: %s (%d)" % [ProfessionDB.get_profession_name(id_str), ProfessionDB.get_skill(id_str)], _on_teach_pressed.bind(id_str))
+				btn.custom_minimum_size = Vector2(360, 40)
+				btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				btn.tooltip_text = ProfessionDB.get_desc(id_str)
+				_teach_box.add_child(btn)
+	_teach_title.visible = has_any
+	_teach_box.visible = has_any
+	_teach_hint.visible = has_any
+
+
+func _on_teach_pressed(profession_id: String) -> void:
+	if _npc == null or not is_instance_valid(_npc) or ProfessionDB == null:
+		return
+	var skill: int = ProfessionDB.get_skill(profession_id)
+	if _npc.teach_profession(profession_id, skill, true):
+		_npc.improve_attitude(5)
+		_speech_label.text = "«%s»\nВы передали знание: %s (навык %d). Теперь житель сможет работать по этой профессии." % [
+			_npc.get_greeting(), ProfessionDB.get_profession_name(profession_id), skill
+		]
+	_refresh(false)
 
 
 # ---------------------------------------------------------------- Обучение у мастера

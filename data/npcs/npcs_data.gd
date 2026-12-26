@@ -21,6 +21,11 @@ extends RefCounted
 ## trade_line  — что говорит торговец в окне торговли.
 ## desc        — описание жителя для окна диалога.
 ## era         — с какой эпохи житель встречается (справочно, см. epochs_data.gd).
+## age, strength, dexterity, wit — возраст и характеристики 1..10 (сила — урон и ноша,
+##               сноровка — скорость работы, смекалка — скорость роста профессии).
+##               У каждого жителя имя и возраст свои (имя — в сцене/при спавне), возраст
+##               и характеристики при появлении слегка меняются (см. npc.gd::_roll_traits).
+##               Профессиям жители НЕ учатся сами: их учит только игрок (окно диалога).
 
 func get_npcs() -> Dictionary:
 	return {
@@ -31,6 +36,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 20,
 			"hostile": false,
 			"job": "gatherer",
+			"age": 28, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 60.0,
 			"damage": 5.0,
 			"attack_interval": 1.4,
@@ -52,6 +58,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 8,
 			"hostile": false,
 			"job": "hunter",
+			"age": 30, "strength": 6, "dexterity": 7, "wit": 5,
 			"health": 75.0,
 			"damage": 9.0,
 			"attack_interval": 1.3,
@@ -73,6 +80,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 32,
 			"hostile": false,
 			"job": "worker",
+			"age": 35, "strength": 7, "dexterity": 6, "wit": 5,
 			"health": 80.0,
 			"damage": 7.0,
 			"attack_interval": 1.4,
@@ -94,6 +102,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 25,
 			"hostile": false,
 			"job": "idle",
+			"age": 52, "strength": 3, "dexterity": 4, "wit": 8,
 			"health": 55.0,
 			"damage": 4.0,
 			"attack_interval": 1.6,
@@ -115,6 +124,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 30,
 			"hostile": false,
 			"job": "trader",
+			"age": 41, "strength": 4, "dexterity": 5, "wit": 6,
 			"trader": true,
 			"shop": ["rope", "meat", "berry", "hide", "stone_axe", "stone_pickaxe", "torch", "backpack", "flint", "fat", "stone_lamp"],
 			"buys": ["*"],
@@ -140,6 +150,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 15,
 			"hostile": false,
 			"job": "guard",
+			"age": 28, "strength": 8, "dexterity": 6, "wit": 4,
 			"health": 110.0,
 			"damage": 12.0,
 			"attack_interval": 1.2,
@@ -161,6 +172,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 45,
 			"hostile": false,
 			"job": "idle",
+			"age": 64, "strength": 3, "dexterity": 3, "wit": 9,
 			"health": 50.0,
 			"damage": 0.0,
 			"attack_interval": 2.0,
@@ -185,6 +197,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": true,
 			"job": "idle",
+			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 65.0,
 			"damage": 6.0,
 			"attack_interval": 1.4,
@@ -208,6 +221,7 @@ func get_npcs() -> Dictionary:
 			"attitude": -60,
 			"hostile": true,
 			"job": "none",
+			"age": 29, "strength": 7, "dexterity": 6, "wit": 3,
 			"health": 70.0,
 			"damage": 9.0,
 			"attack_interval": 1.3,
@@ -230,6 +244,7 @@ func get_npcs() -> Dictionary:
 			"attitude": -80,
 			"hostile": true,
 			"job": "none",
+			"age": 33, "strength": 9, "dexterity": 4, "wit": 2,
 			"health": 120.0,
 			"damage": 15.0,
 			"attack_interval": 1.6,
