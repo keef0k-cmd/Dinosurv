@@ -66,6 +66,7 @@ func _ready() -> void:
 		add_to_group("water_source")
 	if block_kind == BlockKind.TRAP:
 		add_to_group("trap")
+	SurfaceTextures.apply_auto(self, 1.4, 0.6)
 
 
 func _default_name() -> String:

@@ -1,0 +1,591 @@
+# PROJECT: ORIGIN — история и состояние
+
+**Проект:** `C:\Games\Origin\origin` · **Godot:** 4.7.2.stable (RU) · **Git:** `C:\Program Files\Git\cmd\git.exe` (в PATH нет)
+**Актуальное состояние и следующий шаг:** `docs/STATE.md`. Правила для агента: `AGENTS.md`.
+**Документ:** история этапов + механики + правила кода + проверка. Обновлён 26.12.2026.
+
+## Текущие переключатели (влияют на чтение кода)
+
+| Что | Где | Значение | Как вернуть |
+|---|---|---|---|
+| Мирный режим | `autoload/game_rules.gd` | `PEACEFUL_TESTING = true` | `false` |
+| Хижины не строятся | `modules/village/village.gd` | `@export huts_enabled = false` | `true` + снять `"hidden"` у `house_plot` |
+| «Проект дома» скрыт | `data/recipes/recipes_data.gd` | `"hidden": true` | убрать поле |
+| Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
+| Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
+
+Последний этап — **0p** (Ур учит огонь + редкие путники). Автотест 74/74, headless чист.
+Текущие счётчики: предметов 122, рецептов 110 видимых (+1 скрытый `house_plot`), заданий 24,
+навыков 9, профессий 14, зверей 9, видов НПС 10, объектов мира 6950.
+
+---
+
+# 1. История этапов (новые сверху)
+
+## 0p. Ур учит огонь + редкие путники
+
+**`modules/npc/npc.gd`:** `CAMPFIRE_SCENE`, `CAMPFIRE_BUILD_DELAY = 2.0`, `CAMPFIRE_BUILT_FUEL_FACTOR = 0.75`;
+поля `_make_campfire_timer = -1.0`, `taught_fire`; методы `is_making_campfire()`, `knows_fire()`
+(учили, либо уже в племени и живёт в деревне), `order_make_campfire()` (ставит флаг, таймер 2 с, закрывает диалог),
+`_build_taught_campfire()` — из `_physics_process`: ставит `campfire.tscn` в 1.8 м от жителя в сторону от дома,
+`origin_dynamic` + `origin_scene_path`, `fuel = max_fuel * 0.75`, `lit = true`, `_update_visual()`,
+`Events.campfire_lit.emit(fire)`. В сейве НПС: `taught_fire`, `fears_fire`, `wanderer`, `resident`; при загрузке
+восстанавливаются фракция, занятие и группы (`npc_<фракция>`, `wanderer`, `village_resident`).
+
+**`modules/ui/dialog_panel.gd`** — блок «Огонь и путники» (`_special_title`, `_special_box`, `_special_hint`, `_refresh_special()`):
+- Ур на этапе `FRIEND` и без огня → кнопка «Научить добывать огонь (4 палочек + 2 древесины)»; выключена без ресурсов;
+  по нажатию списывает `FIRE_STICKS`/`FIRE_WOOD` (4 палочки, 2 древесины), зовёт `order_make_campfire()`,
+  `Events.fire_taught.emit(npc)`, закрывает окно;
+- путник (`wanderer`) → «Принять в племя» (`npc.join_tribe()`) и «Отпустить» (`queue_free()`).
+
+**События и задания:** `events.gd` — `signal fire_taught(npc: Node)`; `quests_data.gd` — у `q16_first_fire`
+два условия `teach_fire` и `colony_fire`; `quest_manager.gd` — подписка на `fire_taught`, тип `teach_fire`
+в `_normalize`/`_default_objective_text`, `_on_fire_taught` → `_advance_matching("teach_fire", "", "")`.
+Подсказка `colony_manager.gd` (`Stage.FRIEND`) обновлена под обучение огню.
+
+**`npc.join_tribe()`:** снимает `npc_<старая>` и `wanderer`, `faction = "tribe"`, `job = "gatherer"`,
+`fears_fire = false`, отношение не ниже 20, группы `npc_tribe`/`npc`/`village_resident`, дом в 3.5 м от костра.
+Пока путник в группе `wanderer` — `_pick_activity()` ничего не начинает, в `IDLE` стоит у огня и смотрит на него.
+
+**`village.gd`:** `wanderer_every_days = 2`, `wanderer_chance = 0.6`, `wanderer_names`;
+`_process_wanderer()` (только при горящем костре, не ночью, раз в N дней, с шансом, не больше одного),
+`_has_wanderer()`, `spawn_wanderer()` (`caveman_wary`, `strangers`, `fears_fire`, `job = idle`, имя без повторов,
+8.6 м от центра, группа `wanderer`, `origin_dynamic` + `origin_scene_path`, уведомление), `_pick_wanderer_name()`;
+счётчики `wanderer_day`/`wanderer_index` в сейве деревни.
+
+**Проверка:** headless чист; `_check_tmp` 74/74 (кнопка обучения, списание ресурсов, костёр `TaughtCampfire`
+0.75 топлива, сигнал `campfire_lit`, колония и q16, сейв НПС, путник, «Принять в племя», «Отпустить», второй путник).
+В игре (F5) не проверялось.
+
+## 0o. Группы рецептов
+
+- Поле `"group"` у всех 111 блоков (110 видимых). 22 группы: общие — «Материалы», «Сушка припасов»,
+  «Инструменты», «Оружие», «Быт и огонь», «Постройки и станции», «Ловушки»;
+  кулинария — «Основные блюда», «Мука и выпечка»; кожевничество — «Материалы», «Одежда и броня», «Сумки»,
+  «Костяная броня»; портняжное — «Материалы», «Одежда»; плотницкое — «Материалы», «Постройки», «Снаряжение»;
+  инженерное — «Освещение», «Постройки и механизмы», «Ловушки»; кузнечное — «Материалы», «Оружие и инструменты»,
+  «Броня и щиты», «Постройки», «Ловушки»; алхимия — «Травы и краски», «Снадобья»;
+  ювелирное — «Материалы», «Украшения».
+- `autoload/recipe_db.gd`: чтение `r["group"]`; `get_group(recipe_id)`; `get_grouped(recipes)` →
+  `[{"group": ..., "recipes": [...]}]`, порядок групп по первому рецепту, без группы → «Прочее», пустой список → `[]`.
+- Подзаголовки: `_build_group_header` (Label 18/17, цвет `0.45, 0.30, 0.12`) в `crafting_menu.gd::_refresh`
+  и `inventory_panel.gd::_refresh_craft`; `skills_panel.gd::_build_learned_card` — внутри ранга подзаголовок
+  с отступом (13, цвет `0.42, 0.34, 0.26`).
+- Тест 15/15.
+
+## 0n. Мирный режим PEACEFUL_TESTING
+
+- Новый автозагрузчик `autoload/game_rules.gd` (в `project.godot` сразу после `Events`):
+  `const PEACEFUL_TESTING: bool = true`, `is_peaceful()`, `is_quest_blocked(id)`,
+  список `PEACEFUL_BLOCKED_QUESTS`: `q10_raid`, `q13_night_hunt`, `q14_mammoth`, `q24_siege`.
+- `npc.gd`: `is_hostile_now()` → false, `_find_raid_victim()` → null, `_nearest_raid_enemy()` → null,
+  `_pick_hut_to_burn()` → null. `creature.gd`: `_is_hostile_now()` → false.
+- `raid_manager.gd`: `_check_schedule()` и `_check_siege_schedule()` выходят сразу (ручные
+  `start_raid()`/`start_siege()` работают). Лог: `RaidManager: мирный режим — налёты и осады по расписанию выключены`.
+- `quest_manager.gd`: `_is_peaceful_blocked(id)` — нельзя взять, сдать, прогресс не растёт;
+  `get_lock_reason` → «Недоступно в мирном режиме».
+- Тест 34/34.
+
+## 0m. Домики временно убраны
+
+- `village.gd`: `@export var huts_enabled: bool = false`; при false `_build_huts`/`_add_hut` ничего не создают,
+  `_apply_growth_plan` без хижин (станции и жители роста остались), `get_total_beds() = 0`,
+  `can_accept_settler()` и `can_build_house_at()` → false, `ignite_hut`/`build_house_at` → false,
+  `_restore_settlers` не возвращает поселенцев; старые сейвы с `huts` грузятся, но хижины не достраиваются.
+- `house_plot`: `"hidden": true`; `recipe_db.gd::_load_recipes` пропускает скрытые (не в `get_all`, окнах, крафте) → 110 рецептов.
+- `player.gd`: `_huts_available()`, `_place_house_project` пишет «Дома пока недоступны», призрак не зелёный.
+- `hud.gd`: строка деревни без «жилищ/мест».
+- Тест 13/13.
+
+## 0l. Мастерская рано, все 8 ремёсел сразу
+
+- Рецепт `workshop`: `era "tribal"`, `profession "carpentry"`, `prof_skill 40`, входы `plank 6 / wood 4 / rope 3`,
+  станция `workbench`, `requires_skills {"building": 2}`, `xp {"building": 22.0}`, `work_steps 7`, `difficulty 1.2`.
+- `profession_db.gd`: `MAX_ACTIVE` убран, `_learn_all_crafts()` в `_ready`, в `load_save_data` (старые сейвы)
+  и в `reset()`; `get_free_slots()` → 0; `get_learn_reason` для ремесла — «Уже изучено».
+  Лог: `ProfessionDB: загружено профессий: 14 (все ремёсла изучены с начала игры)`.
+- `recipe_db.get_station_tabs`: `locked` всегда false, без пометки «(не изучено)».
+- `dialog_panel.gd`: блок «Профессии» выключен (`TRAINING_ENABLED = false`); «Передать знание» остался.
+- `skills_panel.gd`: «Все ремёсла изучены (8 из 8)». Тест 12/12.
+
+## 0k. ESC-меню, новый мир, чистый HUD
+
+- `player.gd::_fill_viewmodel` больше не рисует кубик-кулак — только оружие.
+- `hud.gd`/`hud.tscn`: убраны `CounterLabel`, строка подсказок управления, «Эпоха: …» и прогресс эпохи,
+  связь с `inventory_changed`. Осталось: строка деревни/колонии/времени (справа, `offset_top = 14`),
+  подсказка задания (слева, `offset_top = 60`), тревога осады, панель нужд, подсказка взаимодействия, сообщения.
+- `modules/ui/pause_menu.gd/.tscn` (`class_name PauseMenu`, узел в `main.tscn`, `CanvasLayer` layer 30,
+  группа `pause_menu`): открывается по `ui_cancel`, если камера не в UI, нет открытых окон
+  (`crafting_menu`, `skills_panel`, `quest_panel`, `dialog_panel`, `trade_panel`, `storage_panel`)
+  и игрок не ставит постройку (`player._placing`); `rig.hold_ui(self)` / `release_ui`.
+  Остальные окна учитывают группу `pause_menu`; инвентарь дополнительно проверяет `rig.is_ui_mode()`.
+- Настройки (живые, `user://settings.cfg`, применяются в `call_deferred("_apply_to_rig")`):
+  чувствительность (`CameraRig.mouse_sensitivity`, 0.0006…0.006, шаг 0.0002, «×1.0» от 0.0022),
+  FOV 55…100, громкость (шина Master, 0 — mute, иначе `linear_to_db(volume/100)`), инверсия Y.
+- Кнопки: «Продолжить», «Сохранить» (`SaveManager.save_game(1)`), «Выйти из мира»
+  (сброс автозагрузок → `reload_current_scene()`; слот 1 не трогается), «Выйти из игры».
+- `reset_for_new_world()`: `world_clock.gd` (день 1, `start_hour`, `_sun/_env/_sky_mat = null`, `_binding = false`,
+  `_apply_lighting` сам перепривязывается через `_bind_scene`), `raid_manager.gd` (снимает налётчиков, счётчики,
+  `_next_raid_day`/`_next_siege_day`), `quest_manager.gd` (очистка `_active/_completed/_progress`),
+  `colony_manager.gd` (убирает `_dormant_npcs`, `_stage = ALONE`, запоминает `_old_scene`;
+  `_begin_new_game` ждёт сцену с `World`, отличную от `_old_scene`), `ProfessionDB.reset()`, `EpochManager.reset()`.
+  `Events.game_loaded` при новом мире не эмитится.
+- Тест 32/32. F5 не проверялось.
+
+## 0j. Модель грубого топора игроку
+
+- `assets/models/stone_axe/source/axe_low.fbx` (11 мешей: `flint_low`, `wood_low`, `rope1_low`…`rope9_low`),
+  текстуры `assets/models/stone_axe/textures/axe_low_Material.001_*.png` (4096; используются только BaseColor и Normal,
+  в `.import`: `mipmaps/generate=true`, `compress/high_quality=true`, `process/size_limit=1024`, `compress/normal_map=1`).
+- Ориентация: рукоять по Y, голова сверху, лезвие в −Z → в игре поворот на 180° вокруг Y, масштаб 0.27,
+  хват на `0.81 × 0.27` ниже центра.
+- `core/scripts/weapon_visual.gd`: `CRUDE_AXE_MODEL_PATH`, `CRUDE_AXE_ALBEDO_PATH`, `CRUDE_AXE_NORMAL_PATH`,
+  `CRUDE_AXE_MODEL_SCALE = 0.27`, `CRUDE_AXE_HOLD_Y = 0.81`; `build(item_id, parent, scale_factor = 1.0, for_player = false)`
+  → `_build_crude_axe_model()` (один `StandardMaterial3D` на все меши, `make_matte`); нет файла → примитив.
+- `player.gd::_fill_viewmodel` → `WeaponVisual.build(item_id, _viewmodel, 0.9, true)`; `npc.gd::_equip_weapon` — без флага.
+- AABB в руке: y −0.08…0.52, z −0.12…0.20. Предупреждения импорта FBX о встроенной текстуре не критичны.
+
+## 0i. Осада деревни и дома по проекту
+
+- `raid_manager.gd`: `siege_interval_days = 5`, `first_siege_day = 4`, `siege_hour = 14`, `siege_timeout = 300`,
+  `siege_extra_burners = 2`; запускается только при `ColonyManager.is_colony_founded()`.
+  API: `start_siege(force_waves)`, `is_siege_active()`, `get_siege_index()`, `get_next_siege_day()`, `stop_raid()`.
+  Волна `5 + эпоха` налётчиков (3…12), из них 3+ поджигателей (`raid_burner = true`, «Дикарь-налётчик-поджигатель»),
+  с бронзы/племени в волне есть громила.
+- `npc.gd`: `_raid_think`/`_act_wander` — пока не поджёг (`_burn_done`), идёт к ближайшей целой хижине
+  (`_pick_hut_to_burn`), стоит 2 с (`_burn_timer`), зовёт `village.ignite_hut(hut)`.
+- `modules/village/hut_fire.gd`: `Interactable`, группа `hut_fire`, слой коллизии 2, в сейв НЕ пишется;
+  горит `village.hut_burn_time = 45` с; подсказка «ПКМ — тушить пожар: осталось N%»;
+  игрок `douse(0.34)` (3 нажатия), житель `douse(0.05 * dt)`; пламя жжёт 5/с жителей, 3/с игрока.
+- `npc.gd`: `State.FIREFIGHT` (в конце enum), `_find_burning_fire()`, `_start_firefight()`, `_act_firefight()`;
+  в `_think`/`_pick_activity` пожар проверяется раньше сна и еды (кроме стражей и бойцов). В диалоге — «тушит пожар».
+- Сгорела (`burn_left <= 0`) → деревня убирает хижину (`get_burned_total()`, `get_rebuilt_total()`),
+  очередь `_burned`, `village.rebuild_delay = 40` с → `_add_hut` на том же месте + сообщение.
+- `village.gd` в группе `saveable`: `huts`, `burned`, `houses_built`, `settlers`, счётчики → `World/Village` в `static_nodes`.
+  `_on_game_loaded` → `_ensure_grown_content()` + `_restore_settlers()`; `_grow_to` и загрузка идут через `_apply_growth_plan(e)`.
+- `house_plot`: `type: "placeable"` (без сцены). `player.gd::_try_place` → `_place_house_project()` →
+  `village.build_house_at(pos)`; `can_build_house_at`: 3…26 м от костра, ≥ 5.5 м от хижин, 3.5 м от станций,
+  4 м от склада; призрак зелёный только где можно. Дом = +2 спальных места (`get_houses_built()`), `Events.house_built`.
+- Поселенец: `_process_house_and_rebuild` → `can_accept_settler()` → `_try_settler_join()`:
+  вид из `settler_kinds` (сборщик/охотник/работник), имя из `settler_names` (Ветер, Огонёк, Скала, Тень, Ласка,
+  Корень, Уголёк, Быстрый, Сова, Бобр; без повторов), возраст/характеристики/профессии — как у всех.
+  Жители не относят `house_plot` и постройки на склад (`_deposit_all`).
+- `hud.gd`: `_build_siege_panel`/`_update_siege_ui` — красная строка по центру сверху
+  «ОСАДА! Горит хижин: N — туши пожар (ПКМ по огню)!» (или «…бей их!»); в строке деревни «· ПОДЖОГ: N».
+- `q24_siege` «Осада» (Гром, после `q10_raid`): условия `firefight` (`Events.hut_extinguished(hut, by_player=true)`)
+  и `siege_defend` (`Events.siege_ended(..., repelled=true)` + игрок рядом с деревней).
+  Награда: 60 монет, 4 доски, бой +30, строительство +20, отношение +20. Заданий 24.
+  Отладка: `QuestManager.debug_mark_completed(id)`.
+- Новые события: `siege_started`, `hut_caught_fire`, `hut_extinguished`, `hut_burned`, `siege_ended`, `house_built`.
+  В сейв налётов добавлены `siege_index`, `next_siege_day`.
+- Тест 109 проверок.
+
+## 0h. Возраст, имя, характер жителей; профессии — только от игрока
+
+- Имя = `display_name` в `npc.gd` (стартовые в `main.tscn`: Ур, Крак, Мастер, Тарг, Седой, Гром, Хмурый, Зубр;
+  из роста деревни: Кулак, Рыжий, Щит, Кремень, Кузнец; налётчики — «Дикарь-налётчик»/«Дикарь-громила»).
+- `data/npcs/npcs_data.gd`: у всех 10 видов `age`, `strength`, `dexterity`, `wit`.
+  `npc.gd`: `@export age/strength/dexterity/wit`, `_roll_traits()` при появлении (возраст ±2, 16..80;
+  характеристики ±1, 1..10); в сейве `age/strength/dexterity/wit/professions`.
+- Эффекты: сила → урон `×(0.85 + 0.03 × сила)` и ноша `≥ 4 + сила`; сноровка → `get_work_speed_mult() = 0.9 + 0.05 × сноровка`;
+  смекалка → `get_learning_mult() = 0.9 + 0.06 × смекалка`.
+  В диалоге: `get_bio_text()`, `get_age_text()`, `get_traits_text()`, `get_professions_text()`.
+- `known_professions: Dictionary` (id → 1..300); новый житель пуст, сам не учится.
+  `teach_profession(prof_id, skill)` — только основные ремёсла (`ProfessionDB.is_main_profession`),
+  повторно нельзя, отношение +5. В диалоге жителя племени — блок «Передать знание» по `ProfessionDB.get_learned_ids()`.
+- Житель с профессией идёт к станку: `_has_station_profession()`, `_pick_activity()`, `_validate_work()`,
+  `_act_work()`, навык растёт `add_profession_skill(prof_id, 0.5)`.
+  `_find_station_recipe(station_id)`: 1) рецепт его профессии с материалами, самый сложный из растущих
+  (разрыв навыка ≤ 25), иначе просто самый сложный; 2) общий рецепт каменного века без требований (уголь в очаге);
+  3) любой подходящий с материалами. Чужие рецепты закрыты (`can_make_recipe`) → житель отдыхает у костра.
+- Тест 38/38.
+
+## 0g. Наполнение построек — хижины, склад, станки
+
+- Хижины-спальни: `hut_beds = 2`, `get_total_beds()`, `get_free_beds()`, `get_occupied_beds()`, `get_sleepers(hut)`,
+  `assign_bed_for(npc)`, `release_bed(npc)`, `get_sleep_spot(npc)`, `get_beds_text()`; место считается по спящим;
+  точка сна у входа (двое — по разные стороны), вход смотрит на костёр.
+- `npc.gd`: `State.SLEEP` (в конце enum), `_start_night_rest()`, `_refresh_sleep_spot()`, `_act_sleep()`,
+  `is_sleeping_here()`, `_should_rest_at_night()` (страж не спит). Не хватило мест — ночуют у костра (`REST`).
+  В диалоге — «спит в хижине».
+- Станок из материалов: `_produce_station_item` берёт ингредиенты из сумки, остаток со склада
+  (`_can_pay_inputs`, `_take_input`); нет материалов — идёт отдыхать. `_find_station_recipe` учитывает
+  эпоху, отсутствие инструмента и наличие материалов (сумка + склад); `_find_station_target` пропускает постройки без станка.
+- `_deposit_all`: сырьё и еда на склад, готовые оружие/экипировка/инструменты остаются у жителя.
+- HUD: «… · жителей племени: N · жилищ: N (мест: N) · на складе: N · время». Тест 40/40.
+
+## 0f. Навык «Ремесло» убран, остались профессии
+
+- `data/skills/skills_data.gd` — 9 навыков (собирательство, лесозаготовка, горное дело, охота, бой, строительство,
+  выживание, исследование, торговля). 64 рецепта и 2 задания очищены от `crafting`.
+- Опыт за крафт: общие рецепты, еда, шкуры, одежда → `survival`; постройки/станции → `building`;
+  кузнечное → `mining`; ювелирное → `research`. `craft_xp_bonus` даёт «Выживание» (+3 % за уровень).
+- Качество мини-игры крафта и станции зависит от «Выживания». Эпохи: Племя — выживание 2, собирательство 1;
+  Бронза — выживание 4, горное 2, строительство 2; Железо — выживание 6, горное 4, исследование 2, строительство 4.
+  `q7_iron` и `q9_civilization` требуют выживание.
+- В окне навыков ветка «Ремесло» → «Строительство» (`building`), вкладка «Ремёсла» → «Профессии».
+  Старый сейв с `crafting` грузится (лишний навык пропускается в `SkillComponent.load_save_data`). Тест 29/29.
+
+## 0e. Плавные механики + подробный каменный век
+
+- Плавность: `actor.gd` (ускорение 26, торможение 20, coyote/jump buffer, плавное плавание, `_fall_speed`/`_land_dip`),
+  `player.gd` (сглаживание ввода, разгон бега, переменная высота прыжка), `camera_rig.gd` (сглаживание мыши,
+  покачивание шага, приседание при приземлении, FOV на бегу), `crafting_menu.gd` (плавная мини-игра),
+  `npc.gd`/`creature.gd` (вызов `update_movement_feel`).
+- Новое: предметы `flint`, `flint_knapped`, `fat`, `dried_hide`, `dried_meat`, `dried_berries`, `dried_herb_early`,
+  `herbal_tea`, `drying_rack`, `stone_lamp`, `leather_scraper`, `flint_axe`, `flint_pickaxe`, `flint_hatchet`,
+  `stone_tip_spear`, `bone_knife`, `bone_club`, `hide_vest`; звери `fox`, `goose`;
+  постройки `modules/building/drying_rack.*` (ПКМ — сушка шкуры/мяса/ягод/травы, только днём) и
+  `stone_lamp.*` (ПКМ — зажечь с жиром, горит 900 с); кремень на карте (110) и в стартовом наборе (3);
+  подсказки при первой добыче ресурса; задания `q18_flint`, `q19_tools`, `q20_hunter`, `q21_lamp`, `q22_tea`, `q23_vest`.
+- Доводка: сушилка — полноценная станция; выдёлка кожи через `dried_hide`, скребок нужен для сушки шкур,
+  копьё требует кремнёвую пластину, отвар — сушёную траву; стена доступна в каменном веке (эпоха `tribal` снята);
+  волки/кабан/медведь из сцены спят в каменном веке (`RaidManager._sync_scene_creatures`); первый налёт — день 3;
+  подсказки HUD для ALONE/FRIEND/COLONY. Тесты 65 + 48 проверок.
+
+## 0. Крафт профессий отдельно от обычных (как в WoW 3.3.5)
+
+**Главное правило:** обычные крафты и крафты профессий в одном списке не лежат.
+
+- Вкладки: `RecipeDB.get_station_tabs(station_id, learned_ids)` → `[{"id": "", "title": "Обычные", "locked": false}, …]`;
+  для рук — `get_hand_tabs(learned_ids)` (= `get_station_tabs("hand", …)`). На станции — только ремёсла, у которых
+  там есть рецепты; невыученное — «… (не изучено)». В «Обычных» — только рецепты без `profession`.
+- `get_at_station(station_id, profession_id)` (профессия `""` — обычные; сортировка по `prof_skill`), `get_by_profession(id)`.
+- При открытии станции выбирается вкладка изученного ремёсла, иначе «Обычные», иначе первая;
+  забыли профессию при открытом меню → переключение на доступную (`_is_group_available`).
+- «Обычные» в руках — 25 рецептов: верёвка, инструменты, костёр, сундук, пилорама, верстак, печь,
+  станции ремёсел (кожевенная рама, походный очаг, стол травника, ткацкий станок, ювелирный верстак,
+  наковальня, плавильня), оружие каменного века, рюкзак, стена, ловушка, палочки из доски.
+- Данные: `hide_armor` → станция `tanning_rack`, `well` → `workshop`; рецепты `charcoal` и `cooked_meat`
+  перенесены с `campfire` на `kitchen` (костёр меню станции не открывает); `backpack`, `wall`, `trap` — обычные.
+  Добавлены станции: `tanning_rack` (дерево 4, шкура 2, верёвка 2), `kitchen` (камень 5, дерево 2, верёвка 1),
+  `alchemy_table` (дерево 3, малый камень 4, трава 2), `loom` (доска 3, верёвка 3, палочки 4),
+  `jewel_bench` (доска 3, малый камень 4, верёвка 1), `anvil` (слиток 2, малый камень 4, верёвка 1, бронза),
+  `smelter` (камень 10, малый камень 6, верёвка 2, бронза).
+- `STATION_ALIASES = {"smelter": "furnace"}`, `normalize_station()` применяется в `get_at_station`,
+  `get_station_tabs`, `get_block_reason`.
+- Планировка: кожевничество — кожевенная рама (костяная броня и шлем — верстак); кулинария — походный очаг;
+  портняжное — ткацкий станок; плотницкое — пилорама/верстак/мастерская; кузнечное — печь (слитки, инструменты,
+  меч, копьё), наковальня (гвозди, пластины, броня, молот), верстак/мастерская (двери, капкан, доспех, щит);
+  инженерное — руки (ловушка), верстак (факел, маяк, бак), мастерская (силок, колодец, водяное колесо);
+  алхимия — стол травника; ювелирное — ювелирный верстак.
+- Цвета: `get_prof_color_key(id, skills)` → `orange` (растёт всегда), `yellow` (разрыв 1–25, ×0.75),
+  `green` (26–50, ×0.5), `gray` (51+, навык не растёт), `""` — без профессии/не изучено;
+  `get_prof_color(id, skills)` — тёмные оттенки под кремовый UI; `get_prof_gain`: серый → 0.
+  В строке рецепта профессии — цветной заголовок и «· навык N», без «изучено/не изучено».
+- `get_profession_bands(id, station_id="")` → `[{"rank": {"name": "Ученик", "min": 1, "max": 75}, "recipes": [...]}, …]`
+  (только непустые).
+- `skills_panel.gd`: вкладка «Профессии» — в карточке рецепты по рангам (номер, название, результат, станция),
+  окрашены цветом WoW; обновление по `profession_learned/forgotten/skill_changed`.
+- Правки прошлого этапа: `skills_panel.gd` — `var rank` → `var band_rank`; `crafting_menu.gd` — `_tab_bar`,
+  `_active_group`, `_group_buttons`, `_rebuild_tabs`, `_refresh_tabs`, `_on_group_pressed`, `_default_group`,
+  `_is_group_available`, подписка на `ProfessionDB.changed`; `inventory_panel.gd` — `_craft_tabs_bar`,
+  `_craft_tab_entries`, `_craft_group`, `_rebuild_craft_tabs`, `_on_craft_tab_pressed`.
+- Правило данных: рецепт с `profession` ставить на станцию ремесла, не «hand» (исключение — обычные рецепты вроде `trap`).
+- Тест 93/93. Замечено и не тронуто: `hide_armor`/`skin_armor` называются «Шкура на плечи»; охотничьи
+  и кузнечные рецепты в мастерской и верстаке сосуществуют по профессиям.
+
+## 0a. Профессии (как в WoW), экипировка, колония с нуля
+
+**Колония — новое начало игры (`ColonyManager`):** игрок ОДИН в лесу; деревня `World/Village` скрыта и выключена,
+8 жителей «дремлют» в автозагрузке (невидимы, вне дерева, без групп). В 34–52 м в чаще появляется **Ур**
+(`ColonyFriend`, группа `colony_friend`, `npc_id = &"caveman"`, отношение 30, боится огня).
+
+Этапы `ColonyManager.Stage`: `ALONE` «Один в лесу» → `FRIEND` «Дружба» (отношение 40; тогда же `colony_founded`) →
+`COLONY` «Первый огонь» (костёр в 11 м от Ура; деревня переезжает на место костра, деревья в 17 м убираются,
+жители возвращаются, Ур — житель деревни) → `VILLAGE` «Поселение» (после `village_grew`).
+HUD: пока колония не основана — «Один в лесу · …», потом «Колония · жителей племени …».
+Сигналы: `colony_founded(founder_name)`, `colony_stage_changed(stage, title)`, `colony_campfire_lit()`,
+`campfire_lit(campfire)`. Задания `q15_first_friend`, `q16_first_fire`, `q17_colony`.
+Сейв: `professions` и `colony`; старые сейвы без `colony` восстанавливают классический мир.
+
+**Профессии:** `data/professions/professions_data.gd` — 14: добывающие (`gathering`, `woodcutting`, `mining`,
+`hunting`, `survival`, `taming` — слот не занимают, навык из `SkillComponent`) и 8 основных ремёсел.
+`profession_db.gd`: `learn/get_learn_reason/forget/add_skill/get_skill/get_rank_name`,
+`professions_for_trainer(npc_id, display_name)`, сейв `get_save_data/load_save_data`; навык 1…300,
+ранги Ученик 1–75, Подмастерье 76–150, Умелец 151–225, Мастер 226–300; старые методы-заглушки сохранены.
+Рецепты: поля `profession`, `prof_skill`, `prof_xp`; `get_block_reason` → «Нужна профессия: … (найдите мастера)»
+/ «Нужен навык: … N (есть M)». Мастера: Ур — кулинария; Крак — кожевничество; Седой — портняжное/инженерное/алхимия;
+Мастер — кузнечное/плотницкое; Тарг — ювелирное.
+
+**Экипировка и «Герой»:** в `items_data.gd` поля `equip_slot`, `slot_name`, `tier`, `quality`, `stats`;
+`item_db.gd`: `is_equipment`, `get_equip_slot`, `get_slot_name`, `get_stats`, `get_quality`, `stat_display_name`,
+`format_stat`, `get_stats_text`. `player.gd`: `EQUIP_SLOTS`/`SLOT_TITLES` (голова, плечи, спина, грудь, кисти, ноги,
+ступни, шея, 2 кольца, амулет, левая рука), `equipment`, `equip_item` (кольца сами в `finger1`/`finger2`),
+`unequip_slot`, `get_equipped_in`, `get_hero_rows`, `get_total_stat`, `get_stat_lines`, `get_total_armor`,
+`get_flat_armor_percent`, `get_armor_reduction` (доля + очки × 0.6 %, предел 60 %), `get_crit_chance`
+(ловкость 0.3 % + `crit`), `refresh_stats` (выносливость +2 к макс. HP за очко), сила +0.4 к урону, крит ×1.8.
+`inventory_panel.gd` — вкладки «Инвентарь», «Герой» (12 ячеек, клик — снять), «Крафт».
+Постройки: `modules/building/mechanism.gd` (`Mechanism`: колодец, водяное колесо — ускоряет станции в 12 м,
+наковальня, мастерская, врата, факел), `station_prop.gd` (`StationProp`: станции, курятник, силок).
+Тест 81/81.
+
+## 0b. Модель, анимация, интерфейс, баланс, броня
+
+- **Кавмен:** `assets/models/caveman/Caveman.fbx` + `CavemanTexture_01.png` (Sketchfab «Mad Caveman»),
+  `HumanoidVisual.build_caveman()` (нет файла → старый человечек).
+- **Анимация без костей:** `core/shaders/caveman_anim.gdshader` + `core/scripts/caveman_model.gd` на узле «Model»:
+  ноги шагают в противофазе, руки качаются, голова осматривается/смотрит вперёд; `play_attack()` — замах дубиной
+  (левая рука), `play_flash()` — красная вспышка через шейдер; вызываются из `Actor.play_attack_anim()`/`flash_damage()`.
+- **Баланс боя:** толчок 2.2 (игрок/жители), 2.0 (атака жителя), 2.5 (зверь), 2.0 (урон зверя игроку).
+  Мирные звери пугаются с 0.3×sight, бегут скоростью 0.95, испуг 2 с. Обиженный житель бежит 1.2 с со скоростью 0.85.
+  Дикари замечают с 7.5 м; звери — `aggro_radius = 8`, бросают погоню дальше 1.8×радиуса.
+- **UI — Cozy Pixel UI (Cream, x2):** Munchkin Gaming (itch.io), 17 текстур в `assets/ui/cozy/*.png`.
+  `modules/ui/ui_theme.gd` (`class_name UiTheme`): кнопки Normal/Hover/Pressed/Disabled, `AccentButton`, кремовые
+  `Panel`/`Panel_Inset`, `Slot`/`Slot_Selected`, `Bar_Health_0/4`, `Tooltip`, прокрутка; nine-patch край 16 px,
+  текст `#3B2A1E`. Вызовы: `UiTheme.apply_window(_root[, вкладки, активная])` в `_build_ui`,
+  `UiTheme.refresh(_root)` в конце `_refresh()`/`_rebuild()`, `UiTheme.refresh_tabs(...)` при смене вкладки,
+  `hotbar.gd` — `slot_style()`/`slot_selected_style()`; `hud.gd` — `Bar_Health_0` + цветной fill,
+  подложка `Panel_Inset`. `UiTheme._fix_label_colors` затемняет оставшиеся светлые подписи.
+  Есть ещё наборы `Mint` и `Night` — переключение = заменить файлы и цвета в `ui_theme.gd`.
+- **Броня:** `hide_armor` −10 %, `bone_armor` −20 %, `iron_armor` −32 %; `player.gd`: `equipped_armor`,
+  `get_armor_reduction()`, `take_hit(amount)` (урон уменьшается на процент брони), клик по броне в инвентаре —
+  надеть/снять; `_do_attack`/`_attack` зовут `take_hit`; в слоте «НАДЕТА» / «надеть (−N%)», в шапке «Броня: −N%».
+- Тесты: анимация (6 жителей, `play_attack`, `walk_amount=1`, `flash=0.55`), UI (31 акцентная кнопка, хотбар 9),
+  броня (урон 20 → 18; железо → 0.32).
+
+## 0c. Континент, день и ночь, налёты, рост деревни, звери по эпохам
+
+- **Мир:** `WorldSpawner`: `island_radius = 385`, `inner_clear_radius = 6`; леса `forest_count = 50`,
+  `trees_per_forest = 12`, `forest_radius = 20`, `forest_tree_spacing = 2.3`, плюс `tree_count = 450` одиночных;
+  камни 240, палочки 200, малые камни 200, лианы 170, руда 60, трава 150 — **6837 объектов**, ~1.1–1.3 с (сетка `_Grid`).
+  Масштаб только равномерный `(s, s, s)` — Jolt не принимает сплюснутые тела.
+  `main.tscn`: земля 390/389, пляж 405/404, море 900 (сегменты 128/128/96).
+  `camera_rig.gd`: `far = 1400`, прицел 600 м, тень солнца 420 м, туман `0.0008` / 260 / 850.
+  `water_volume.gd`: радиус 900, глубина 16. `ground_surface.gd`: тайлы 107 / 102 / 117.
+- **День и ночь (`WorldClock`):** `day_length_seconds = 1200`, старт 08:00, день 1; `time_of_day` 0…1
+  (0.25 — 6:00, 0.5 — полдень, 0.75 — 18:00), ночь 21:00–5:00; сам крутит солнце, небо `ProceduralSkyMaterial`,
+  туман и ambient. API: `is_night()`, `is_day()`, `is_dawn_or_dusk()`, `get_hour()`, `get_time_text()`,
+  `get_full_text()` («День 3 · 21:40 · ночь»), `get_day()`, `set_hour(h)`, `sleep_until_morning()`.
+  События: `night_began`, `day_began`, `day_started`, `day_ended`, `player_slept(hours)`.
+  HUD: «· День 1 · 08:30 · день». **Сон у костра:** ночью при топливе ≥ 25 % ПКМ — до 07:00, здоровье/силы
+  восстанавливаются, сытость −12, жажда −15, +6 выживания; днём нельзя. Сейв: `"world_clock"` (`day`, `time_of_day`).
+- **Налёты (`RaidManager`):** `raid_interval_days = 2`, первый в день 2 в 22:00; волны 1 (камень) → 2 (племя/бронза)
+  → 3 (железо); размер 3 + эпоха + волна (макс. 9); со 2-й волны громила. Налётчики `raider`/`raider_brute`,
+  группа `raid_raider`, выходят в 36 м; бьют игрока и жителей племени (`_find_raid_victim`).
+  Жители дают сдачи; воины (`job == "guard"`) ищут налётчика до 45 м (`_nearest_raid_enemy`).
+  Награда: +5 монет за налётчика, за отбитый налёт 10 + 3×убитых. Конец: все волны уничтожены или 240 с.
+  События `raid_started(index, size)`, `raid_wave_started(wave, size)`, `raid_ended(index, repelled, killed, lost)`.
+  Отладка: `start_raid(force_waves)`, `stop_raid()`, `is_raid_active()`, `get_raiders_alive()`, `get_raid_summary()`.
+  Сейв: `"raids"` (`raid_index`, `next_raid_day`); активный налёт при загрузке сбрасывается.
+- **Рост деревни:** `grow_with_epochs = true`, догоняет эпоху в `_on_game_loaded`. Племя (1): +2 жилища, печь,
+  «Кулак» (работник) и «Рыжий». Бронза (2): +1 жилище, верстак, «Щит» (страж). Железо (3): +2 жилища, вторая печь,
+  «Кремень» (шаман) и «Кузнец» (работник). Радиус `15 + эпоха × 1.5`. Новые жители в группе `village_resident`,
+  дублей нет (проверка по имени). `Events.village_grew(epoch_id, summary)`. Сейв: `grown_epoch`.
+- **Звери по эпохам:** `RaidManager.apply_epoch_animals()` пересоздаёт группу `epoch_animal` по `animals` из
+  `epochs_data.gd`: камень — мамонт, олень, кролик; племя — олень, кролик, кабан, волк; бронза — волк, злой кабан,
+  пещерный медведь; железо — волк, пещерный медведь. Количество `10 + эпоха × 4`, до 330 м, точки из зерна эпохи.
+- **Ночь:** жители племени (кроме `guard`) отдыхают у костра (`State.REST`); налётчики и воины бодрствуют.
+- **Новые задания (9 → 14):** `q10_raid` (отбить налёт + 3 налётчика), `q11_night_fire`, `q12_sleep`,
+  `q13_night_hunt`, `q14_mammoth`. Новые типы условий: `kill_night`, `place` (с `at_night`), `raid_defend`, `sleep`.
+- Тест 42/42.
+
+## 0d. Задания и бой (ядро)
+
+- **Задания (J):** `data/quests/quests_data.gd`, цепочка «я из 2026 года»: `q1_fire` → `q2_crafts` → `q3_village` →
+  `q4_supplies` → `q5_trade` (Тарг) / `q6_hunt` (Крак) → `q7_iron` (Мастер) → `q8_defence` (Гром) → `q9_civilization`.
+  `QuestManager` — после `NpcDB`, до `Economy`. Условия: `collect`, `craft`, `talk`, `reach`, `kill`, `trade`, `build`
+  (`origin_scene_path`). Награды: предметы, монеты (`items.coin`), опыт навыков, отношение. Сейв: раздел `"quests"`.
+  Журнал `modules/ui/quest_panel.gd/.tscn` (`QuestPanel`, группа `quest_panel`), вкладки «Активные / Доступные / Выполненные».
+  В диалоге — кнопки «! Взять: …» / «✓ Сдать: …»; над головой `Label3D` «QuestMarker» (`!` жёлтый, `✓` зелёный).
+  HUD — строка подсказки слева (4 раза в с.). События: `quest_accepted`, `quest_completed`, `quest_progress`.
+- **Бой:** `core/scripts/health_bar_3d.gd` (`HealthBar3D`) — полоска + «7/10», цвет зелёный → жёлтый → красный,
+  создаётся в `Actor.setup_combat_fx()`. `Actor`: `flash_damage()` (0.16 с), `push_from(origin, strength)` +
+  `apply_knockback(delta)` (~0.25 с), `play_attack_anim()`. `HumanoidVisual`: правая рука на `ArmRightPivot`
+  с точкой `HandRight`.
+- **Оружие:** `core/scripts/weapon_visual.gd` (`WeaponVisual`) — примитивы `club`, `spear`, `knife`, `axe`, `pickaxe`
+  (`weapon_kind` в `items_data.gd`); `crude_axe` у игрока — модель `axe_low.fbx` (раздел 0j), у NPC — примитив.
+  У жителей: воин — дубина, налётчик — каменный топор, громила — дубина, охотник — копьё, остальные — каменный нож.
+  У игрока в камере (`ViewModel`) — выбранный слот хотбара, при ударе взмах; урон по `ItemDB.get_weapon_damage`,
+  без оружия 12; удар тратит 1 прочности.
+- Предметы (34 → 40): `club` (14), `spear` (18), `stone_knife` (10), `bone_spear` (24, `tribal`),
+  `iron_sword` (36, железо), `iron_spear` (42, железо) + рецепты к ним.
+- Исправлено: при смерти жителя убийца доходит до `_die` (`_pending_killer` в `npc.gd`), задание засчитывается.
+- Тест 122/122.
+
+---
+
+# 2. Сюжет, жанр, стиль
+
+Человек из 2026 года попал в прошлое, к пещерным людям; он знает огонь, колесо, металл, механизмы.
+Ось развития — эпохи: каменный век → племя → бронза → железо; ремёсла, рецепты, НПС и звери привязаны к эпохе.
+Тон: хардкорное выживание без чернухи, дёшево и красиво — low-poly, плоские цвета.
+Текста/сюжетных сцен в игре пока нет — это следующий крупный блок.
+
+**Технически:** 3D-выживание с крафтом, строительством и поселением NPC; вид от первого лица (как в Minecraft),
+прицел по центру; low-poly 50–500 треугольников; один направленный свет с тенями; `ProceduralSky`;
+без SSAO/SSIL/SDFGI/объёмного тумана; окно 1280×720, Forward+, MSAA 2x; все модели строятся кодом из примитивов.
+`main.tscn`: `ambient_light_source = 2` (COLOR), `ambient_light_color = Color(0.8, 0.85, 0.8)`,
+`ambient_light_energy = 0.4`, `tonemap_mode = 0` (LINEAR), у травы/песка `roughness = 1.0`, `metallic_specular = 0.0`.
+**Не возвращать `ambient_light_source = 3` (SKY) и `tonemap_mode = 2` (FILMIC)** — земля становится бледной.
+
+**Текстуры:** `res://assets/textures/` — `grass_`, `sand_`, `stone_`, `bark_`, `dirt_`, `snow_`
+(`_albedo.jpg` + `_normal.jpg`); модуль `core/scripts/surface_textures.gd` (`SurfaceTextures`),
+узел `World/GroundSurface` (`modules/world/ground_surface.gd`), `ResourceNode` — кора и камень.
+В `.import` обязательно `mipmaps/generate=true`, `compress/high_quality=true`, у нормалей `compress/normal_map=1`.
+**Бликов нет:** `SurfaceTextures.make_matte(mat)` (`metallic = 0`, `roughness = 1`, `metallic_specular = 0`,
+`specular_mode = disabled`) вызывается во всех `_make_material/_mat`. В `main.tscn` `specular_mode = 2`,
+`reflected_light_source = 1` (disabled). У `WaterVolume` `draw_surface = false` (диск поверхности не рисуется).
+
+---
+
+# 3. Управление
+
+| Клавиша | Действие |
+|---|---|
+| WASD / стрелки | движение относительно камеры |
+| Мышь | обзор (без нажатий) |
+| Shift | бег (×1.7) |
+| Пробел | прыжок; в воде — плыть вверх |
+| ЛКМ | удар (рейкаст по перекрестию, 5.5 м) |
+| ПКМ | сбор, рубка, вода, костёр, станции, сундук, **НПС — диалог**, дверь, бак, ловушка (можно держать) |
+| F | съесть |
+| B | режим установки (ЛКМ поставить, Esc отмена) |
+| Tab | инвентарь: вкладки «Инвентарь», «Герой», «Крафт» |
+| H | дерево навыков и профессии |
+| 1–9 | слот хотбара |
+| F6 / F9 | быстрое сохранение / загрузка (слот 1) |
+| Esc | закрыть окно / отменить установку; иначе меню (настройки, «Сохранить», «Выйти из мира», «Выйти из игры») |
+
+Действия ввода создаются кодом в `GameInput.ensure_defaults()` — Input Map вручную не настраивать.
+
+---
+
+# 4. Структура проекта
+
+**Автозагрузки (порядок и регистр критичны):** `Events`, `ColonyManager`, `EpochManager`, `WorldClock`,
+`ItemDB`, `SkillDB`, `RecipeDB`, `ProfessionDB`, `CreatureDB`, `NpcDB`, `QuestManager`, `RaidManager`,
+`Economy`, `SaveManager`. `ColonyManager` — сразу после `Events`: ждёт главную сцену по кадрам и начинает игру с нуля.
+`GameRules` регистрируется в `project.godot` сразу после `Events`.
+
+**Группы узлов:** `saveable`, `interactable`, `resource_node`, `player`, `camera_rig`, `crafting_menu`, `hotbar`,
+`station`, `campfire`, `water_source`, `water`, `chest`, `storage_panel`, `skills_panel`, `crosshair`, `torch`,
+`creature`, `hostile_creature`, `friendly_creature`, `npc`, `npc_tribe`, `npc_strangers`, `npc_wild`, `village`,
+`village_storage`, `keep_clear`, `dialog_panel`, `trade_panel`, `trap`, `quest_panel`, `raid_raider`,
+`epoch_animal`, `village_resident`, `hut_fire`, `wanderer`, `colony_friend`, `pause_menu`.
+
+---
+
+# 5. Механики (сводка)
+
+- **Мир:** круглый континент 385 м, пляж 405, море 900; трава y = 0, пляж −0.06, море −8.4 (верх −0.4);
+  пляж — отдельный `StaticBody3D`; `WaterVolume` (Area3D, группа `water`, поверхность y = 0).
+  Спавнер: 50 чащ × 12 деревьев + 450 одиночных, камень 240, руда 60, палочки 200, малые камни 200,
+  лианы 170, трава 150 — 6837 объектов, зерно `world_seed = 20260101`; зоны `keep_clear` не засаживаются
+  (`get_clear_radius()`). **Стартовый набор** у стоянки: `starter_cluster = true`, кольцо 7–22 м, палочки 5,
+  малые камни 6, лианы 5, трава 4, отдельное зерно `world_seed + 7` (совместимость сейвов), имена `SticksStart1` и т. п.
+  Мелкие ресурсы — одна сцена `gatherable.tscn`, тип задаёт `resource_id` (`sticks`, `small_stone`, `vine`, `herb`);
+  **`resource_id` задавать ДО `add_child`**. 9 базовых зверей + звери эпох (группа `epoch_animal`, до 22),
+  два водопоя (`Water1`, `Water2`).
+- **Эпохи (`EpochManager`):** текущая — самая старшая, все требования которой выполнены по навыкам;
+  слушает `Events.skill_level_changed`; шлёт `Events.epoch_changed(epoch_id, epoch_index, epoch_name)`.
+  API: `get_current_id/name()`, `get_next_epoch()`, `get_craft_difficulty()`, `is_epoch_reached(era_id)`,
+  `get_trade_buy_multiplier()`, `get_trade_sell_rate()`, `get_progress_text(skills)`, `force_epoch(id)`.
+  `RecipeDB.get_work_difficulty(id)` = базовая × `craft_difficulty` эпохи (скорость ползунка мини-игры).
+- **Навыки и опыт:** `gathering`/`woodcutting`/`mining`/`hunting` — добыча; `combat` — удары и убийства;
+  `building` — установка объектов (B); `survival` — еда, костёр, вода, крафт, работа жителей за станком;
+  `research` — каждый скрафченный предмет; `trade` — сделки у торговца.
+- **Игрок:** модель из `humanoid_visual.gd`, вид от первого лица; прыжок, бег, удар, взаимодействие;
+  смерть — −25 % ресурсных стаков и возврат на стоянку; стартовые 25 монет (`starting_coins`).
+- **НПС (`npc.gd`):** база `Actor` + `InventoryComponent`, `SkillComponent`, `NeedsComponent`; данные из
+  `npcs_data.gd` (10 видов). Виды: `caveman`, `caveman_hunter`, `tribesman`, `shaman`, `trader`, `warrior`,
+  `elder`, `caveman_wary`, `raider`, `raider_brute`. Поля сцены: `npc_id`, `display_name`, `faction`, `job`,
+  `attitude_override`, `trader`, `fears_fire`, `home_position`, `home_radius`, `work_radius`, `carry_threshold`,
+  `shop_items`, `trader_coins`, `price_multiplier`. Фракции `tribe`/`strangers`/`wild`; отношение −100…+100,
+  друг с +40, враждебен при `hostile` + отношение < 0 или ≤ −50; удар −25 и ещё −урон.
+  Состояния: `IDLE`, `REST`, `EAT`, `WORK`, `CARRY`, `DIALOG`, `FIGHT`, `FLEE`, `SLEEP`, `FIREFIGHT`.
+  ПКМ — диалог (имя, фракция, занятие, состояние, шкала отношения, описание, реплика; кнопки «Поговорить» +3,
+  «Подарить еду» +8, «Торговать», «До свидания»). Страх огня: жители деревни племени не боятся, пришлые убегают.
+  Работа: `gatherer` собирает палочки/малые камни/лианы/траву, `hunter` — палочки и камни, `worker` у станции,
+  набрав `carry_threshold` — несёт на склад; `trader`/`idle` отдыхают у костра, `guard` гуляет.
+  Бой: `sight_radius`, `damage`, `attack_interval`, лут и опыт за убийство. Сейв через группу `saveable`.
+- **Деревня (`village.gd`):** `World/Village` в (13, 0, 13); костёр в центре (сам поддерживает огонь),
+  склад 36 слотов (группа `village_storage`), жилища, станции верстак и пилорама; радиус 13 (спавнер не сажает ресурсы).
+  API: `get_depot()`, `get_campfire()`, `get_huts()`, `get_stations()`, `get_station_ids()`, `get_storage_total()`,
+  `get_village_name()`, `get_center()`, `get_radius()`. Живут: Ур, Крак, Мастер, Тарг-торговец, Седой-шаман, Гром-воин;
+  снаружи Хмурый (чужак) и Зубр (налётчик).
+- **Экономика (`economy.gd`):** у каждого предмета `price`, деньги — предмет `coin`.
+  `get_buy_price(item, discount)` = цена × `trade_buy_mult` × (1 − скидка); `get_sell_price(item)` = цена ×
+  `trade_sell_rate` (камень 0.45 … железо 0.75). Скидка от «Торговли»: 2 % за уровень, максимум 50 %.
+  `buy(actor, item, count)`, `sell(...)`, `sell_all_junk(actor)` → `""` при успехе или причина.
+  Торговец при старте получает товар (`shop`: верёвка, мясо, ягоды, шкура, каменные топор/кирка, факел, рюкзак)
+  и 120 монет; цена — `npc.get_buy_price(item)`. Окно `trade_panel.gd` открывается из диалога.
+- **Крафт и блоки:** поле `era` у рецепта (`is_era_open`, `get_era`, `get_era_name`), эпоха показывается в списках,
+  если не каменный век. Блоки — один скрипт `modules/building/block.gd` (`PlaceableBlock`), тип в `block_kind`:
+  `wall` (коллизия 2.4×2.2), `fence` (1.2 м), `door` (ПКМ, полотно поворачивается, коллизия отключается),
+  `stairs` (5 ступеней до 2.2 м + скрытый наклонный пандус `BoxShape3D`, низ со стороны −Z), `trough`
+  (ПКМ +45 жажды, тратит 40 из 100, самонаполнение 0.35/с, группа `water_source`), `trap` (Area3D, 18 урона
+  раз в 2 с всем, ПКМ — взвести/снять). Рецепты `tribal`: fence, wall, door, stairs, trough, trap;
+  `iron_age`: iron_door, iron_trap. Блоки сохраняются (сцена + `origin_dynamic`).
+- **Сохранение:** F6/F9, JSON в `user://saves/slot_1.json`; пишутся компоненты игрока, статические объекты
+  по пути, поставленные по метке `origin_dynamic`, все `saveable` (в т. ч. НПС и деревня).
+
+---
+
+# 6. Правила кода и грабли
+
+1. **Комментарии в `.tscn` не писать вообще** (внутри `[sub_resource]` — `Parse Error: Invalid parameter`).
+2. Не называть функции `get_name`, `get_path`, `get_class`, `get_parent`.
+3. Поворачивать только `Visual`, не `Actor`.
+4. Данные — в GDScript-словарях (`data/*/*.gd`), не в `.tres`; новый контент — строками, без правки кода.
+5. Сцены тонкие: корневой узел + скрипт, геометрия в `_ready()`.
+6. После правок `.gd`/`.tscn` — прогон `--headless` на ошибки парсинга.
+7. **Новый `class_name`** → сначала `--import`, иначе `Parse Error: Could not find type "…"`.
+8. Тернарный оператор только `a if cond else b`.
+9. Поля, нужные в `_ready()`, задавать **ДО `add_child()`**.
+10. В `main.tscn` не дублировать `ext_resource` с одним путём под разными id.
+11. Блики запрещены: новые материалы через `SurfaceTextures.make_matte(mat)`; в `.tscn` —
+    `specular_mode = 2`, `metallic_specular = 0.0`, `roughness = 1.0`; не возвращать
+    `reflected_light_source = 2` и `tonemap_mode = 2`.
+12. Тесты по UI: звать публичные методы (`_set_open(true)`, `set_tab_hero()`); `_on_...` напрямую —
+    только если иначе никак (как `panel._on_buy_pressed(&"rope")`).
+13. **Скриншоты не делать** — проверять headless-логом и автотестами; `_check_tmp.*` удалять, включая `.uid`.
+14. Работающее не переписывать без нужды.
+
+**Известные узкие места:** `get_nodes_in_group(...)` в `_process` дорого, но терпимо; collision layers не настроены
+(всё на слое 1, кроме Area3D ловушки: layer 0, mask 1); `SkillsPanel` (H) не знает про `dialog_panel`;
+`TradePanel` — правая колонка по одному слоту в строке, продать больше 1 стака за клик нельзя.
+
+---
+
+# 7. Как проверять
+
+```powershell
+$exe = (Get-ChildItem 'C:\Users\MSI\Desktop' -Recurse -Depth 2 -Filter 'Godot_v4.7.2-stable_win64_console.exe' | Select-Object -First 1).FullName
+# импорт (после новых class_name)
+cmd /c "`"$exe`" --headless --path C:\Games\Origin\origin --import"
+# прогон мира
+cmd /c "`"$exe`" --headless --path C:\Games\Origin\origin --quit-after 300 > log.txt 2>&1"
+# временный автотест
+cmd /c "`"$exe`" --headless --path C:\Games\Origin\origin res://_check_tmp.tscn"
+
+res://
+├── project.godot, main.tscn, icon.svg
+├── autoload/ events.gd, colonymanager.gd, gamerules.gd, epochmanager.gd, worldclock.gd,
+│ itemdb.gd, skilldb.gd, recipedb.gd, professiondb.gd, creaturedb.gd, npcdb.gd,
+│ questmanager.gd, raidmanager.gd, economy.gd
+├── core/
+│ ├── scenes/ camera_rig.tscn
+│ ├── scripts/ actor.gd, interactable.gd, camerarig.gd, gameinput.gd, humanoid_visual.gd,
+│ │ beastvisual.gd, surfacetextures.gd, healthbar3d.gd, weapon_visual.gd,
+│ │ caveman_model.gd
+│ ├── components/ needscomponent.gd, skillcomponent.gd
+│ └── shaders/ caveman_anim.gdshader
+├── data/ items/itemsdata.gd (122), recipes/recipesdata.gd (110 видимых), skills/skills_data.gd (9),
+│ professions/professionsdata.gd (14), creatures/creaturesdata.gd (9),
+│ npcs/npcsdata.gd (10), quests/questsdata.gd (24), epochs/epochs_data.gd (4)
+├── modules/
+│ ├── player/ player.gd/.tscn
+│ ├── world/ watersource, watervolume, worldspawner, groundsurface
+│ ├── resources/ resourcenode.gd, orenode.gd, tree/rock/iron_rock/gatherable.tscn
+│ ├── creatures/ creature.gd/.tscn
+│ ├── npc/ npc.gd/.tscn
+│ ├── village/ village.gd/.tscn, hut_fire.gd
+│ ├── inventory/ inventory_component.gd
+│ ├── crafting/ crafting_menu.gd/.tscn (станции)
+│ ├── building/ campfire, sawmill, workbench, furnace, torch, chest, dryingrack, stonelamp,
+│ │ mechanism.gd, station_prop.gd, block.gd + wall/fence/door/stairs/trough/trap.tscn
+│ ├── ui/ hud, hotbar, inventorypanel, storagepanel, crosshair, skills_panel,
+│ │ dialogpanel, tradepanel, questpanel, pausemenu, ui_theme.gd
+│ └── savesystem/ savemanager.gd
+└── assets/ textures/ (6 пар albedo/normal), models/caveman/, models/stone_axe/, ui/cozy/ (17)
