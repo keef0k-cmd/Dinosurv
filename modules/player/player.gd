@@ -292,7 +292,8 @@ func _fill_viewmodel(item_id: StringName) -> void:
 	SurfaceTextures.make_matte(fist_mat)
 	fist.material_override = fist_mat
 	_viewmodel.add_child(fist)
-	WeaponVisual.build(item_id, _viewmodel, 0.9)
+	# for_player = true: грубый топор берёт свою модель (у NPC остаётся примитив).
+	WeaponVisual.build(item_id, _viewmodel, 0.9, true)
 
 
 ## Взмах оружием в руке при ударе.

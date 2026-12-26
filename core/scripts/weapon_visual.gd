@@ -8,14 +8,32 @@ extends RefCounted
 ##
 ## Точка (0, 0, 0) — это место хвата рукой. Древко идёт вверх по +Y,
 ## лезвие/наконечник — по +Y (у топора лезвие смотрит в +Z — вперёд по удару).
+##
+## У «Грубого топора» (crude_axe) есть готовая модель из Blender (axe_low.fbx),
+## но только для игрока (for_player = true). У NPC остаётся примитив.
+
+const CRUDE_AXE_MODEL_PATH: String = "res://assets/models/stone_axe/source/axe_low.fbx"
+const CRUDE_AXE_ALBEDO_PATH: String = "res://assets/models/stone_axe/textures/axe_low_Material.001_BaseColor.png"
+const CRUDE_AXE_NORMAL_PATH: String = "res://assets/models/stone_axe/textures/axe_low_Material.001_Normal.png"
+## Модель: рукоять ~2.2 ед. вдоль Y, лезвие смотрит в -Z (клин сходит на нет).
+## Масштаб 0.27 даёт топор ~0.6 м (как у примитивного), хват — на 0.81 ниже центра.
+## Поворот на 180° вокруг Y разворачивает лезвие вперёд по +Z.
+const CRUDE_AXE_MODEL_SCALE: float = 0.27
+const CRUDE_AXE_HOLD_Y: float = 0.81
 
 
-static func build(item_id: StringName, parent: Node3D, scale_factor: float = 1.0) -> Node3D:
+static func build(item_id: StringName, parent: Node3D, scale_factor: float = 1.0, for_player: bool = false) -> Node3D:
 	if parent == null:
 		return null
 	var root: Node3D = Node3D.new()
 	root.name = "Weapon_%s" % String(item_id)
 	parent.add_child(root)
+
+	# Грубый топор игроку — готовая модель; если файла нет — рисуем примитив.
+	if for_player and item_id == &"crude_axe" and _build_crude_axe_model(root):
+		if not is_equal_approx(scale_factor, 1.0):
+			root.scale = Vector3.ONE * scale_factor
+		return root
 
 	var data: Dictionary = ItemDB.get_item(item_id) if ItemDB != null else {}
 	var kind: String = String(data.get("weapon_kind", ""))
@@ -41,6 +59,38 @@ static func build(item_id: StringName, parent: Node3D, scale_factor: float = 1.0
 	if not is_equal_approx(scale_factor, 1.0):
 		root.scale = Vector3.ONE * scale_factor
 	return root
+
+
+## Готовая модель грубого топора (axe_low.fbx): один матовый материал с текстурой
+## цвета и картой рельефа; металл/шероховатость из файла не берём — бликов нет.
+## Возвращает true, если модель удалось поставить.
+static func _build_crude_axe_model(root: Node3D) -> bool:
+	if not ResourceLoader.exists(CRUDE_AXE_MODEL_PATH):
+		return false
+	var packed: PackedScene = load(CRUDE_AXE_MODEL_PATH) as PackedScene
+	if packed == null:
+		return false
+	var inst: Node3D = packed.instantiate() as Node3D
+	if inst == null:
+		return false
+	inst.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	inst.scale = Vector3.ONE * CRUDE_AXE_MODEL_SCALE
+	inst.position = Vector3(0.0, CRUDE_AXE_HOLD_Y * CRUDE_AXE_MODEL_SCALE, 0.0)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 1.0, 1.0)
+	if ResourceLoader.exists(CRUDE_AXE_ALBEDO_PATH):
+		mat.albedo_texture = load(CRUDE_AXE_ALBEDO_PATH) as Texture2D
+	if ResourceLoader.exists(CRUDE_AXE_NORMAL_PATH):
+		mat.normal_enabled = true
+		mat.normal_texture = load(CRUDE_AXE_NORMAL_PATH) as Texture2D
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	SurfaceTextures.make_matte(mat)
+	for n in inst.find_children("*", "MeshInstance3D", true, false):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi != null:
+			mi.material_override = mat
+	root.add_child(inst)
+	return true
 
 
 static func _metal_color(item_id: StringName, tier: int) -> Color:
