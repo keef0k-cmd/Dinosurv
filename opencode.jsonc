@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "smartapi/deepseek-v4-pro",
+  "default_agent": "pilot",
+  "agents": {
+    "title": { "model": "smartapi/deepseek-v4-flash" },
+    "compaction": { "model": "smartapi/deepseek-v4-pro" }
+  },
+  "instructions": ["docs/invariants.md"],
+  "references": {
+    "docs": {
+      "path": "./docs",
+      "description": "Документация ORIGIN: INDEX.md, STATE.md, invariants.md, origin/, archive/."
+    }
+  },
+  "experimental": {
+    "todo": true,
+    "subagent_depth": 2
+  },
+  "compaction": {
+    "auto": true,
+    "keep": { "tokens": 15000 }
+  },
+  "watcher": {
+    "ignore": ["assets/**", ".godot/**", "*.import", "*.glb", "*.png", "*.wav"]
+  }
+}
