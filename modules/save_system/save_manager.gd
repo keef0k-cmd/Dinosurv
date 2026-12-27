@@ -24,9 +24,15 @@ const COMPONENT_NAMES: Array = ["inventory", "skills", "needs"]
 
 ## Последний загруженный раздел «колония» — из него ColonyManager восстанавливает этап.
 var _last_colony_data: Dictionary = {}
+var _last_foreign_data: Dictionary = {}
 
 func get_last_colony_data() -> Dictionary:
 	return _last_colony_data
+
+
+## Последний загруженный раздел «чужие деревни» — из него ForeignVillages восстанавливает себя.
+func get_last_foreign_data() -> Dictionary:
+	return _last_foreign_data
 
 
 func _ready() -> void:
@@ -154,6 +160,10 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	# --- Колония (этап нового начала) ---
 	if ColonyManager != null and ColonyManager.has_method("get_save_data"):
 		payload["colony"] = ColonyManager.call("get_save_data")
+
+	# --- Чужие деревни и репутация у них ---
+	if ForeignVillages != null and ForeignVillages.has_method("get_save_data"):
+		payload["foreign_villages"] = ForeignVillages.call("get_save_data")
 
 	# --- Игрок и его компоненты ---
 	if player != null and is_instance_valid(player):
@@ -329,6 +339,11 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 	if typeof(colony_data) == TYPE_DICTIONARY:
 		_last_colony_data = colony_data as Dictionary
 
+	_last_foreign_data = {}
+	var foreign_data: Variant = payload.get("foreign_villages", {})
+	if typeof(foreign_data) == TYPE_DICTIONARY:
+		_last_foreign_data = foreign_data as Dictionary
+
 	# 3.5) Задания и часы мира: восстанавливаем до игрока, чтобы подсказки HUD сразу были верными.
 	if ProfessionDB != null and ProfessionDB.has_method("load_save_data"):
 		var prof_data: Variant = payload.get("professions", {})
@@ -346,6 +361,9 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 		var raid_data: Variant = payload.get("raids", {})
 		if typeof(raid_data) == TYPE_DICTIONARY and not (raid_data as Dictionary).is_empty():
 			RaidManager.call("load_save_data", raid_data)
+
+	if ForeignVillages != null and ForeignVillages.has_method("load_save_data") and not _last_foreign_data.is_empty():
+		ForeignVillages.call("load_save_data", _last_foreign_data)
 
 	# 4) Восстанавливаем игрока: сначала компоненты, потом позицию.
 	var player: Node = get_tree().get_first_node_in_group("player")

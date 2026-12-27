@@ -15,18 +15,40 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0t** (охота с луком: `crude_bow`, `hunting_bow`, `arrow`, снаряд-стрела). Headless чист;
-`_check_tmp` 8/8 (ItemDB, 3 рецепта, модель лука 6 мешей, попадание HP 40 → 31, «Нет стрел», ломающийся лук,
-регресс ближнего боя). В F5 не проверялось. До него — **0s** (шалаш: рецепт каменного века, тепло и сон): `_check_tmp` 56/56.
+Последний этап — **0u** (расы НПС и чужие деревни: 4 расы, 4 деревни, репутация и цены по деревне, перекраска FBX).
+Headless чист; `_check_tmp` 586/586 (расы, деревни, жители, товары и сток торговца, цены, `Economy.buy/sell/sell_all_junk`,
+сигнал `trade_completed`, рост и монеты, сохранение/сброс деревень, `TradePanel`, сохранение жителя, `build_caveman`).
+В F5 не проверялось. До него — **0t** (охота с луком: `crude_bow`, `hunting_bow`, `arrow`, снаряд-стрела): `_check_tmp` 8/8.
+До него — **0s** (шалаш: рецепт каменного века, тепло и сон): `_check_tmp` 56/56.
 До него — **0r** (звук): `_check_tmp` 38/38 (ключи, вариации, тишина без файла, шины, петля костра с радиусом).
 До него — **0q** (текстуры на блоках): `_check_tmp` блоков wall 11/11, fence 7/7, door 8/8, stairs 11/11,
 trough 6/7 (вода без текстуры), trap 1/11 (основание).
 Текущие счётчики: предметов 126, рецептов 114 видимых (+1 скрытый `house_plot`), заданий 24,
-навыков 9, профессий 14, зверей 9, видов НПС 10, объектов мира 6950.
+навыков 9, профессий 14, зверей 9, видов НПС 14, чужих деревень 4, объектов мира 6950.
 
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0u. Расы НПС и чужие деревни (27.12.2026)
+
+**Решено.** Чужие деревни — 4 вокруг колонии, по расе на деревню; развиваются медленнее (множители 0.7), у своей расы свои цены, репутация и ступени товаров (0 / 30 / 60). Налёт, осада, `raider`/`raider_brute`, фракция `wild`, деревня игрока, `colony_manager`, `raid_manager`, предметы, рецепты, эпохи и HUD не менялись.
+
+**Новые файлы.**
+- `data/races/races_data.gd` — 4 расы: `marsh` «Болотные» (кожа `B7C9A0`, одежда `8FA0A8`, «осторожный»), `mountain` «Горные» (`D9A98A`/`8C7A6B`, «суровый»), `forest` «Лесные» (`CFAE86`/`7F9A62`, «мирный»), `coast` «Береговые» (`E3B48F`/`7FA3BF`, «общительный»); у всех `buy_mult 1.3`, `sell_mult 0.35`, `rep_rate 5`, `desc`.
+- `data/villages/villages_data.gd` — 4 деревни (`radius 12.0`, `epochs 3`, `growth/work/learning_mult 0.7`, по 4 жителя: торговец + gatherer/hunter/idle; `sells`, `sells_rep30`, `sells_rep60`, `produce`, `goods`, `route`, `desc`): `marsh_huts` (-65, 0, 0) `marsh`, монет 110; `mountain_mine` (65, 0, 0) `mountain`, 90; `forest_camp` (0, 0, -65) `forest`, 120; `coast_camp` (0, 0, 65) `coast`, 100. Товары: marsh `meat, egg, berry, rope` / 30 `dried_meat, herb` / 60 `herbal_tea, healing_salve`; mountain `stone, charcoal, iron_ore` / `stone_axe` / `iron_ingot, nails`; forest `sticks, wood, plank, rope` / `hide, cloth` / `hunting_bow, leather`; coast `flint, fat, torch` / `stone_pickaxe` / `flint_hatchet, arrow`. Имена жителей: Ил/Тина/Осока/Ряска, Кремень/Гранит/Утёс/Кряж, Лоза/Кедр/Белка/Ясень, Камыш/Ракуш/Чайка/Солёный.
+- `autoload/races_db.gd` — `get_race_name`, `get_buy_mult`, `get_sell_mult`, `get_rep_rate`, `get_skin_tint`, `get_clothes_tint`, `get_temperament`, `has_race`; неизвестный id → имя = id, множители 1.0/0.5, темперамент пуст.
+- `autoload/villages_db.gd` — `get_village_name`, `get_price_hint` (`cheap`/`dear`, до 2), геттеры данных; неизвестный id → пусто.
+- `modules/village/foreign_village.gd` (`extends Village`) — чужая деревня: `setup(data)`, `_ready` (костёр, склад `VillageDepot` на 24 слота, хижины 0.85 / 2 места, станции, жители), `tick(day, epoch)` (рост `floor(epoch * growth_mult)` до `max_epochs`, монеты, `_keep_campfire_lit`), `get_shop_items`/`get_price_hint`, `get_save_data`/`load_save_data`; `_ready`/`_enter_tree` без `super`, поэтому групп `saveable`/`village` и подписок `Village` у неё нет.
+- `autoload/foreign_villages.gd` — `spawn_all`, `tick_all(day)` (по `day_started`), `get_village`/`get_all`/`get_by_group`/`get_nearest`/`is_spawned`, сейв/загрузка (по `game_loaded`), `reset_for_new_world`, реакция на `colony_stage_changed`.
+
+**Перекраска.** `core/shaders/caveman_anim.gdshader` (uniform `tint_mask`, `use_tint`, `skin_tint`, `clothes_tint`), маска `assets/models/caveman/CavemanTintMask.png`, `core/scripts/caveman_model.gd::setup(model, texture, skin, clothes, tint_mask)`, `core/scripts/humanoid_visual.gd::build_caveman(parent, scale, skin, clothes)`; `Npc._build_visual` → `build_caveman(...)`, иначе fallback `HumanoidVisual.build(...)`. `build(...)` не менялся.
+
+**Код.** `autoload/economy.gd` — репутация 0…100 по id деревни (`set_reputation_data`, `get_reputation`, `get_reputation_discount`: 0% до 30, 15% с 30, 25% с 60), `get_buy_mult`/`get_sell_mult` по расе, `get_buy_price_in`/`get_sell_price_in`/`get_sell_total`, `get_discount_of`, `buy`/`sell`/`sell_all_junk` (продажа в деревню тоже даёт репутацию; `sell_all_junk` не трогает `coin`, инструменты и апгрейды), все сделки эмитят `Events.trade_completed(npc, item_id, count, bought)`. `data/npcs/npcs_data.gd` — 4 базы `foreign_*` (видов НПС 14): faction `strangers`, `race_id`, `price_multiplier 1.0`, `inventory_size 28`. `modules/npc/npc.gd` — `race_id`, `village_id`, `trader`/`trader_coins`, `_fill_trader_stock`/`refill_stock` (лимит 10, для чужих стек ≥ 20 → 4, иначе 2), `get_shop_items`/`get_buy_price`/`get_sell_price` по своей деревне, `_foreign_village`, `_home_near_village`, `_roll_traits`, `get_work_speed_mult`/`get_learning_mult`, `get_faction_name` по расе, сейв/загрузка полей расы и деревни. `modules/save_system/save_manager.gd` — `_last_foreign_data`/`get_last_foreign_data`. `modules/ui/trade_panel.gd` — строка «Репутация у деревни: N». `modules/ui/pause_menu.gd`, `project.godot` — 3 автозагрузки (`RacesDB`, `VillagesDB`, `ForeignVillages`).
+
+**Исправлено при проверке (3 бага).** `ForeignVillage.load_save_data` — досоздаёт хижины от `base_huts` до `base_huts + grown_epoch` (с проверкой `_add_hut`); `ForeignVillages._spawn_village` — `position` и запись в `_villages` до `add_child`; `ForeignVillages.reset_for_new_world` — сначала `queue_free()` деревень, затем проход по группе `foreign_npc` с `is_instance_valid`/`is_queued_for_deletion`, сброс `_last_day = 0`, `_spawned = false`, репутации.
+
+**Проверка.** `--headless --import` и `--quit-after 300` без ошибок (14 жителей, 4 расы, 4 деревни, 126 предметов, 114 рецептов, 24 задания, 6950 объектов). Временный `_check_tmp` (удалён) 586/586: SaveManager пуст; RacesDB (4 расы + `zzz`); VillagesDB (4 деревни, подсказки, `zzz`); Economy (множители, скидки 0/15/25%, формулы, `get_sell_total`); `spawn_all` (4 деревни, позиции, группы, `get_nearest`, `get_by_group` = 4 жителя, повторный вызов не плодит); внутренности `marsh_huts` (геттеры, костёр горит без групп `saveable`/`interactable`, склад 24, 3 хижины / 6 мест, станций нет); 16 жителей (имена `FV_<id>_<имя>`, раса, фракция, `home_position` из данных, торговцы с монетами); товары и сток торговца (ступени 0/30/60, без дублей, `refill_stock`); цены торговца; `Economy.buy/sell/sell_all_junk` (тексты отказов, монеты, репутация 5 → 10, событие `trade_completed`); `tick` (рост до 3 эпох, радиус 16.5, монеты 35, потолок; `tick_all` по `_last_day`); сохранение деревни (клампы, `bought_today`); `ForeignVillages` (сейв/`game_loaded`/`reset_for_new_world` → 0 деревень и 0 жителей, повторный `spawn_all` → 4/16); `TradePanel` (заголовок, строка репутации, сетки, `close_panel`); сохранение жителя (клампы, восстановление); `build_caveman` (узел «Model» с оттенками и без). Повторный `--quit-after 300` после удаления `_check_tmp` — чисто. В F5 не проверялось (вид чужих деревень, перекрашенные НПС, позиции жителей у своей деревни, окно торговли с чужим торговцем).
 
 ## 0t. Охота с луком: два лука, стрелы и снаряд (27.12.2026)
 

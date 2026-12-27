@@ -1,50 +1,26 @@
 # Состояние
 
-Этап: **0t** — охота с луком: `crude_bow` / `hunting_bow` / `arrow`, снаряд-стрела (27.12.2026).
-Новые файлы: `modules/projectiles/arrow.gd` (`extends Node3D`, без `class_name`, 66 строк). Поля `shooter: Node3D`,
-`direction`, `damage`, `speed 24.0`, `lifetime 1.6`. `_ready()` рисует древко (цилиндр r 0.011 h 0.5) и наконечник
-(конус-цилиндр r 0.022→0.0005 h 0.08 в z −0.29), оба матовые (`SurfaceTextures.make_matte`), `visual.basis =
-Basis.looking_at(direction)`. `_physics_process`: нет `shooter`/направления → `queue_free()`; `_age > lifetime` →
-`queue_free()`; ручной рейкаст `from → from + dir * speed * delta`, `exclude = [shooter.get_rid()]`,
-`collide_with_areas = false`; попадание считается только при `_age > 0.08`; у цели есть `take_damage` →
-`take_damage(damage, shooter)` + `Audio.play(&"arrow_hit")` + `queue_free()` (иначе стрела летит дальше).
+Этап: **0u** — расы НПС и чужие деревни: 4 расы, 4 чужие деревни, репутация и цены по деревне, перекраска модели (27.12.2026).
 
-Данные (`data/items/items_data.gd`): `crude_bow` («Грубый лук», `tool`/`weapon_class`/`weapon_kind` `bow`, урон 9.0,
-тир 1, прочность 60, цена 18), `hunting_bow` (урон 13.0, тир 2, прочность 110, цена 40), `arrow` (`resource`,
-`stack 50`, цена 2). Рецепты (`data/recipes/recipes_data.gd`, обе группы «Оружие», стрела — «Стрелы», `station "hand"`):
-`crude_bow` — `sticks 5 / vine 3 / fat 1`, `work_steps 4`, `difficulty 1.0`, xp survival 8 / combat 2;
-`hunting_bow` — `sticks 6 / rope 2 / hide 2 / bone 2`, `work_steps 6`, `difficulty 1.4`, xp survival 14 / combat 4;
-`arrow` — `output.count 6`, `sticks 2 / small_stone 2 / fat 1`, `work_steps 2`, `difficulty 0.6`, xp survival 3.
+Новые файлы: `data/races/races_data.gd` (4 расы: `marsh` «Болотные», `mountain` «Горные», `forest` «Лесные», `coast` «Береговые»; `skin_tint`/`clothes_tint`, `buy_mult 1.3`, `sell_mult 0.35`, `rep_rate 5`, `temperament`, `desc`); `data/villages/villages_data.gd` (4 деревни: `marsh_huts` (-65,0,0) 110 монет, `mountain_mine` (65,0,0) 90, `forest_camp` (0,0,-65) 120, `coast_camp` (0,0,65) 100; `radius 12.0`, `epochs 3`, `growth/work/learning_mult 0.7`, по 4 жителя, `sells`/`sells_rep30`/`sells_rep60`, `produce`, `goods`, `route`, `desc`); `autoload/races_db.gd` и `autoload/villages_db.gd` (геттеры, неизвестный id → значения по умолчанию: имя = id, 1.0/0.5, темперамент пуст); `modules/village/foreign_village.gd` (`extends Village`: `setup`, `_ready` — костёр, склад `VillageDepot` 24 слота, хижины 0.85 / 2 места, жители; `tick(day, epoch)` — рост `floor(epoch * growth_mult)` до `max_epochs`, монеты, костёр; `get_shop_items`/`get_price_hint`; `get_save_data`/`load_save_data`; без `super` в `_ready`/`_enter_tree`); `autoload/foreign_villages.gd` (`spawn_all`, `tick_all`, `get_village`/`get_all`/`get_by_group`/`get_nearest`/`is_spawned`, сейв по `game_loaded`, `reset_for_new_world`, `colony_stage_changed`).
 
-Код: `autoload/item_db.gd` — `get_weapon_class()` (нет `weapon_class` → берётся `tool_class`); `core/scripts/weapon_visual.gd` —
-`"bow"` в `match kind` и `_build_bow()` (рукоять-цилиндр, 4 бокса дуги, тетива = 6 мешей); `modules/player/player.gd` —
-exports `bow_speed 24.0` / `bow_lifetime 1.6` / `bow_interval 0.9`, `ARROW_SCRIPT`, `_bow_cd` (тикает в `_physics_process`,
-обнуляется в UI-режиме); в ветке ЛКМ: `ItemDB.get_weapon_class(get_selected_item_id()) == &"bow"` → `_shoot_bow()`, иначе
-прежний `_attack()` при `_attack_cooldown <= 0`. `_shoot_bow()`: кулдаун/`inventory` → return; выбран не лук → return;
-стрел нет → `Events.action_failed("Нет стрел")` без кулдауна и износа; иначе `_bow_cd = bow_interval`, `remove_item(arrow, 1)`,
-`use_tool(&"bow", 1, 1)` (изнашивается лук лучшего тира), урон = урон лука + `strength * 0.4`, ×`kill_xp_bonus`, крит ×1.8;
-направление `_camera_rig.get_view_direction()`, старт `get_eye_position() + dir * 0.6`, fallback −Z от игрока; родитель —
-`current_scene`; `global_position` ставится ПОСЛЕ `add_child` (до него Godot игнорировал и ругался `!is_inside_tree()`);
-в конце `_play_attack_anim()` + `Audio.play(&"bow_shot")`.
+Перекраска: `caveman_anim.gdshader` (`tint_mask`, `use_tint`, `skin_tint`, `clothes_tint`), `assets/models/caveman/CavemanTintMask.png`, `caveman_model.gd::setup`, `humanoid_visual.gd::build_caveman` → узел «Model» или null; `Npc._build_visual` → `build_caveman(...)`, fallback `HumanoidVisual.build(...)`. `build(...)` не менялся.
 
-Проверка: `--headless --import` и `--quit-after 300` без ошибок (126 предметов, 114 рецептов, 24 задания, 6950 объектов);
-временный `_check_tmp` (удалён) 8/8: ItemDB (классы/урон/тиры/прочность/цены/стек/тип), 3 рецепта целиком,
-`WeaponVisual.build` для лука 6 мешей, выстрел (HP оленя 40 → 31, стрел 5 → 4, прочность 60 → 59, стрелы в дереве нет),
-без стрел (событие «Нет стрел», кулдаун 0, прочность цела), ломающийся лук (последняя единица → слот исчез,
-`Events.tool_broken(&"crude_bow")`, стрела потрачена), регресс ближнего боя (`bone_knife`: HP −12, прочность −1, стрелы нет),
-пул `Audio` в простое на выходе.
-Не проверено в F5: лук в руке и полёт стрелы на глаз, звук `bow_shot`/`arrow_hit` (файлов в `assets/audio/sfx` нет — молча);
-из более раннего — вид шалаша, тепло и сон, звук 0r на слух.
-Известное: `use_tool(&"bow", …)` изнашивает лук лучшего тира, а не обязательно выбранный (так и задумано в 0t).
+Код: `autoload/economy.gd` — репутация по деревне (0…100; скидка 0% до 30, 15% с 30, 25% с 60), множители расы (`buy_mult`/`sell_mult`), `get_buy_price_in`/`get_sell_price_in`/`get_sell_total`, `get_discount_of`, `buy`/`sell`/`sell_all_junk`, событие `Events.trade_completed(npc, item_id, count, bought)`; продажа в деревню тоже добавляет репутацию. `data/npcs/npcs_data.gd` — 4 базы `foreign_*` (видов НПС 14). `modules/npc/npc.gd` — `race_id`, `village_id`, `trader`/`trader_coins`, сток торговца (`refill_stock`, лимит 10, для чужих стек ≥ 20 → 4, иначе 2), цены по своей деревне, `_foreign_village`, `_home_near_village`, `get_work_speed_mult`/`get_learning_mult` (0.7), `get_faction_name` по расе, сейв/загрузка; жители `foreign_*` не в группе `saveable`. `modules/save_system/save_manager.gd` — `_last_foreign_data`/`get_last_foreign_data`. `modules/ui/trade_panel.gd` — строка «Репутация у деревни: N». `modules/ui/pause_menu.gd`, `project.godot` — 3 автозагрузки.
+
+Исправлено при проверке (3 бага): `ForeignVillage.load_save_data` (досоздание хижин от `base_huts`), `ForeignVillages._spawn_village` (`position` и запись в список до `add_child`), `ForeignVillages.reset_for_new_world` (`queue_free` → проход по `foreign_npc` → сброс `_last_day`/`_spawned`/репутации).
+
+Проверка: `--headless --import` и `--quit-after 300` без ошибок (14 жителей, 4 расы, 4 деревни, 126 предметов, 114 рецептов, 24 задания, 6950 объектов); временный `_check_tmp` (удалён) 586/586: RacesDB, VillagesDB, Economy (множители, скидки 0/15/25%, формулы), `spawn_all` (4 деревни, позиции, группы, `get_nearest`, повторный вызов), внутренности `marsh_huts` (костёр, склад 24, 3 хижины / 6 мест, станций нет), 16 жителей (имена `FV_<id>_<имя>`, `home_position`, торговцы), товары и сток торговца (ступени 0/30/60, `refill_stock`), цены торговца, `Economy.buy/sell/sell_all_junk` (отказы, монеты, репутация 5 → 10, `trade_completed`), `tick` (рост до 3 эпох, радиус 16.5, монеты 35, потолок), сохранение деревни и `ForeignVillages` (`game_loaded`, `reset_for_new_world`, повторный `spawn_all` 4/16), `TradePanel` (заголовок, репутация, сетки, `close_panel`), сохранение жителя, `build_caveman`.
+Не проверено в F5: вид чужих деревень и перекрашенных НПС, позиции жителей у своей деревни, окно торговли с чужим торговцем и строка репутации; из более раннего — лук/стрела 0t, вид шалаша, тепло и сон, звук на слух.
 
 **Лицензия (0r):** `campfire/campfire_loop.ogg` — файл пользователя «Meadow Thoughts.ogg» (теги `TITLE=Piranha ARTIST=Jacob 2009`),
 источник не подтверждён — временная заглушка, перед публикацией заменить на CC0-запись костра (см. `assets/audio/SOURCES.txt`).
 Открытые вопросы: подтвердить `RPG Audio` = Kenney RPG Audio (CC0).
 
 Переключатели: `PEACEFUL_TESTING=true` (`autoload/game_rules.gd`); `huts_enabled=false` (`modules/village/village.gd`); `house_plot` скрыт (`data/recipes/recipes_data.gd`); `TRAINING_ENABLED=false` (`modules/ui/dialog_panel.gd`); все 8 ремёсел сразу (`_learn_all_crafts()` в `autoload/profession_db.gd`).
-Счётчики: предметов 126, рецептов 114 видимых (+1 скрытый `house_plot`), заданий 24, навыков 9, профессий 14, зверей 9, видов НПС 10.
-Следующий шаг: **0u — расы НПС и чужие деревни** (документ согласован: 4 расы, 3 деревни, замедленное развитие, экономика торговли).
-Очередь: 0u — расы НПС + чужие деревни; 0v — торговля между деревнями; 0w — темы UI Night/Mint.
+Счётчики: предметов 126, рецептов 114 видимых (+1 скрытый `house_plot`), заданий 24, навыков 9, профессий 14, зверей 9, видов НПС 14, чужих деревень 4.
+Следующий шаг: **0v — торговля между деревнями**.
+Очередь: 0v — торговля между деревнями; 0w — темы UI Night/Mint.
 Звук — очередь файлов: `bow_shot`, `arrow_hit`, `eat`, `drink`, `tool_break`, `chop_tree`, `quest_accept`, `quest_done`,
 `level_up`, `npc_talk` (ключи уже поддержаны кодом, файлов нет — молчат). Музыка (`assets/audio/music`) — позже.
 Отложено до слова пользователя: доработка осады (логика), налёт/осада/звук налёта и осады, возврат переключателей.

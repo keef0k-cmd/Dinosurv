@@ -245,6 +245,10 @@ func _refresh() -> void:
 	_shop_info.text = "У торговца: %d монет  ·  ваша скидка: %d%%" % [
 		_npc.trader_coins, int(round(Economy.get_discount_of(_player) * 100.0))
 	]
+	var v: Variant = _npc.get("village_id")
+	var vid: String = String(v) if v != null else ""
+	if vid != "" and Economy != null:
+		_shop_info.text += "\nРепутация у деревни: %d" % Economy.get_reputation(vid)
 	_player_info.text = "У вас: %d монет" % _player.inventory.get_count(Economy.CURRENCY_ITEM)
 
 	for item_id in _npc.get_shop_items():
@@ -317,7 +321,9 @@ func _on_buy_pressed(item_id: StringName) -> void:
 		return
 	if _npc.trader_coins < 0:
 		_npc.trader_coins = 0
-	var reason: String = Economy.buy(_player, item_id, 1)
+	var v: Variant = _npc.get("village_id")
+	var vid: String = String(v) if v != null else ""
+	var reason: String = Economy.buy(_player, item_id, 1, vid)
 	if reason != "":
 		_feedback.text = reason
 		_feedback.modulate = Color(0.62, 0.20, 0.14)
@@ -346,7 +352,9 @@ func _on_sell_pressed(index: int) -> void:
 		_feedback.text = "У торговца не хватает монет на такую покупку"
 		_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
-	var reason: String = Economy.sell(_player, id, count)
+	var v: Variant = _npc.get("village_id")
+	var vid: String = String(v) if v != null else ""
+	var reason: String = Economy.sell(_player, id, count, vid)
 	if reason != "":
 		_feedback.text = reason
 		_feedback.modulate = Color(0.62, 0.20, 0.14)
@@ -366,7 +374,9 @@ func _on_sell_pressed(index: int) -> void:
 func _on_sell_all_pressed() -> void:
 	if _npc == null or _player == null:
 		return
-	var result: Array = Economy.sell_all_junk(_player)
+	var v: Variant = _npc.get("village_id")
+	var vid: String = String(v) if v != null else ""
+	var result: Array = Economy.sell_all_junk(_player, vid)
 	var coins: int = int(result[0])
 	var items: int = int(result[1])
 	if items <= 0:

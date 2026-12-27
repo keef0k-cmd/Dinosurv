@@ -21,7 +21,13 @@ var _yaw: float = 0.0
 
 
 ## Вызывается из HumanoidVisual.build_caveman ДО ready.
-func setup(model: Node3D, texture: Texture2D) -> void:
+func setup(
+	model: Node3D,
+	texture: Texture2D,
+	skin_tint: Color = Color.WHITE,
+	clothes_tint: Color = Color.WHITE,
+	tint_mask: Texture2D = null
+) -> void:
 	if model != null:
 		add_child(model)
 	var shader: Shader = load(SHADER_PATH) as Shader
@@ -31,6 +37,12 @@ func setup(model: Node3D, texture: Texture2D) -> void:
 	_mat.shader = shader
 	if texture != null:
 		_mat.set_shader_parameter("albedo_tex", texture)
+	# Тинт расы работает только с маской (R — кожа, G — одежда).
+	if tint_mask != null:
+		_mat.set_shader_parameter("tint_mask", tint_mask)
+		_mat.set_shader_parameter("skin_tint", Vector3(skin_tint.r, skin_tint.g, skin_tint.b))
+		_mat.set_shader_parameter("clothes_tint", Vector3(clothes_tint.r, clothes_tint.g, clothes_tint.b))
+		_mat.set_shader_parameter("use_tint", 1.0)
 	for n in find_children("*", "MeshInstance3D", true, false):
 		var mi: MeshInstance3D = n as MeshInstance3D
 		if mi != null:

@@ -19,6 +19,7 @@ const TOTAL_HEIGHT: float = 1.5
 const CAVEMAN_MODEL_PATH: String = "res://assets/models/caveman/Caveman.fbx"
 const CAVEMAN_TEXTURE_PATH: String = "res://assets/models/caveman/CavemanTexture_01.png"
 const CAVEMAN_ANIM_SCRIPT_PATH: String = "res://core/scripts/caveman_model.gd"
+const CAVEMAN_TINT_MASK_PATH: String = "res://assets/models/caveman/CavemanTintMask.png"
 ## Где находится правый плечевой шарнир (относительно ступней).
 const SHOULDER_RIGHT: Vector3 = Vector3(0.27, 1.02, 0.0)
 const SHOULDER_LEFT: Vector3 = Vector3(-0.27, 1.02, 0.0)
@@ -93,7 +94,12 @@ static func build(
 ## Модель кавмена из FBX: «Model» (туда же смотрит lunge-анимация удара).
 ## Материал — матовый, текстура своя; цвет остаётся как на картинке.
 ## Если файла модели нет — вернёт null (тогда собирается обычный человечек).
-static func build_caveman(parent: Node3D, scale_factor: float = 1.0) -> Node3D:
+static func build_caveman(
+	parent: Node3D,
+	scale_factor: float = 1.0,
+	skin_tint: Color = Color.WHITE,
+	clothes_tint: Color = Color.WHITE
+) -> Node3D:
 	if parent == null or not ResourceLoader.exists(CAVEMAN_MODEL_PATH):
 		return null
 	var packed: PackedScene = load(CAVEMAN_MODEL_PATH) as PackedScene
@@ -111,8 +117,12 @@ static func build_caveman(parent: Node3D, scale_factor: float = 1.0) -> Node3D:
 	if ResourceLoader.exists(CAVEMAN_ANIM_SCRIPT_PATH) and tex != null:
 		var anim_script: GDScript = load(CAVEMAN_ANIM_SCRIPT_PATH) as GDScript
 		if anim_script != null:
+			# Маска тинта нужна только при перекраске (белые тинты — исходный вид).
+			var mask: Texture2D = null
+			if (skin_tint != Color.WHITE or clothes_tint != Color.WHITE) and ResourceLoader.exists(CAVEMAN_TINT_MASK_PATH):
+				mask = load(CAVEMAN_TINT_MASK_PATH) as Texture2D
 			root.set_script(anim_script)
-			root.call("setup", inst, tex)
+			root.call("setup", inst, tex, skin_tint, clothes_tint, mask)
 			if not is_equal_approx(scale_factor, 1.0):
 				root.scale = Vector3.ONE * scale_factor
 			root.position.y = FEET_Y

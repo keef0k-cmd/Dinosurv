@@ -10,6 +10,11 @@ uniform float attack = 0.0;
 uniform float head_yaw = 0.0;
 uniform float head_pitch = 0.0;
 uniform float flash = 0.0;
+// Перекраска рас: R канала маски — кожа, G — одежда, 0 — не трогать (глаза, краска, аксессуары).
+uniform sampler2D tint_mask : filter_linear_mipmap, repeat_disable;
+uniform float use_tint = 0.0;
+uniform vec3 skin_tint = vec3(1.0, 1.0, 1.0);
+uniform vec3 clothes_tint = vec3(1.0, 1.0, 1.0);
 
 vec3 cav_rot_x(vec3 p, float a) {
 	float c = cos(a);
@@ -75,6 +80,11 @@ void vertex() {
 
 void fragment() {
 	vec3 tex = texture(albedo_tex, UV).rgb;
+	if (use_tint > 0.5) {
+		vec4 m = texture(tint_mask, UV);
+		tex = mix(tex, tex * skin_tint, m.r);
+		tex = mix(tex, tex * clothes_tint, m.g);
+	}
 	ALBEDO = mix(tex, vec3(1.0, 0.3, 0.25), flash);
 	ROUGHNESS = 1.0;
 	METALLIC = 0.0;

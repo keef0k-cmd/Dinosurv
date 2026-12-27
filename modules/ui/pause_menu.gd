@@ -368,6 +368,8 @@ func _on_exit_world_pressed() -> void:
 		ColonyManager.reset_for_new_world()
 	if WorldClock != null:
 		WorldClock.reset_for_new_world()
+	if ForeignVillages != null:
+		ForeignVillages.reset_for_new_world()
 	if QuestManager != null:
 		QuestManager.reset_for_new_world()
 	if RaidManager != null:

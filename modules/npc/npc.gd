@@ -46,6 +46,11 @@ const CAMPFIRE_BUILT_FUEL_FACTOR: float = 0.75
 ## Боится огня (иначе — из данных). По умолчанию да: пещерные люди пугаются костра.
 @export var fears_fire: bool = true
 
+## Раса чужого жителя (id из data/races/races_data.gd); пусто — обычный житель.
+var race_id: String = ""
+## id чужой деревни, из которой житель; пусто — не из чужой деревни.
+var village_id: String = ""
+
 ## Где живёт. Если пусто — точка, где житель стоял при старте (или сохранённая).
 @export var home_position: Vector3 = Vector3(99999.0, 0.0, 0.0)
 ## Радиус пятна вокруг дома, которое спавнер ресурсов оставляет свободным от деревьев.
@@ -154,6 +159,9 @@ func _ready() -> void:
 		needs.died.connect(_on_needs_died)
 		needs.changed.connect(refresh_health_bar)
 	add_to_group("npc_" + faction)
+	# Чужие деревни живут в своём разделе сохранения — через SaveManager их не пишем.
+	if faction.begins_with("foreign_"):
+		remove_from_group("saveable")
 	_enter_state(State.IDLE)
 
 
@@ -168,6 +176,10 @@ func _load_from_data() -> void:
 		display_name = String(d.get("name", String(npc_id)))
 	if faction == "":
 		faction = String(d.get("faction", "tribe"))
+	race_id = NpcDB.get_race(npc_id)
+	# Житель чужой деревни: фракция по расе (foreign_marsh и т. п.).
+	if race_id != "" and (faction == "strangers" or faction == ""):
+		faction = "foreign_" + race_id
 	if job == "":
 		job = String(d.get("job", "idle"))
 	if not trader:
@@ -221,13 +233,56 @@ func _fill_trader_stock() -> void:
 		return
 	if trader_coins <= 0:
 		trader_coins = Economy.DEFAULT_TRADER_COINS if Economy != null else 120
+	var limit: int = _stock_limit()
+	var total: int = inventory.get_total_count()
 	for item_id in get_shop_items():
-		var stock: int = 2
-		if ItemDB.is_tool(item_id) or ItemDB.is_upgrade(item_id):
-			stock = 1
-		elif ItemDB.get_max_stack(item_id) >= 20:
-			stock = 4
+		var stock: int = _stock_amount(item_id)
+		if limit > 0:
+			stock = mini(stock, limit - total)
+		if stock <= 0:
+			continue
 		inventory.add_item(item_id, stock)
+		total = inventory.get_total_count()
+
+
+## Добрать запас торговца до нормы (чужие деревни зовут раз в день).
+func refill_stock() -> void:
+	if inventory == null or not trader:
+		return
+	if trader_coins <= 0:
+		trader_coins = Economy.DEFAULT_TRADER_COINS if Economy != null else 120
+	var limit: int = _stock_limit()
+	var total: int = inventory.get_total_count()
+	for item_id in get_shop_items():
+		var add: int = _stock_amount(item_id) - inventory.get_count(item_id)
+		if limit > 0:
+			add = mini(add, limit - total)
+		if add <= 0:
+			continue
+		inventory.add_item(item_id, add)
+		total = inventory.get_total_count()
+
+
+## Сколько штук этого товара держит торговец: чужие — по 2 и не больше 10 всего.
+func _stock_amount(item_id: StringName) -> int:
+	if ItemDB.is_tool(item_id) or ItemDB.is_upgrade(item_id):
+		return 2 if faction.begins_with("foreign_") else 1
+	if ItemDB.get_max_stack(item_id) >= 20:
+		return 4
+	return 2
+
+
+## Предел всего товара у торговца: -1 — без предела (свои), 10 — чужие.
+func _stock_limit() -> int:
+	return 10 if faction.begins_with("foreign_") else -1
+
+
+func _race_skin_tint() -> Color:
+	return RacesDB.get_skin_tint(race_id) if RacesDB != null else Color.WHITE
+
+
+func _race_clothes_tint() -> Color:
+	return RacesDB.get_clothes_tint(race_id) if RacesDB != null else Color.WHITE
 
 
 func _build_visual() -> void:
@@ -235,7 +290,7 @@ func _build_visual() -> void:
 		return
 	for child in visual.get_children():
 		child.queue_free()
-	if HumanoidVisual.build_caveman(visual, body_scale) == null:
+	if HumanoidVisual.build_caveman(visual, body_scale, _race_skin_tint(), _race_clothes_tint()) == null:
 		HumanoidVisual.build(visual, body_color, skin_color, body_scale, SurfaceTextures.get_caveman_skin())
 	_build_quest_marker()
 	# Полоска здоровья над головой и правая рука для анимации удара.
@@ -256,6 +311,8 @@ func _equip_weapon() -> void:
 
 
 func _weapon_for_npc() -> StringName:
+	if faction.begins_with("foreign_"):
+		return &"stone_knife"
 	match String(npc_id):
 		"warrior":
 			return &"club"
@@ -290,7 +347,7 @@ func _build_quest_marker() -> void:
 func _update_quest_marker() -> void:
 	if _quest_marker == null:
 		return
-	if QuestManager == null or not _alive or not _is_village_member():
+	if QuestManager == null or not _alive or faction != "tribe" or not _is_village_member():
 		_quest_marker.visible = false
 		return
 	if QuestManager.has_turnin_for(self):
@@ -347,6 +404,16 @@ func get_shop_items() -> Array[StringName]:
 			if ItemDB.has_item(id):
 				result.append(id)
 		return result
+	if faction.begins_with("foreign_"):
+		var fv: Node3D = _foreign_village()
+		if fv != null and fv.has_method("get_shop_items"):
+			var raw_list: Variant = fv.call("get_shop_items")
+			if raw_list is Array:
+				for raw in (raw_list as Array):
+					var id: StringName = StringName(String(raw))
+					if ItemDB.has_item(id):
+						result.append(id)
+			return result
 	for raw in NpcDB.get_shop(npc_id):
 		var id2: StringName = StringName(String(raw))
 		if ItemDB.has_item(id2):
@@ -356,7 +423,11 @@ func get_shop_items() -> Array[StringName]:
 
 ## Цена покупки у этого торговца (с его наценкой и скидкой игрока).
 func get_buy_price(item_id: StringName) -> int:
-	var base: int = Economy.get_buy_price(item_id) if Economy != null else ItemDB.get_price(item_id)
+	var base: int = 0
+	if Economy != null:
+		base = Economy.get_buy_price_in(village_id, item_id)
+	else:
+		base = ItemDB.get_price(item_id)
 	return maxi(1, int(round(float(base) * price_multiplier)))
 
 
@@ -364,7 +435,7 @@ func get_buy_price(item_id: StringName) -> int:
 func get_sell_price(item_id: StringName) -> int:
 	if Economy == null:
 		return maxi(1, int(floor(float(ItemDB.get_price(item_id)) * 0.5)))
-	return Economy.get_sell_price(item_id)
+	return Economy.get_sell_price_in(village_id, item_id)
 
 
 func get_display_name() -> String:
@@ -372,6 +443,10 @@ func get_display_name() -> String:
 
 
 func get_faction_name() -> String:
+	if faction.begins_with("foreign_") and RacesDB != null:
+		var race_name: String = RacesDB.get_race_name(race_id)
+		if race_name != "":
+			return race_name
 	match faction:
 		"tribe":
 			return "Племя"
@@ -502,12 +577,20 @@ func get_bio_text() -> String:
 
 ## Сноровка ускоряет работу за станком (1.0 … 1.5).
 func get_work_speed_mult() -> float:
-	return 0.9 + 0.05 * float(dexterity)
+	var base: float = 0.9 + 0.05 * float(dexterity)
+	var fv: Node3D = _foreign_village()
+	if fv != null and fv.has_method("get_work_mult"):
+		return base * float(fv.call("get_work_mult"))
+	return base
 
 
 ## Смекалка ускоряет рост профессии, которой научил игрок (1.0 … 1.6).
 func get_learning_mult() -> float:
-	return 0.9 + 0.06 * float(wit)
+	var base: float = 0.9 + 0.06 * float(wit)
+	var fv: Node3D = _foreign_village()
+	if fv != null and fv.has_method("get_learning_mult"):
+		return base * float(fv.call("get_learning_mult"))
+	return base
 
 
 # ---------------------------------------------------------------- Профессии жителя (учит только игрок)
@@ -1281,9 +1364,32 @@ func _raid_goal() -> Vector3:
 
 
 func _find_village() -> Node3D:
-	var node: Node = get_tree().get_first_node_in_group("village")
+	if faction.begins_with("foreign_"):
+		var own: Node3D = _foreign_village()
+		if own != null:
+			return own
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return null
+	var node: Node = tree.get_first_node_in_group("village")
 	if node is Node3D:
 		return node as Node3D
+	return null
+
+
+## Своя чужая деревня (null — житель не из чужой деревни).
+func _foreign_village() -> Node3D:
+	if village_id == "" or not faction.begins_with("foreign_"):
+		return null
+	if ForeignVillages != null:
+		var v: Variant = ForeignVillages.get_village(village_id)
+		if v is Node3D and is_instance_valid(v):
+			return v as Node3D
+	var parent: Node = get_parent()
+	if parent != null:
+		var by_name: Node = parent.get_node_or_null(NodePath("ForeignVillage_" + village_id))
+		if by_name is Node3D and is_instance_valid(by_name):
+			return by_name as Node3D
 	return null
 
 
@@ -1566,11 +1672,23 @@ func _start_eat() -> void:
 ## Живёт ли этот житель в деревне (дом внутри её радиуса).
 ## Такие жители привыкли к костру племени и не боятся его.
 func _is_village_member() -> bool:
+	if faction.begins_with("foreign_"):
+		var own: Node3D = _foreign_village()
+		if own == null:
+			return false
+		return _home_near_village(own)
 	# Дикари и чужаки никогда не считаются своими, даже если стоят рядом с деревней.
 	if faction != "tribe":
 		return false
 	var village: Node3D = _find_village()
 	if village == null:
+		return false
+	return _home_near_village(village)
+
+
+## Дом жителя внутри радиуса этой деревни (житель привык к её костру).
+func _home_near_village(village: Node3D) -> bool:
+	if village == null or not is_instance_valid(village):
 		return false
 	var center: Vector3 = village.global_position
 	if village.has_method("get_center"):
@@ -2026,6 +2144,8 @@ func get_save_data() -> Dictionary:
 	data["display_name"] = display_name
 	data["home_override"] = [home_position.x, home_position.y, home_position.z]
 	data["faction"] = faction
+	data["race_id"] = race_id
+	data["village_id"] = village_id
 	data["job"] = job
 	data["trader"] = trader
 	data["trader_coins"] = trader_coins
@@ -2057,6 +2177,10 @@ func load_save_data(data: Dictionary) -> void:
 	attitude = clampi(int(data.get("attitude", attitude)), ATTITUDE_MIN, ATTITUDE_MAX)
 	if data.has("display_name") and String(data["display_name"]) != "":
 		display_name = String(data["display_name"])
+	if data.has("race_id"):
+		race_id = String(data["race_id"])
+	if data.has("village_id"):
+		village_id = String(data["village_id"])
 	if data.has("age"):
 		age = clampi(int(data["age"]), 16, 80)
 	if data.has("strength"):

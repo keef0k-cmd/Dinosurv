@@ -28,10 +28,13 @@ RecipeDB="*uid://bgieqrm0odiv3"
 ProfessionDB="*uid://bmmg6d76nrvle"
 CreatureDB="*uid://daast06c2smh7"
 NpcDB="*res://autoload/npc_db.gd"
+RacesDB="*res://autoload/races_db.gd"
+VillagesDB="*res://autoload/villages_db.gd"
 QuestManager="*res://autoload/quest_manager.gd"
 RaidManager="*res://autoload/raid_manager.gd"
 Economy="*res://autoload/economy.gd"
 SaveManager="*uid://ckbpl5un4lbcb"
+ForeignVillages="*res://autoload/foreign_villages.gd"
 Audio="*res://autoload/audio.gd"
 
 [display]

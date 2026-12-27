@@ -46,6 +46,11 @@ func get_faction(npc_id) -> String:
 	return String(get_npc(npc_id).get("faction", "tribe"))
 
 
+## Раса жителя (для чужих деревень); пустая строка — обычный житель.
+func get_race(npc_id) -> String:
+	return String(get_npc(npc_id).get("race_id", ""))
+
+
 func is_hostile(npc_id) -> bool:
 	return bool(get_npc(npc_id).get("hostile", false))
 
