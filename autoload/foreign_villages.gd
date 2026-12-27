@@ -14,6 +14,16 @@ var _villages: Dictionary = {}
 var _last_day: int = 0
 var _spawned: bool = false
 
+## Торговля между деревнями (0v): раз в 3 дня до 2 поставок produce → goods по кругу.
+const TRADE_INTERVAL_DAYS: int = 3
+const TRADE_BATCH: int = 2
+const TRADE_MAX_ROUTES: int = 2
+
+## Последний день, когда караваны уже прошли (идемпотентность по дню).
+var last_trade_day: int = 0
+## Все возможные поставки между деревнями (кэш; сбрасывается при новом мире).
+var _trade_pairs: Array = []
+
 
 func _ready() -> void:
 	Events.colony_stage_changed.connect(_on_colony_stage_changed)
@@ -121,6 +131,83 @@ func tick_all(day: int) -> void:
 		epoch = EpochManager.get_current_index()
 	for v in get_all():
 		v.tick(day, epoch)
+	run_trade_routes(day)
+
+
+# ---------------------------------------------------------------- Караваны между деревнями (0v)
+
+## Дневные караваны: раз в 3 дня. Возвращает число принятых поставок (0 — тишина).
+func run_trade_routes(day: int) -> int:
+	if day <= 0 or day % TRADE_INTERVAL_DAYS != 0:
+		return 0
+	if day == last_trade_day:
+		return 0
+	last_trade_day = day
+	if not _spawned:
+		return 0
+	if _trade_pairs.is_empty():
+		_trade_pairs = _build_trade_pairs()
+	if _trade_pairs.is_empty():
+		return 0
+	var cycle: int = int(floor(float(day) / float(TRADE_INTERVAL_DAYS))) - 1
+	var start: int = (maxi(0, cycle) * TRADE_MAX_ROUTES) % _trade_pairs.size()
+	var used_out: Dictionary = {}
+	var used_in: Dictionary = {}
+	var routes: int = 0
+	var accepted_routes: int = 0
+	for step in range(_trade_pairs.size()):
+		if routes >= TRADE_MAX_ROUTES:
+			break
+		var pair: Dictionary = _trade_pairs[(start + step) % _trade_pairs.size()]
+		var src_id: String = String(pair.get("source", ""))
+		var dst_id: String = String(pair.get("dest", ""))
+		var item_id: StringName = pair.get("item", &"")
+		if used_out.has(src_id) or used_in.has(dst_id):
+			continue
+		var src: ForeignVillage = get_village(src_id)
+		var dst: ForeignVillage = get_village(dst_id)
+		if src == null or dst == null:
+			continue
+		routes += 1
+		used_out[src_id] = true
+		used_in[dst_id] = true
+		var accepted: int = dst.add_market_stock(item_id, TRADE_BATCH)
+		if accepted <= 0:
+			continue
+		accepted_routes += 1
+		src.add_exported_today(item_id, accepted)
+		Events.notice.emit("%s → %s: %s, %d шт." % [
+			src.get_village_name(), dst.get_village_name(), ItemDB.get_item_name(item_id), accepted
+		])
+	return accepted_routes
+
+
+## Все возможные поставки produce → goods между разными деревнями (детерминированный порядок).
+func _build_trade_pairs() -> Array:
+	var ids: Array = []
+	for raw_id in VillagesDB.get_all_ids():
+		ids.append(String(raw_id))
+	ids.sort()
+	var list: Array = []
+	for src_id in ids:
+		var src: Dictionary = VillagesDB.get_village(src_id)
+		var produce_list: Array = src.get("produce", [])
+		for dst_id in ids:
+			if dst_id == src_id:
+				continue
+			var dst: Dictionary = VillagesDB.get_village(dst_id)
+			var goods_list: Array = dst.get("goods", [])
+			for raw_item in produce_list:
+				var item_str: String = String(raw_item)
+				if not goods_list.has(item_str):
+					continue
+				var item_id: StringName = StringName(item_str)
+				if item_id == StringName("coin") or not ItemDB.has_item(item_id):
+					continue
+				if ItemDB.is_tool(item_id) or ItemDB.is_upgrade(item_id):
+					continue
+				list.append({"source": src_id, "dest": dst_id, "item": item_id})
+	return list
 
 
 func _on_day_started(day: int) -> void:
@@ -161,7 +248,7 @@ func get_save_data() -> Dictionary:
 	var rep: Dictionary = {}
 	if Economy != null:
 		rep = Economy.get_reputation_data()
-	return {"villages": villages, "reputation": rep, "last_day": _last_day}
+	return {"villages": villages, "reputation": rep, "last_day": _last_day, "last_trade_day": last_trade_day}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -181,6 +268,8 @@ func load_save_data(data: Dictionary) -> void:
 		if typeof(raw_rep) == TYPE_DICTIONARY:
 			Economy.set_reputation_data(raw_rep as Dictionary)
 	_last_day = int(data.get("last_day", _last_day))
+	last_trade_day = maxi(0, int(data.get("last_trade_day", 0)))
+	_trade_pairs.clear()
 	print("ForeignVillages: загружено деревень: %d" % get_all().size())
 
 
@@ -195,6 +284,8 @@ func reset_for_new_world() -> void:
 				node.queue_free()
 	_villages.clear()
 	_last_day = 0
+	last_trade_day = 0
+	_trade_pairs.clear()
 	_spawned = false
 	if Economy != null:
 		Economy.set_reputation_data({})

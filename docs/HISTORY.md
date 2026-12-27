@@ -15,10 +15,11 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0u** (расы НПС и чужие деревни: 4 расы, 4 деревни, репутация и цены по деревне, перекраска FBX).
-Headless чист; `_check_tmp` 586/586 (расы, деревни, жители, товары и сток торговца, цены, `Economy.buy/sell/sell_all_junk`,
-сигнал `trade_completed`, рост и монеты, сохранение/сброс деревень, `TradePanel`, сохранение жителя, `build_caveman`).
-В F5 не проверялось. До него — **0t** (охота с луком: `crude_bow`, `hunting_bow`, `arrow`, снаряд-стрела): `_check_tmp` 8/8.
+Последний этап — **0v** (торговля между деревнями: рынок `market_stock` и множители −10%/+25%, `get_sell_total_in`
+с бонусом за спрос, `run_trade_routes` раз в 3 дня, пометки в окне торговли). `_check_tmp` 119/119 (рынок, бонус и анти-арбитраж,
+`run_trade_routes`, сейв, `TradePanel`). В F5 не проверялось. До него — **0u** (расы НПС и чужие деревни: 4 расы, 4 деревни,
+репутация и цены по деревне, перекраска FBX): `_check_tmp` 586/586.
+До него — **0t** (охота с луком: `crude_bow`, `hunting_bow`, `arrow`, снаряд-стрела): `_check_tmp` 8/8.
 До него — **0s** (шалаш: рецепт каменного века, тепло и сон): `_check_tmp` 56/56.
 До него — **0r** (звук): `_check_tmp` 38/38 (ключи, вариации, тишина без файла, шины, петля костра с радиусом).
 До него — **0q** (текстуры на блоках): `_check_tmp` блоков wall 11/11, fence 7/7, door 8/8, stairs 11/11,
@@ -29,6 +30,17 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0v — торговля между деревнями (27.12.2026)
+
+**Решено.** Деревни сами торгуют друг с другом: у каждой есть небольшой запас того, что ей нужно (спрос), и она берёт это дороже; своё производство продаёт дешевле. Игрок видит спрос и получает бонус за поставку. Торговцы, их монеты и инвентарь, налёт, осада, предметы, рецепты и HUD не менялись; новых файлов нет.
+
+- `modules/village/foreign_village.gd` — `MARKET_STOCK_CAP = 6`, `MARKET_BUY_MULT = 0.9`, `MARKET_SELL_MULT = 1.25`, `market_stock` 0…6, `add_market_stock`/`consume_market_stock`/`get_market_stock`, `get_buy_market_mult`/`get_sell_market_mult`, `get_market_summary` (`produce`/`demand`/`waiting`), сейв с clamp 0…6.
+- `autoload/economy.gd` — `get_buy_price_in` учитывает −10% для `produce`; новый `get_sell_total_in` с бонусом за спрос: `bonus = min(count, market_stock)`, `bonus_price = maxi(base_price, int(round(price * trade_sell_rate * village_sell_mult * 1.25)))`, итог `bonus * bonus_price + (count - bonus) * base_price`; `sell` списывает спрос, `sell_all_junk` считает цену до `sell`; `get_sell_total` не менялся.
+- `autoload/foreign_villages.gd` — `run_trade_routes`: раз в 3 дня (`TRADE_INTERVAL_DAYS`), не больше 2 маршрутов (`TRADE_MAX_ROUTES`), партия 2 (`TRADE_BATCH`) с потолком 6, ротация по `cycle = day/3 - 1`, 30 пар source `produce` → dest `goods`, у деревни ≤ 1 исходящего и 1 входящего; `Events.notice` «<Откуда> → <Куда>: <Товар>, N шт.» только по принятым поставкам; `trade_completed` не эмитится; `last_trade_day` и `_trade_pairs` в сейве/сбросе.
+- `modules/ui/trade_panel.gd` — перенос строк `_shop_info`, строки «Деревня производит: …» и «Ждут поставок: …», пометка «Дёшево здесь», цена по `get_sell_total_in` и суффикс «  (высокий спрос)».
+
+**Проверка.** `--headless --quit-after 300` чисто (0 ERROR/WARNING, 6950 объектов, счётчики без изменений). Временный `_check_tmp` (удалён) 119/119: рынок, множители, `get_sell_total_in` (0 нарушений анти-арбитража перебором эпох × репутации × скидки навыка), `sell`/`sell_all_junk`, `run_trade_routes`, сейв, `TradePanel`. В F5 не проверялось.
 
 ## 0u. Расы НПС и чужие деревни (27.12.2026)
 

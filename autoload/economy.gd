@@ -6,6 +6,8 @@ extends Node
 ##   цена продажи торговцу   = цена предмета × курс эпохи (trade_sell_rate).
 ## Скидку даёт навык «Торговля»: 2% за уровень, но не больше 50%.
 ## Деньги — предмет "coin" в инвентаре игрока.
+## Рынок деревень (0v): спрос/производство меняют цену не больше чем на 25%, поэтому перепродажа
+## между деревнями невыгодна: продажа ≤ 0.35 × 0.75 × 1.25 = 0.328 цены, покупка ≥ 0.85 × 1.0 × 0.9 = 0.765.
 
 const CURRENCY_ITEM: StringName = &"coin"
 const MAX_DISCOUNT: float = 0.5
@@ -87,6 +89,17 @@ func _get_village_race(village_id) -> String:
 	return String(VillagesDB.get_village(id).get("race", ""))
 
 
+## Чужая деревня по id (null — своя деревня, деревни нет или не загружена).
+func _get_market_village(village_id) -> Node:
+	var vid: String = String(village_id)
+	if vid == "" or ForeignVillages == null:
+		return null
+	var raw: Variant = ForeignVillages.get_village(vid)
+	if raw is Node3D and is_instance_valid(raw):
+		return raw as Node
+	return null
+
+
 ## Цена покупки 1 предмета у торговца конкретной чужой деревни (пустой id — свой торговец).
 func get_buy_price_in(village_id, item_id: StringName, discount: float = -1.0) -> int:
 	var vid: String = String(village_id)
@@ -96,7 +109,12 @@ func get_buy_price_in(village_id, item_id: StringName, discount: float = -1.0) -
 		epoch_mult = EpochManager.get_trade_buy_multiplier()
 	var d: float = get_discount_for_player() if discount < 0.0 else clampf(discount, 0.0, MAX_DISCOUNT)
 	var rep_discount: float = 0.0 if vid == "" else get_reputation_discount(get_reputation(vid))
-	return maxi(1, int(round(base * epoch_mult * get_village_buy_mult(vid) * (1.0 - d) * (1.0 - rep_discount))))
+	# Рынок деревни (0v): свой товар (produce) дешевле на 10%, у своих торговцев множитель 1.0.
+	var market: float = 1.0
+	var fv: Node = _get_market_village(vid)
+	if fv != null:
+		market = clampf(float(fv.call("get_buy_market_mult", item_id)), 0.5, 1.0)
+	return maxi(1, int(round(base * epoch_mult * get_village_buy_mult(vid) * (1.0 - d) * (1.0 - rep_discount) * market)))
 
 
 ## Цена продажи 1 предмета торговцу конкретной чужой деревни (пустой id — свой торговец).
@@ -109,6 +127,32 @@ func get_sell_price_in(village_id, item_id: StringName) -> int:
 	if EpochManager != null:
 		rate = EpochManager.get_trade_sell_rate()
 	return maxi(1, int(floor(base * rate * get_village_sell_mult(vid))))
+
+
+## Сколько заплатит торговая деревня за count штук: часть по спросу (market_stock) идёт с надбавкой +25%.
+func get_sell_total_in(village_id, item_id: StringName, count: int = 1) -> int:
+	if count <= 0:
+		return 0
+	var base_price: int = get_sell_price_in(village_id, item_id)
+	var vid: String = String(village_id)
+	if vid == "":
+		return base_price * count
+	var fv: Node = _get_market_village(vid)
+	if fv == null:
+		return base_price * count
+	var mult: float = float(fv.call("get_sell_market_mult", item_id))
+	if mult <= 1.0:
+		return base_price * count
+	var stock: int = int(fv.call("get_market_stock", item_id))
+	var bonus: int = mini(count, stock)
+	if bonus <= 0:
+		return base_price * count
+	var rate: float = 0.5
+	if EpochManager != null:
+		rate = EpochManager.get_trade_sell_rate()
+	var raw: float = float(get_base_price(item_id)) * rate * get_village_sell_mult(vid)
+	var bonus_price: int = maxi(base_price, int(round(raw * mult)))
+	return bonus * bonus_price + (count - bonus) * base_price
 
 
 # ---------------------------------------------------------------- Цены
@@ -196,13 +240,16 @@ func sell(actor, item_id: StringName, count: int = 1, village_id := "") -> Strin
 		return "Монеты продавать не нужно"
 	if actor.inventory.get_count(item_id) < count:
 		return "Не хватает: %s" % ItemDB.get_item_name(item_id)
-	var price: int = get_sell_price_in(village_id, item_id) * count
+	var price: int = get_sell_total_in(village_id, item_id, count)
 	if not actor.inventory.remove_item(item_id, count):
 		return "Не хватает товара"
 	if not actor.inventory.add_item(CURRENCY_ITEM, price):
 		actor.inventory.add_item(item_id, count)
 		return "Инвентарь полон"
 	if String(village_id) != "":
+		var fv: Node = _get_market_village(village_id)
+		if fv != null:
+			fv.call("consume_market_stock", item_id, count)
 		var race: String = _get_village_race(village_id)
 		if race != "" and RacesDB != null:
 			add_reputation(village_id, RacesDB.get_rep_rate(race))
@@ -225,8 +272,9 @@ func sell_all_junk(actor, village_id := "") -> Array:
 		var count: int = int(all[id])
 		if count <= 0:
 			continue
+		var price: int = get_sell_total_in(village_id, item_id, count)
 		if sell(actor, item_id, count, village_id) == "":
-			result[0] = int(result[0]) + get_sell_price_in(village_id, item_id) * count
+			result[0] = int(result[0]) + price
 			result[1] = int(result[1]) + count
 	return result
 

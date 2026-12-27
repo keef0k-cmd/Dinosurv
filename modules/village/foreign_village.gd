@@ -20,6 +20,10 @@ const GROWTH_HUT_OFFSETS: Array[Vector3] = [
 ]
 ## Сколько монет торговец добирает за день (до стартового запаса).
 const DAILY_COINS_REFILL: int = 25
+## Рынок деревни (0v): потолок запаса спроса на один товар и надбавки к цене.
+const MARKET_STOCK_CAP: int = 6
+const MARKET_BUY_MULT: float = 0.9
+const MARKET_SELL_MULT: float = 1.25
 
 # --- Что за деревня (задаётся из villages_data.gd до add_child) ---
 var village_id: String = ""
@@ -44,6 +48,8 @@ var _trader: Node3D = null
 var _residents: Array = []
 var _spawned: bool = false
 var _bought_today: Dictionary = {}
+## Запас спроса: товар → сколько штук деревня ещё купит с надбавкой (0…MARKET_STOCK_CAP).
+var market_stock: Dictionary = {}
 
 
 ## Заполнить деревню из записи data/villages/villages_data.gd. Зовётся до add_child.
@@ -342,6 +348,96 @@ func get_price_hint() -> Dictionary:
 	return {"cheap": cheap, "dear": dear}
 
 
+# ---------------------------------------------------------------- Рынок и караваны (0v)
+
+func get_market_stock(item_id: StringName) -> int:
+	return int(market_stock.get(String(item_id), 0))
+
+
+## Принять товар по каравану: не больше MARKET_STOCK_CAP на предмет. Возвращает, сколько принято.
+func add_market_stock(item_id: StringName, count: int) -> int:
+	if count <= 0 or not ItemDB.has_item(item_id):
+		return 0
+	var key: String = String(item_id)
+	var cur: int = int(market_stock.get(key, 0))
+	var add: int = mini(count, MARKET_STOCK_CAP - cur)
+	if add <= 0:
+		return 0
+	market_stock[key] = cur + add
+	return add
+
+
+## Игрок продал по спросу: списать до count штук. Возвращает, сколько списано.
+func consume_market_stock(item_id: StringName, count: int) -> int:
+	if count <= 0:
+		return 0
+	var key: String = String(item_id)
+	var cur: int = int(market_stock.get(key, 0))
+	var take: int = mini(count, cur)
+	if take <= 0:
+		return 0
+	if cur - take <= 0:
+		market_stock.erase(key)
+	else:
+		market_stock[key] = cur - take
+	return take
+
+
+## Учесть отданное каравану за сегодня (дневной журнал _bought_today).
+func add_exported_today(item_id: StringName, count: int) -> void:
+	if count <= 0:
+		return
+	var key: String = String(item_id)
+	_bought_today[key] = int(_bought_today.get(key, 0)) + count
+
+
+## Множитель цены покупки у торговца: свой товар (produce) дешевле на 10%.
+func get_buy_market_mult(item_id: StringName) -> float:
+	if _has_in_list(produce, item_id):
+		return MARKET_BUY_MULT
+	return 1.0
+
+
+## Множитель цены продажи: товар из goods с остатком спроса дороже на 25%.
+func get_sell_market_mult(item_id: StringName) -> float:
+	if get_market_stock(item_id) > 0 and _has_in_list(goods, item_id):
+		return MARKET_SELL_MULT
+	return 1.0
+
+
+func _has_in_list(list: Array, item_id: StringName) -> bool:
+	var key: String = String(item_id)
+	for raw in list:
+		if String(raw) == key:
+			return true
+	return false
+
+
+## Сводка для окна торговли: что производит, чего ждёт (с остатком спроса) и чего ждёт впустую.
+func get_market_summary() -> Dictionary:
+	var prod: Array = []
+	var demand: Array = []
+	var waiting: Array = []
+	for raw in produce:
+		if prod.size() >= 2:
+			break
+		var id: StringName = StringName(String(raw))
+		if ItemDB.has_item(id) and not prod.has(id):
+			prod.append(id)
+	for raw in goods:
+		if demand.size() >= 2 and waiting.size() >= 2:
+			break
+		var id2: StringName = StringName(String(raw))
+		if not ItemDB.has_item(id2):
+			continue
+		if get_market_stock(id2) > 0:
+			if demand.size() < 2 and not demand.has(id2):
+				demand.append(id2)
+		elif waiting.size() < 2 and not waiting.has(id2):
+			waiting.append(id2)
+	return {"produce": prod, "demand": demand, "waiting": waiting}
+
+
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
@@ -354,6 +450,7 @@ func get_save_data() -> Dictionary:
 		"radius": village_radius,
 		"coins": coins,
 		"bought_today": _bought_today.duplicate(),
+		"market_stock": market_stock.duplicate(),
 	}
 
 
@@ -365,7 +462,19 @@ func load_save_data(data: Dictionary) -> void:
 		_trader.set("trader_coins", saved_coins)
 	_bought_today.clear()
 	if typeof(data.get("bought_today")) == TYPE_DICTIONARY:
-		_bought_today = (data["bought_today"] as Dictionary).duplicate()
+		var raw_bought: Dictionary = data["bought_today"]
+		for k in raw_bought.keys():
+			var cnt: int = int(raw_bought[k])
+			if cnt > 0:
+				_bought_today[String(k)] = cnt
+	market_stock.clear()
+	if typeof(data.get("market_stock")) == TYPE_DICTIONARY:
+		var raw_market: Dictionary = data["market_stock"]
+		for k2 in raw_market.keys():
+			var sid: String = String(k2)
+			var amount: int = clampi(int(raw_market[k2]), 0, MARKET_STOCK_CAP)
+			if amount > 0 and ItemDB.has_item(StringName(sid)):
+				market_stock[sid] = amount
 	# Догоняем постройки, если деревня в сохранении была больше.
 	var base_huts: int = hut_offsets.size()
 	while _huts.size() < base_huts + grown_epoch and _huts.size() < base_huts + GROWTH_HUT_OFFSETS.size():

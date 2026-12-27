@@ -34,6 +34,37 @@ func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as Actor
 
 
+func _npc_village_id() -> String:
+	if _npc == null:
+		return ""
+	var v: Variant = _npc.get("village_id")
+	return String(v) if v != null else ""
+
+
+## Цена продажи count штук торговцу: у чужой деревни — с учётом спроса (рынок 0v).
+func _sell_price_for(item_id: StringName, count: int) -> int:
+	if _npc == null:
+		return 0
+	var vid: String = _npc_village_id()
+	if vid == "" or Economy == null:
+		return _npc.get_sell_price(item_id) * count
+	return Economy.get_sell_total_in(vid, item_id, count)
+
+
+func _market_village() -> ForeignVillage:
+	var vid: String = _npc_village_id()
+	if vid == "" or ForeignVillages == null:
+		return null
+	return ForeignVillages.get_village(vid)
+
+
+func _join_names(ids: Array) -> String:
+	var parts: PackedStringArray = PackedStringArray()
+	for raw in ids:
+		parts.append(ItemDB.get_item_name(StringName(String(raw))))
+	return ", ".join(parts)
+
+
 # ---------------------------------------------------------------- Публичное API
 
 func open_for(npc: Npc, player: Actor = null) -> void:
@@ -118,6 +149,7 @@ func _build_ui() -> void:
 	_shop_info.add_theme_font_size_override("font_size", 18)
 	_shop_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_shop_info)
+	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
 	var left_scroll: ScrollContainer = ScrollContainer.new()
 	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -249,6 +281,17 @@ func _refresh() -> void:
 	var vid: String = String(v) if v != null else ""
 	if vid != "" and Economy != null:
 		_shop_info.text += "\nРепутация у деревни: %d" % Economy.get_reputation(vid)
+		var fv: ForeignVillage = _market_village()
+		if fv != null:
+			var summary: Dictionary = fv.get_market_summary()
+			var prod_ids: Array = summary.get("produce", [])
+			if not prod_ids.is_empty():
+				_shop_info.text += "\nДеревня производит: %s" % _join_names(prod_ids)
+			var demand_ids: Array = summary.get("demand", [])
+			if demand_ids.is_empty():
+				_shop_info.text += "\nЖдут поставок: —"
+			else:
+				_shop_info.text += "\nЖдут поставок: %s" % _join_names(demand_ids)
 	_player_info.text = "У вас: %d монет" % _player.inventory.get_count(Economy.CURRENCY_ITEM)
 
 	for item_id in _npc.get_shop_items():
@@ -273,8 +316,12 @@ func _build_shop_row(item_id: StringName) -> Button:
 	button.add_theme_font_size_override("font_size", 14)
 	var stock: int = _npc.inventory.get_count(item_id) if _npc.inventory != null else 0
 	var price: int = _npc.get_buy_price(item_id)
-	button.text = "%s  —  %d монет   (у торговца: %d)\n%s" % [
-		ItemDB.get_item_name(item_id), price, stock, String(ItemDB.get_item(item_id).get("desc", ""))
+	var market_note: String = ""
+	var fv: ForeignVillage = _market_village()
+	if fv != null and fv.get_buy_market_mult(item_id) < 1.0:
+		market_note = "\nДёшево здесь"
+	button.text = "%s  —  %d монет   (у торговца: %d)\n%s%s" % [
+		ItemDB.get_item_name(item_id), price, stock, String(ItemDB.get_item(item_id).get("desc", "")), market_note
 	]
 	var can_afford: bool = _player.inventory.get_count(Economy.CURRENCY_ITEM) >= price
 	button.disabled = not can_afford or stock <= 0
@@ -297,8 +344,12 @@ func _build_sell_row(index: int) -> Button:
 		button.text = "%s ×%d — это деньги, их не продают" % [ItemDB.get_item_name(id), count]
 		button.disabled = true
 		return button
-	var price: int = _npc.get_sell_price(id)
-	button.text = "%s ×%d  —  продать по %d" % [ItemDB.get_item_name(id), count, price]
+	var price: int = _sell_price_for(id, count)
+	var market_note: String = ""
+	var fv: ForeignVillage = _market_village()
+	if fv != null and fv.get_sell_market_mult(id) > 1.0:
+		market_note = "  (высокий спрос)"
+	button.text = "%s ×%d  —  продать по %d%s" % [ItemDB.get_item_name(id), count, price, market_note]
 	if _npc.trader_coins < price:
 		button.disabled = true
 		button.modulate = Color(0.75, 0.72, 0.72)
@@ -347,7 +398,7 @@ func _on_sell_pressed(index: int) -> void:
 		return
 	var id: StringName = slot["id"]
 	var count: int = int(slot.get("count", 1))
-	var price: int = _npc.get_sell_price(id) * count
+	var price: int = _sell_price_for(id, count)
 	if _npc.trader_coins < price:
 		_feedback.text = "У торговца не хватает монет на такую покупку"
 		_feedback.modulate = Color(0.62, 0.20, 0.14)
