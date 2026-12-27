@@ -9,6 +9,7 @@ var _message_label: Label = null
 var _message_time: float = 0.0
 
 var _needs_box: VBoxContainer = null
+var _needs_bg: Panel = null
 var _need_bars: Dictionary = {}
 var _need_labels: Dictionary = {}
 var _need_titles: Dictionary = {}
@@ -183,6 +184,7 @@ func _build_needs_panel() -> void:
 	bg.offset_top = -8.0
 	bg.offset_right = 10.0
 	bg.offset_bottom = 8.0
+	_needs_bg = bg
 	_needs_box.add_child(bg)
 	add_child(_needs_box)
 
@@ -224,6 +226,48 @@ func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	_need_bars[key] = bar
 	_need_labels[key] = label
 	_need_titles[key] = title
+
+
+## Перекрасить подложку и подписи панели потребностей под текущую тему (вызывает UiTheme.reapply_all).
+func apply_theme() -> void:
+	var pal: Dictionary = UiTheme.palette()
+	if _needs_bg != null:
+		_needs_bg.add_theme_stylebox_override("panel", UiTheme.style("Panel_Inset", 16))
+	for key in _need_bars.keys():
+		var bar: ProgressBar = _need_bars[key]
+		if bar != null:
+			bar.add_theme_stylebox_override("background", UiTheme.style("Bar_Health_0", 8))
+	for key in _need_labels.keys():
+		var label: Label = _need_labels[key]
+		if label != null:
+			label.add_theme_color_override("font_color", Color(pal["font"]))
+	var night: bool = bool(pal["dark_fix"])
+	_tint_hud_label(_village_label, pal, night)
+	_tint_hud_label(_quest_label, pal, night)
+	_tint_hud_label(_siege_label, pal, night)
+	_tint_hud_label(_message_label, pal, night)
+	_tint_hud_label(prompt_label, pal, night)
+
+
+func _tint_hud_label(label: Label, pal: Dictionary, night: bool) -> void:
+	if label == null:
+		return
+	if not label.has_meta("ui_hud_base"):
+		label.set_meta("ui_hud_base", Color(label.modulate))
+	var base: Color = Color(label.get_meta("ui_hud_base"))
+	var cur: Color = Color(label.modulate)
+	var owned: bool = cur == base
+	if label.has_meta("ui_hud_fixed") and cur == Color(label.get_meta("ui_hud_fixed")):
+		owned = true
+	if not owned:
+		label.set_meta("ui_hud_fixed", cur)
+		return
+	var out: Color = base
+	if night:
+		out = Color(pal["font"])
+		out.a = base.a
+	label.modulate = out
+	label.set_meta("ui_hud_fixed", out)
 
 
 func _process(delta: float) -> void:

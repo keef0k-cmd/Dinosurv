@@ -40,6 +40,8 @@ var last_key: StringName = &""
 var _cache: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
+static var _subdirs: PackedStringArray = PackedStringArray()
+static var _subdirs_ready: bool = false
 
 
 func _ready() -> void:
@@ -148,7 +150,7 @@ func _variants(key: StringName) -> Array:
 	return found
 
 
-## Ищет файл в корне sfx и в подкаталоге костра.
+## Ищет файл в корне sfx, в подкаталоге костра и в подпапках sfx (1 уровень).
 func _load_key(base: String) -> AudioStream:
 	for ext in EXTENSIONS:
 		var path: String = SFX_DIR + base + ext
@@ -162,6 +164,26 @@ func _load_key(base: String) -> AudioStream:
 			var stream: AudioStream = load(path) as AudioStream
 			if stream != null:
 				return stream
+	var dir: DirAccess = null
+	if not _subdirs_ready:
+		dir = DirAccess.open(SFX_DIR)
+		if dir == null:
+			return null
+		dir.list_dir_begin()
+		var entry: String = dir.get_next()
+		while entry != "":
+			if dir.current_is_dir() and not entry.begins_with("."):
+				_subdirs.append(entry)
+			entry = dir.get_next()
+		dir.list_dir_end()
+		_subdirs_ready = true
+	for sub in _subdirs:
+		for ext in EXTENSIONS:
+			var sub_path: String = SFX_DIR + sub + "/" + base + ext
+			if ResourceLoader.exists(sub_path):
+				var stream: AudioStream = load(sub_path) as AudioStream
+				if stream != null:
+					return stream
 	return null
 
 

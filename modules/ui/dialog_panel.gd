@@ -22,6 +22,7 @@ const FIRE_WOOD: int = 2
 
 var _root: Control = null
 var _panel: PanelContainer = null
+var _scroll: ScrollContainer = null
 var _name_label: Label = null
 var _info_label: Label = null
 var _bio_label: Label = null
@@ -113,9 +114,16 @@ func _build_ui() -> void:
 	margin.add_theme_constant_override("margin_bottom", 16)
 	_panel.add_child(margin)
 
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size = Vector2(0, 420)
+	margin.add_child(_scroll)
+
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
-	margin.add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(vbox)
 
 	_name_label = Label.new()
 	_name_label.add_theme_font_size_override("font_size", 28)
@@ -273,6 +281,17 @@ func _build_ui() -> void:
 	vbox.add_child(hint)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null or _scroll == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size.x = maxf(minf(760.0, vp.x - 48.0), 240.0)
+	_scroll.custom_minimum_size.y = clampf(vp.y - 200.0, 180.0, 560.0)
 
 
 func _make_button(text: String, handler: Callable) -> Button:

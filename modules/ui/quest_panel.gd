@@ -15,6 +15,8 @@ enum Filter { ACTIVE, AVAILABLE, DONE }
 const FILTER_NAMES: Array[String] = ["Активные", "Доступные", "Выполненные"]
 
 var _root: Control = null
+var _panel: PanelContainer = null
+var _left_scroll: ScrollContainer = null
 var _list_box: VBoxContainer = null
 var _detail_title: Label = null
 var _detail_giver: Label = null
@@ -80,16 +82,16 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1100, 620)
-	center.add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(1100, 620)
+	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 20)
 	margin.add_theme_constant_override("margin_top", 14)
 	margin.add_theme_constant_override("margin_right", 20)
 	margin.add_theme_constant_override("margin_bottom", 14)
-	panel.add_child(margin)
+	_panel.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 8)
@@ -130,16 +132,16 @@ func _build_ui() -> void:
 	vbox.add_child(columns)
 
 	# --- Левая колонка: список ---
-	var left_scroll: ScrollContainer = ScrollContainer.new()
-	left_scroll.custom_minimum_size = Vector2(360, 430)
-	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	columns.add_child(left_scroll)
+	_left_scroll = ScrollContainer.new()
+	_left_scroll.custom_minimum_size = Vector2(360, 430)
+	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	columns.add_child(_left_scroll)
 
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 6)
-	left_scroll.add_child(_list_box)
+	_left_scroll.add_child(_list_box)
 
 	# --- Правая колонка: подробности ---
 	var right_scroll: ScrollContainer = ScrollContainer.new()
@@ -203,6 +205,18 @@ func _build_ui() -> void:
 	right.add_child(_take_btn)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size = Vector2(maxf(minf(1100.0, vp.x - 48.0), 240.0), maxf(minf(620.0, vp.y - 48.0), 240.0))
+	if _left_scroll != null:
+		_left_scroll.custom_minimum_size = Vector2(minf(360.0, vp.x * 0.30), minf(430.0, vp.y * 0.52))
 
 
 func _add_filter_button(text: String, index: int) -> void:

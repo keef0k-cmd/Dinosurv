@@ -13,7 +13,7 @@ const OTHER_GROUPS: Array[String] = [
 	"dialog_panel", "trade_panel", "storage_panel",
 ]
 
-const SETTINGS_PATH: String = "user://settings.cfg"
+const SETTINGS_PATH: String = UiTheme.SETTINGS_PATH
 const SENS_DEFAULT: float = 0.0022
 const SENS_MIN: float = 0.0006
 const SENS_MAX: float = 0.006
@@ -24,6 +24,8 @@ const FOV_MAX: float = 100.0
 const VOLUME_DEFAULT: float = 80.0
 
 var _root: Control = null
+var _panel: PanelContainer = null
+var _scroll: ScrollContainer = null
 var _open: bool = false
 var _sens_slider: HSlider = null
 var _sens_value: Label = null
@@ -72,20 +74,27 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(700, 0)
-	center.add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(700, 0)
+	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 24)
 	margin.add_theme_constant_override("margin_top", 18)
 	margin.add_theme_constant_override("margin_right", 24)
 	margin.add_theme_constant_override("margin_bottom", 18)
-	panel.add_child(margin)
+	_panel.add_child(margin)
+
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.custom_minimum_size = Vector2(0, 420)
+	margin.add_child(_scroll)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
-	margin.add_child(vbox)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(vbox)
 
 	var title: Label = Label.new()
 	title.text = "Меню"
@@ -111,6 +120,25 @@ func _build_ui() -> void:
 	_volume_slider = volume_row[0] as HSlider
 	_volume_value = volume_row[1] as Label
 	_update_volume_text()
+
+	var theme_row: HBoxContainer = HBoxContainer.new()
+	theme_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(theme_row)
+	var theme_label: Label = Label.new()
+	theme_label.text = "Тема интерфейса"
+	theme_label.custom_minimum_size = Vector2(230, 0)
+	theme_label.add_theme_font_size_override("font_size", 16)
+	theme_row.add_child(theme_label)
+	var theme_option: OptionButton = OptionButton.new()
+	theme_option.custom_minimum_size = Vector2(240, 32)
+	theme_option.focus_mode = Control.FOCUS_NONE
+	for i in range(UiTheme.THEMES.size()):
+		theme_option.add_item(UiTheme.THEMES[i].capitalize(), i)
+	UiTheme.ensure_theme()
+	var theme_idx: int = UiTheme.THEMES.find(UiTheme.current)
+	theme_option.selected = theme_idx if theme_idx >= 0 else 0
+	theme_option.item_selected.connect(_on_theme_selected)
+	theme_row.add_child(theme_option)
 
 	var invert_row: HBoxContainer = HBoxContainer.new()
 	invert_row.add_theme_constant_override("separation", 12)
@@ -170,6 +198,17 @@ func _build_ui() -> void:
 	vbox.add_child(_status_label)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null or _scroll == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size.x = maxf(minf(700.0, vp.x - 48.0), 240.0)
+	_scroll.custom_minimum_size.y = clampf(vp.y - 180.0, 180.0, 520.0)
 
 
 func _add_slider_row(parent: VBoxContainer, title: String, min_value: float, max_value: float, step: float, value: float, on_changed: Callable) -> Array:
@@ -282,6 +321,14 @@ func _on_invert_pressed() -> void:
 	_save_settings()
 
 
+func _on_theme_selected(index: int) -> void:
+	if index < 0 or index >= UiTheme.THEMES.size():
+		return
+	UiTheme.set_theme(UiTheme.THEMES[index])
+	UiTheme.reapply_all(get_tree().root)
+	_save_settings()
+
+
 func _update_sens_text() -> void:
 	if _sens_value != null:
 		_sens_value.text = "×%.1f" % (_mouse_sensitivity / SENS_DEFAULT)
@@ -334,6 +381,7 @@ func _load_settings() -> void:
 	_invert_y = bool(cfg.get_value("controls", "invert_y", false))
 	_camera_fov = clampf(float(cfg.get_value("video", "fov", FOV_DEFAULT)), FOV_MIN, FOV_MAX)
 	_volume = clampf(float(cfg.get_value("audio", "volume", VOLUME_DEFAULT)), 0.0, 100.0)
+	UiTheme.set_theme(String(cfg.get_value(UiTheme.SETTINGS_SECTION, UiTheme.SETTINGS_KEY, UiTheme.THEMES[0])))
 
 
 func _save_settings() -> void:
@@ -342,6 +390,7 @@ func _save_settings() -> void:
 	cfg.set_value("controls", "invert_y", _invert_y)
 	cfg.set_value("video", "fov", _camera_fov)
 	cfg.set_value("audio", "volume", _volume)
+	cfg.set_value(UiTheme.SETTINGS_SECTION, UiTheme.SETTINGS_KEY, UiTheme.current)
 	cfg.save(SETTINGS_PATH)
 
 

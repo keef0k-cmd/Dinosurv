@@ -466,89 +466,82 @@ func _on_group_pressed(group_id: String) -> void:
 func _build_recipe_row(r: Dictionary) -> Control:
 	var row: PanelContainer = PanelContainer.new()
 	var margin: MarginContainer = MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 10)
-	margin.add_theme_constant_override("margin_top", 8)
-	margin.add_theme_constant_override("margin_right", 10)
-	margin.add_theme_constant_override("margin_bottom", 8)
+	margin.add_theme_constant_override("margin_left", 6)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_right", 6)
+	margin.add_theme_constant_override("margin_bottom", 4)
 	row.add_child(margin)
 
 	var hbox: HBoxContainer = HBoxContainer.new()
-	hbox.add_theme_constant_override("separation", 12)
+	hbox.add_theme_constant_override("separation", 8)
 	margin.add_child(hbox)
 
-	var info: VBoxContainer = VBoxContainer.new()
-	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hbox.add_child(info)
-
 	var out: Dictionary = r["output"]
-	var station: String = String(r["station"])
-	var station_suffix: String = ""
-	if station != "hand":
-		station_suffix = "  [%s]" % RecipeDB.get_station_name(station)
-	var era_id: String = String(r.get("era", "stone_age"))
-	var era_suffix: String = ""
-	if EpochManager != null and era_id != "stone_age" and EpochManager.get_epoch_index(era_id) >= 0:
-		era_suffix = "  ·  эпоха: %s" % EpochManager.get_epoch_name_by_id(era_id)
-	# Вкладка ремесла: в списке только рецепты этого ремесла; показываем требуемый навык.
-	var prof_id: String = String(r.get("profession", ""))
-	var prof_suffix: String = ""
-	if prof_id != "":
-		var need_skill: int = int(r.get("prof_skill", 0))
-		if need_skill > 0:
-			prof_suffix = "  ·  навык %d" % need_skill
+	var out_id: String = String(out["item"])
+	var out_count: int = int(out["count"])
+	var out_icon: TextureRect = TextureRect.new()
+	out_icon.texture = UiTheme.item_icon(out_id)
+	out_icon.custom_minimum_size = Vector2(48, 48)
+	out_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	out_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
+	out_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	out_icon.tooltip_text = UiTheme.item_tooltip(out_id, "Результат ×%d" % out_count)
+	# Цвет рецепта как в WoW: оранжевый — растёт всегда, жёлтый/зелёный — медленнее, серый — уже не растёт.
+	if String(r.get("profession", "")) != "":
+		out_icon.modulate = RecipeDB.get_prof_color(r["id"], _player.skills if _player != null else null)
+	hbox.add_child(out_icon)
 
-	var title: Label = Label.new()
-	title.text = "%s  →  %s ×%d%s%s%s" % [
-		String(r["name"]), ItemDB.get_item_name(out["item"]), int(out["count"]), station_suffix, era_suffix, prof_suffix
-	]
-	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	title.add_theme_font_size_override("font_size", 20)
-	if prof_id != "":
-		# Цвет рецепта как в WoW: оранжевый — растёт всегда, жёлтый/зелёный — медленнее, серый — уже не растёт.
-		title.modulate = RecipeDB.get_prof_color(r["id"], _player.skills if _player != null else null)
-	info.add_child(title)
-
-	var inputs: Label = Label.new()
-	inputs.text = "Нужно: " + _format_inputs(r)
-	inputs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	inputs.add_theme_font_size_override("font_size", 16)
-	info.add_child(inputs)
+	var soft: Color = UiTheme.palette()["font_soft"]
+	var inputs_box: HBoxContainer = HBoxContainer.new()
+	inputs_box.add_theme_constant_override("separation", 4)
+	inputs_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inputs_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hbox.add_child(inputs_box)
+	for item_id in r["inputs"].keys():
+		var qty: int = int(r["inputs"][item_id])
+		var in_id: String = String(item_id)
+		var cell: VBoxContainer = VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 0)
+		inputs_box.add_child(cell)
+		var in_icon: TextureRect = TextureRect.new()
+		in_icon.texture = UiTheme.item_icon(in_id)
+		in_icon.custom_minimum_size = Vector2(32, 32)
+		in_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		in_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		in_icon.mouse_filter = Control.MOUSE_FILTER_STOP
+		in_icon.tooltip_text = UiTheme.item_tooltip(in_id, "Нужно: %d" % qty)
+		cell.add_child(in_icon)
+		var count_label: Label = Label.new()
+		count_label.text = "×%d" % qty
+		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count_label.add_theme_font_size_override("font_size", 10)
+		count_label.modulate = soft
+		cell.add_child(count_label)
 
 	var reason: String = RecipeDB.get_block_reason(r["id"], _player.inventory, _player.skills, _active_station)
-	var status: Label = Label.new()
-	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status.add_theme_font_size_override("font_size", 16)
-	if reason == "":
-		var work_difficulty: float = RecipeDB.get_work_difficulty(r["id"], _active_station_pos)
-		var power_suffix: String = "  (привод: легче)" if has_power() else ""
-		status.text = "Можно создать — ударов: %d, сложность %.1f%s" % [
-			RecipeDB.get_work_steps(r["id"]), work_difficulty, power_suffix
-		]
-		status.modulate = Color(0.16, 0.45, 0.18)
-	else:
-		status.text = reason
-		status.modulate = Color(0.62, 0.20, 0.14)
-	info.add_child(status)
-
+	var actions: VBoxContainer = VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 2)
+	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hbox.add_child(actions)
 	var button: Button = Button.new()
 	button.text = "Создать"
-	button.custom_minimum_size = Vector2(120, 44)
+	button.custom_minimum_size = Vector2(92, 34)
+	button.add_theme_font_size_override("font_size", 14)
 	button.disabled = (reason != "")
+	button.tooltip_text = reason
 	button.pressed.connect(_on_start_pressed.bind(r["id"]))
-	hbox.add_child(button)
+	actions.add_child(button)
+	if reason != "":
+		var block_label: Label = Label.new()
+		block_label.text = reason
+		block_label.add_theme_font_size_override("font_size", 12)
+		block_label.modulate = Color(0.62, 0.20, 0.14)
+		block_label.custom_minimum_size = Vector2(92, 0)
+		block_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		actions.add_child(block_label)
 
 	return row
-
-
-func _format_inputs(r: Dictionary) -> String:
-	var parts: Array[String] = []
-	for item_id in r["inputs"].keys():
-		var need: int = int(r["inputs"][item_id])
-		var have: int = 0
-		if _player != null and _player.inventory != null:
-			have = _player.inventory.get_count(item_id)
-		parts.append("%s %d (есть %d)" % [ItemDB.get_item_name(item_id), need, have])
-	return ", ".join(parts)
 
 
 # ---------------------------------------------------------------- Мини-игра

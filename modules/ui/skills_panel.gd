@@ -16,6 +16,7 @@ const BRANCHES: Array = [
 ]
 
 var _root: Control = null
+var _panel: PanelContainer = null
 var _columns: HBoxContainer = null
 var _body: HBoxContainer = null
 var _scroll: ScrollContainer = null
@@ -58,16 +59,16 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1000, 620)
-	center.add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(1000, 620)
+	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 22)
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_right", 22)
 	margin.add_theme_constant_override("margin_bottom", 16)
-	panel.add_child(margin)
+	_panel.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
@@ -91,16 +92,26 @@ func _build_ui() -> void:
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	vbox.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vbox.add_child(_scroll)
 
 	_columns = HBoxContainer.new()
 	_columns.add_theme_constant_override("separation", 18)
-	scroll.add_child(_columns)
+	_scroll.add_child(_columns)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size = Vector2(maxf(minf(1000.0, vp.x - 48.0), 240.0), maxf(minf(620.0, vp.y - 48.0), 240.0))
 
 
 func _add_mode_button(text: String, mode: String) -> void:
@@ -331,19 +342,53 @@ func _build_learned_card(profession_id: String) -> Control:
 			sub_head.modulate = Color(0.42, 0.34, 0.26)
 			vbox.add_child(sub_head)
 			for r in (group_entry.get("recipes", []) as Array):
-				var need: int = int(r.get("prof_skill", 0))
-				var line: Label = Label.new()
-				line.text = "%d  %s  →  %s  [%s]" % [
-					need, String(r.get("name", "")), ItemDB.get_item_name((r.get("output", {}) as Dictionary).get("item", &"")),
-					RecipeDB.get_station_name(String(r.get("station", "hand")))
-				]
-				line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-				line.add_theme_font_size_override("font_size", 12)
+				var row_box: HBoxContainer = HBoxContainer.new()
+				row_box.add_theme_constant_override("separation", 4)
+				vbox.add_child(row_box)
+				var out: Dictionary = r.get("output", {}) as Dictionary
+				var out_id: String = String(out.get("item", &""))
+				var out_count: int = int(out.get("count", 1))
+				var out_icon: TextureRect = TextureRect.new()
+				out_icon.texture = UiTheme.item_icon(out_id)
+				out_icon.custom_minimum_size = Vector2(26, 26)
+				out_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				out_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
+				out_icon.tooltip_text = UiTheme.item_tooltip(out_id, "Результат ×%d  ·  навык %d" % [out_count, int(r.get("prof_skill", 0))])
 				if _player != null:
-					line.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
+					out_icon.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
 				else:
-					line.modulate = RecipeDB.get_prof_color(r["id"])
-				vbox.add_child(line)
+					out_icon.modulate = RecipeDB.get_prof_color(r["id"])
+				row_box.add_child(out_icon)
+				var ins: Dictionary = r.get("inputs", {})
+				for item_id in ins.keys():
+					var qty: int = int(ins[item_id])
+					var in_id: String = String(item_id)
+					var in_icon: TextureRect = TextureRect.new()
+					in_icon.texture = UiTheme.item_icon(in_id)
+					in_icon.custom_minimum_size = Vector2(18, 18)
+					in_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+					in_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+					in_icon.mouse_filter = Control.MOUSE_FILTER_STOP
+					in_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+					in_icon.tooltip_text = UiTheme.item_tooltip(in_id, "Нужно: %d" % qty)
+					row_box.add_child(in_icon)
+				var recipe_title: String = String(r.get("name", ""))
+				if recipe_title == "":
+					recipe_title = ItemDB.get_item_name(StringName(out_id))
+				var caption: Label = Label.new()
+				caption.text = "%s  ·  %s  ·  навык %d" % [
+					recipe_title,
+					RecipeDB.get_station_name(String(r.get("station", "hand"))),
+					int(r.get("prof_skill", 0))
+				]
+				caption.add_theme_font_size_override("font_size", 12)
+				caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				if _player != null:
+					caption.modulate = RecipeDB.get_prof_color(r["id"], _player.skills)
+				else:
+					caption.modulate = RecipeDB.get_prof_color(r["id"])
+				row_box.add_child(caption)
 	return card
 
 

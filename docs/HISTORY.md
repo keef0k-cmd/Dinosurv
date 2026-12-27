@@ -15,7 +15,12 @@
 | Обучение у мастеров | `modules/ui/dialog_panel.gd` | `TRAINING_ENABLED = false` | `true` |
 | Все 8 ремёсел сразу | `autoload/profession_db.gd` | `_learn_all_crafts()` в `_ready` | убрать вызов, вернуть `MAX_ACTIVE` |
 
-Последний этап — **0v** (торговля между деревнями: рынок `market_stock` и множители −10%/+25%, `get_sell_total_in`
+Последний этап — **0x** (иконки крафтов, компактные окна по вьюпорту, папки звуков/иконок:
+`UiTheme.item_icon`/`item_tooltip`, строка рецепта с иконками и «×N», `_apply_viewport_fit` + `size_changed`
+у 6 окон, `_load_key` ищет в подпапках sfx). `_check_tmp` не создавался. В F5 не проверялось.
+До него — **0w** (темы UI Night/Mint: `THEMES ["cozy","mint","night"]`, палитры и `tint_override` в `UiTheme`,
+переключатель «Тема интерфейса» в меню паузы, сохранение `ui/theme` в `user://settings.cfg`). `_check_tmp` 20/20 (удалён).
+В F5 не проверялось. До него — **0v** (торговля между деревнями: рынок `market_stock` и множители −10%/+25%, `get_sell_total_in`
 с бонусом за спрос, `run_trade_routes` раз в 3 дня, пометки в окне торговли). `_check_tmp` 119/119 (рынок, бонус и анти-арбитраж,
 `run_trade_routes`, сейв, `TradePanel`). В F5 не проверялось. До него — **0u** (расы НПС и чужие деревни: 4 расы, 4 деревни,
 репутация и цены по деревне, перекраска FBX): `_check_tmp` 586/586.
@@ -30,6 +35,35 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 ---
 
 # 1. История этапов (новые сверху)
+
+## 0x — иконки крафтов, компактные окна, папки звуков и иконок (27.12.2026)
+
+**Решено.** Строки рецептов в крафте и навыках стали компактными: иконка результата, иконки ингредиентов с количеством и подсказками, кнопка «Создать» с причиной блокировки. Окна больше не выходят за экран: размер ограничен вьюпортом (viewport − 48, не ниже 240), у диалога и паузы — вертикальная прокрутка. Под звуки и иконки заведены папки с README ожидаемых имён.
+
+**Новые файлы.**
+- `assets/audio/sfx/weapons/README.txt` — `bow_shot`, `arrow_hit`.
+- `assets/audio/sfx/player/README.txt` — `eat`, `drink`, `tool_break`, `chop_tree`, `level_up`.
+- `assets/audio/sfx/quests/README.txt` — `quest_accept`, `quest_done`; `assets/audio/sfx/npc/README.txt` — `npc_talk`.
+- `assets/ui/icons/README.txt` — PNG 64×64 `<id предмета>.png`.
+
+**Код.**
+- `autoload/audio.gd` — `_load_key` ищет в корне sfx, `campfire/` и подпапках первого уровня (`static var _subdirs`, `_subdirs_ready`, DirAccess один раз); ключи weapons/player/quests/npc звучат автоматически при появлении файлов.
+- `modules/ui/ui_theme.gd` — `ICON_DIR = "res://assets/ui/icons/"`, `ICON_SIZE = 64`, `static var _icons`, `item_icon(item_id)` (PNG если есть, иначе заглушка 64×64 по типу предмета: `_icon_color`/`_icon_type`/`_make_stub_icon` через fill_rect), `item_tooltip(item_id, extra)` (имя + описание + extra).
+- `modules/crafting/crafting_menu.gd`, `modules/ui/inventory_panel.gd` (`_build_recipe_row`) — иконка результата 48×48 с подсказкой «Результат ×N», иконки ингредиентов 32×32 с «×N» и подсказкой «Нужно: N», кнопка «Создать» 92×34 (84×32) с причиной блокировки в подсказке, при `reason != ""` причина текстом под кнопкой (font 12, `Color(0.62,0.20,0.14)`); текстовых названия/статуса больше нет, `_format_inputs`/`_form_inputs` удалены.
+- `modules/ui/skills_panel.gd` (`_build_learned_card`) — иконка результата 26×26 (`modulate` `RecipeDB.get_prof_color`), иконки ингредиентов 18×18 с подсказками, подпись Label (имя · станция · навык N, font 12).
+- Окна: `modules/ui/dialog_panel.gd`, `modules/ui/pause_menu.gd` — вертикальный ScrollContainer между margin и vbox (`_scroll`, SCROLL_MODE_DISABLED, SIZE_EXPAND_FILL); у всех 6 окон (dialog, pause, trade, storage, quest, skills) `_apply_viewport_fit` + сигнал `size_changed`: ширина/высота = min(base, viewport − 48) с нижней границей `maxf(..., 240)`, скроллы trade/storage/quest поджимаются от вьюпорта.
+
+**Проверка.** `--headless --import` 0 ошибок; `--headless --quit-after 300` чисто (0 ERROR/WARNING, счётчики прежние: 6950 объектов, 126 предметов, 114 рецептов, 24 задания, 14 профессий, 9 навыков, 9 зверей, 14 видов НПС, 4 расы, 4 деревни). `_check_tmp` не создавался (правки UI/ассеты). В F5 не проверялось: вид иконок-заглушек, подсказки при наведении, подписи рецептов, окно жителя с прокруткой, ресайз окна.
+
+## 0w — темы UI Night/Mint (27.12.2026)
+
+**Решено.** У интерфейса три темы — Cozy (прежняя), Mint (светлая зелёная) и Night (тёмная сине-серая). Выбор — в меню паузы («Тема интерфейса»), сохраняется в `user://settings.cfg` (`[ui] theme = cozy|mint|night`) и применяется при следующем запуске. Наборов PNG для Mint/Night нет — цвета накладываются поверх текстур `assets/ui/cozy/`. Новых файлов нет, менялись 4 файла.
+
+- `modules/ui/ui_theme.gd` — `THEMES = ["cozy","mint","night"]`, `SETTINGS_PATH`/`SETTINGS_SECTION`/`SETTINGS_KEY`, `static var current`, `theme_version`, кэш палитры (`_pal`, `_pal_name`); `set_theme` (неизвестное имя → `cozy`), `ensure_theme` (читает ключ из `settings.cfg`), `_palette`/`palette` (`tint`, `font`, `font_soft`, `font_accent`, `font_disabled`, `scroll`, `slot_tint`, `dark_fix`; у `cozy` — прежние константы), `style(..., tint_override)` ставит `modulate_color` в `tint_override`, `slot_style`/`slot_selected_style` через `style` с `slot_tint`, `get_theme` из палитры, `_fix_label_colors` хранит исходный цвет в meta `ui_base_mod` и правит подписи по `dark_fix`, `reapply_all` вызывает `apply_theme()` у узлов.
+- `modules/ui/pause_menu.gd` — `SETTINGS_PATH = UiTheme.SETTINGS_PATH`, строка «Тема интерфейса» (`HBox` + `Label` + `OptionButton` по `UiTheme.THEMES`), `_on_theme_selected` → `set_theme` + `reapply_all(get_tree().root)` + `_save_settings`; `_load_settings`/`_save_settings` ключ `ui/theme`.
+- `modules/ui/hotbar.gd` — `apply_theme`, `key` в `_slots_ui`. `modules/ui/hud.gd` — `apply_theme`, `_needs_bg`.
+
+**Проверка.** `--headless --import` 0 ошибок; `--headless --quit-after 300` чисто (0 ERROR/WARNING, 6950 объектов, 126 предметов, 114 рецептов, 24 задания, 14 профессий, 9 зверей, 14 видов НПС, 4 расы, 4 чужие деревни — счётчики без изменений). Временный `_check_tmp` (удалён) 20/20. В F5 не проверялось: вид тем Cozy/Mint/Night в ESC-меню, переключение темы на открытых окнах (инвентарь, крафт, торговля, диалог, склад, задания, навыки, HUD, хотбар), сохранение и чтение `ui/theme` после перезапуска, обновление вкладок окон при следующем открытии.
 
 ## 0v — торговля между деревнями (27.12.2026)
 

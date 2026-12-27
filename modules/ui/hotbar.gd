@@ -148,8 +148,24 @@ func _build_slot(index: int) -> Panel:
 	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(count_label)
 
-	_slots_ui.append({"panel": panel, "name": name_label, "count": count_label})
+	_slots_ui.append({"panel": panel, "name": name_label, "count": count_label, "key": key_label})
 	return panel
+
+
+## Перестроить стили и цвета под текущую тему (вызывает UiTheme.reapply_all).
+func apply_theme() -> void:
+	_build_styles()
+	var pal: Dictionary = UiTheme.palette()
+	for i in range(_slots_ui.size()):
+		var ui: Dictionary = _slots_ui[i]
+		var panel: Panel = ui["panel"]
+		panel.add_theme_stylebox_override("panel", _style_selected if i == _selected_index else _style_normal)
+		var name_label: Label = ui["name"]
+		name_label.add_theme_color_override("font_color", pal["font"])
+		var count_label: Label = ui["count"]
+		count_label.add_theme_color_override("font_color", pal["font"])
+		var key_label: Label = ui["key"]
+		key_label.add_theme_color_override("font_color", pal["font_soft"])
 
 
 # ---------------------------------------------------------------- Обновление

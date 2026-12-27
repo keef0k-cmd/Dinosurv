@@ -8,6 +8,9 @@ const COLUMNS: int = 6
 const SLOT_SIZE: Vector2 = Vector2(124, 66)
 
 var _root: Control = null
+var _panel: PanelContainer = null
+var _left_scroll: ScrollContainer = null
+var _right_scroll: ScrollContainer = null
 var _title: Label = null
 var _chest_info: Label = null
 var _player_info: Label = null
@@ -72,16 +75,16 @@ func _build_ui() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(center)
 
-	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(1180, 620)
-	center.add_child(panel)
+	_panel = PanelContainer.new()
+	_panel.custom_minimum_size = Vector2(1180, 620)
+	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 20)
 	margin.add_theme_constant_override("margin_top", 16)
 	margin.add_theme_constant_override("margin_right", 20)
 	margin.add_theme_constant_override("margin_bottom", 16)
-	panel.add_child(margin)
+	_panel.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 10)
@@ -133,17 +136,17 @@ func _build_ui() -> void:
 	_chest_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_chest_info)
 
-	var left_scroll: ScrollContainer = ScrollContainer.new()
-	left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	left_scroll.custom_minimum_size = Vector2(540, 440)
-	left.add_child(left_scroll)
+	_left_scroll = ScrollContainer.new()
+	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_left_scroll.custom_minimum_size = Vector2(540, 440)
+	left.add_child(_left_scroll)
 
 	_chest_grid = GridContainer.new()
 	_chest_grid.columns = COLUMNS
 	_chest_grid.add_theme_constant_override("h_separation", 8)
 	_chest_grid.add_theme_constant_override("v_separation", 8)
-	left_scroll.add_child(_chest_grid)
+	_left_scroll.add_child(_chest_grid)
 
 	# --- Правая колонка: инвентарь игрока ---
 	var right: VBoxContainer = VBoxContainer.new()
@@ -156,19 +159,34 @@ func _build_ui() -> void:
 	_player_info.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_player_info)
 
-	var right_scroll: ScrollContainer = ScrollContainer.new()
-	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	right_scroll.custom_minimum_size = Vector2(540, 440)
-	right.add_child(right_scroll)
+	_right_scroll = ScrollContainer.new()
+	_right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_right_scroll.custom_minimum_size = Vector2(540, 440)
+	right.add_child(_right_scroll)
 
 	_player_grid = GridContainer.new()
 	_player_grid.columns = COLUMNS
 	_player_grid.add_theme_constant_override("h_separation", 8)
 	_player_grid.add_theme_constant_override("v_separation", 8)
-	right_scroll.add_child(_player_grid)
+	_right_scroll.add_child(_player_grid)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size = Vector2(maxf(minf(1180.0, vp.x - 48.0), 240.0), maxf(minf(620.0, vp.y - 48.0), 240.0))
+	var scroll_size: Vector2 = Vector2(minf(540.0, vp.x * 0.40), minf(440.0, vp.y * 0.52))
+	if _left_scroll != null:
+		_left_scroll.custom_minimum_size = scroll_size
+	if _right_scroll != null:
+		_right_scroll.custom_minimum_size = scroll_size
 
 
 # ---------------------------------------------------------------- Ввод

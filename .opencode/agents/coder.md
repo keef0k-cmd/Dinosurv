@@ -59,6 +59,15 @@ permissions:
   - action: shell
     resource: "git push*"
     effect: deny
+  - action: shell
+    resource: "Remove-Item*_check_tmp*"
+    effect: allow
+  - action: shell
+    resource: "git add*"
+    effect: allow
+  - action: shell
+    resource: "git commit*"
+    effect: allow
   - action: subagent
     resource: "*"
     effect: deny
