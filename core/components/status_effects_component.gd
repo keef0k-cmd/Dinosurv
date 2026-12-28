@@ -1,13 +1,8 @@
 extends Node
 ## Временные эффекты от еды и лекарств: скорость, расход голода, лечение со временем.
 
-const EFFECTS: Dictionary = {
-	"herbal_tea": {"duration": 30.0, "speed": 1.0, "hunger_drain": 0.8, "heal_rate": 2.0},
-	"cooked_meat": {"duration": 60.0, "speed": 1.0, "hunger_drain": 0.5, "heal_rate": 1.0},
-	"jerky": {"duration": 90.0, "speed": 1.05, "hunger_drain": 0.6, "heal_rate": 0.0},
-	"healing_salve": {"duration": 20.0, "speed": 1.0, "hunger_drain": 1.0, "heal_rate": 1.5},
-	"strong_tonic": {"duration": 45.0, "speed": 1.15, "hunger_drain": 1.0, "heal_rate": 0.0},
-}
+const EffectsData = preload("res://data/effects/effects_data.gd")
+const EFFECTS: Dictionary = EffectsData.EFFECTS
 
 var _active: Dictionary = {}
 var _heal_acc: float = 0.0

@@ -6,7 +6,7 @@ extends Node3D
 const BuildData := preload("res://data/build/build_data.gd")
 const BuildGridScript := preload("res://modules/build/build_grid.gd")
 
-const GROUND_SCENES: Dictionary = {&"shalash": &"shelter", &"campfire": &"campfire", &"workbench": &"workbench"}
+const GROUND_SCENES: Dictionary = {&"shalash": &"shelter", &"campfire": &"campfire", &"workbench": &"workbench", &"bed": &"bed"}
 const BUILD_ID_META: String = "origin_build_id"
 const BUILD_MANAGED_META: String = "origin_build_managed"
 const DYNAMIC_META: String = "origin_dynamic"

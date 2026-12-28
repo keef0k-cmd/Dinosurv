@@ -1,9 +1,10 @@
 extends RefCounted
 ## Механика плавки: топливо, очередь, время. Общая для печи и плавильни (smelter).
 
+const SmeltingData = preload("res://data/crafting/smelting_data.gd")
 const FUEL_PER_WOOD: float = 60.0
-const SMELT_TIME_DEFAULT: float = 6.0
-const SMELT_TIMES := {"iron_ingot": 8.0}
+const SMELT_TIME_DEFAULT: float = SmeltingData.SMELT_TIME_DEFAULT
+const SMELT_TIMES := SmeltingData.SMELT_TIMES
 
 var fuel: float = 0.0
 var fuel_max: float = 300.0

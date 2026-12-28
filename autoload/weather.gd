@@ -2,8 +2,9 @@ extends Node
 ## Погода ORIGIN: визуал дождя/снега (GPUParticles3D у камеры), туман и ветер.
 ## Только атмосфера: логику мира, HUD и сохранения не трогает, кроме своей строки.
 
-const TYPES: Array[String] = ["clear", "clear", "rain", "snow", "fog", "wind"]
-const NAMES := {"clear": "Ясно", "rain": "Дождь", "snow": "Снег", "fog": "Туман", "wind": "Ветер"}
+const WeatherData = preload("res://data/weather/weather_data.gd")
+const TYPES: Array[String] = WeatherData.TYPES
+const NAMES: Dictionary = WeatherData.NAMES
 
 var current: String = "clear"
 var wind: float = 0.0

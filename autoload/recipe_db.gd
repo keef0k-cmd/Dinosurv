@@ -164,7 +164,8 @@ func is_general(recipe_id: StringName) -> bool:
 ## Станции-синонимы: плавильня — это большая печь, рецепты у них общие; костёр готовит как очаг.
 const STATION_ALIASES: Dictionary = {"smelter": "furnace", "campfire": "kitchen"}
 ## Дополнительные рецепты, доступные на костре помимо «kitchen».
-const CAMPFIRE_EXTRA: Array = [&"herbal_tea"]
+const CookingData = preload("res://data/crafting/cooking_data.gd")
+const CAMPFIRE_EXTRA: Array = CookingData.COOK_EXTRA
 
 
 func normalize_station(station: String) -> String:

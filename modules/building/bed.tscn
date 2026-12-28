@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://modules/building/bed.gd" id="1_bed"]
+
+[node name="Bed" type="StaticBody3D"]
+script = ExtResource("1_bed")
+display_name = "Кровать"

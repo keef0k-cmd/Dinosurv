@@ -17,6 +17,7 @@ var _need_titles: Dictionary = {}
 var _ui_refresh_timer: float = 0.0
 
 var _village_label: Label = null
+var _effects_label: Label = null
 var _fps_label: Label = null
 
 var _quest_label: Label = null
@@ -43,6 +44,7 @@ func _ready() -> void:
 	_build_message_label()
 	_build_needs_panel()
 	_build_village_panel()
+	_build_effects_label()
 	_build_fps_label()
 	_build_quest_panel()
 	_build_siege_panel()
@@ -172,6 +174,24 @@ func _build_village_panel() -> void:
 	add_child(_village_label)
 
 
+## Строка активных эффектов еды и лекарств: под счётчиком FPS, справа.
+func _build_effects_label() -> void:
+	_effects_label = Label.new()
+	_effects_label.anchor_left = 1.0
+	_effects_label.anchor_right = 1.0
+	_effects_label.offset_left = -520.0
+	_effects_label.offset_right = -20.0
+	_effects_label.offset_top = 68.0
+	_effects_label.offset_bottom = 92.0
+	_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_effects_label.add_theme_font_size_override("font_size", 14)
+	_effects_label.add_theme_constant_override("outline_size", 4)
+	_effects_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_effects_label.modulate = Color(0.9, 0.93, 0.88)
+	_effects_label.text = ""
+	add_child(_effects_label)
+
+
 ## Счётчик FPS в правом верхнем углу, под строкой деревни. Всегда чёрный, темами не красится.
 func _build_fps_label() -> void:
 	_fps_label = Label.new()
@@ -260,6 +280,32 @@ func _update_village_ui() -> void:
 		_village_label.text += "  ·  %s" % Weather.get_text()
 
 
+func _update_effects_ui() -> void:
+	if _effects_label == null:
+		return
+	var fx: Node = null
+	if _player != null and is_instance_valid(_player):
+		var v: Variant = _player.get("effects")
+		if v is Node:
+			fx = v as Node
+	if fx == null or not is_instance_valid(fx):
+		_effects_label.text = ""
+		return
+	var ids: Array = fx.call("get_active_ids") if fx.has_method("get_active_ids") else []
+	if ids.is_empty():
+		_effects_label.text = ""
+		return
+	var parts: Array[String] = []
+	for id in ids:
+		var key: StringName = StringName(str(id))
+		var title: String = str(ItemDB.get_item_name(key)) if ItemDB != null else str(id)
+		if title == "":
+			title = str(id)
+		var remaining: int = int(ceil(float(fx.call("get_remaining", key))))
+		parts.append("%s %dс" % [title, remaining])
+	_effects_label.text = "Эффекты: " + ", ".join(parts)
+
+
 func _build_message_label() -> void:
 	_message_label = Label.new()
 	_message_label.position = Vector2(340, 80)
@@ -346,6 +392,7 @@ func apply_theme() -> void:
 			label.add_theme_color_override("font_color", Color(pal["font"]))
 	var night: bool = bool(pal["dark_fix"])
 	_tint_hud_label(_village_label, pal, night)
+	_tint_hud_label(_effects_label, pal, night)
 	_tint_hud_label(_quest_label, pal, night)
 	_tint_hud_label(_siege_label, pal, night)
 	_tint_hud_label(_message_label, pal, night)
@@ -387,6 +434,7 @@ func _process(delta: float) -> void:
 	if _ui_refresh_timer <= 0.0:
 		_ui_refresh_timer = 0.25
 		_update_village_ui()
+		_update_effects_ui()
 		_update_quest_ui()
 		_update_siege_ui()
 		_update_fps_ui()

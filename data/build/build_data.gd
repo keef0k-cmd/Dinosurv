@@ -16,9 +16,10 @@ const ELEMENTS: Dictionary = {
 	&"shalash": {"title": "Шалаш", "footprint": Vector2i(1, 1), "size": Vector3(2.4, 2.0, 2.4), "socket": "ground", "requires": "", "hp": 120.0, "hotkey": 9, "color": Color(0.55, 0.45, 0.25, 1.0), "cost": {"wood": 15, "sticks": 10}},
 	&"campfire": {"title": "Костёр", "footprint": Vector2i(1, 1), "size": Vector3(1.2, 0.6, 1.2), "socket": "ground", "requires": "", "hp": 80.0, "hotkey": 0, "color": Color(0.4, 0.3, 0.2, 1.0), "cost": {"wood": 8, "small_stone": 6}},
 	&"workbench": {"title": "Верстак", "footprint": Vector2i(1, 1), "size": Vector3(2.0, 1.0, 1.0), "socket": "ground", "requires": "", "hp": 100.0, "hotkey": 0, "color": Color(0.52, 0.4, 0.26, 1.0), "cost": {"wood": 20, "stone": 10}},
+	&"bed": {"title": "Кровать", "footprint": Vector2i(1, 2), "size": Vector3(1.0, 0.5, 2.0), "socket": "ground", "requires": "", "hp": 60.0, "hotkey": 0, "color": Color(0.5, 0.4, 0.3, 1.0), "cost": {"wood": 10, "sticks": 6, "cloth": 3}},
 }
 
-const ID_ORDER: Array = [&"foundation", &"wall", &"door_wall", &"door", &"ceiling", &"pillar", &"stairs", &"roof", &"shalash", &"campfire", &"workbench"]
+const ID_ORDER: Array = [&"foundation", &"wall", &"door_wall", &"door", &"ceiling", &"pillar", &"stairs", &"roof", &"shalash", &"campfire", &"workbench", &"bed"]
 
 const REFUND: float = 0.5
 
