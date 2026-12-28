@@ -117,7 +117,7 @@ func _build_campfire() -> void:
 	fire.set("fuel", 300.0)
 	fire.set("lit", true)
 	add_child(fire)
-	fire.position = Vector3.ZERO
+	fire.position = Vector3(0.0, Terrain.height_at(global_position.x, global_position.z) - global_position.y, 0.0)
 	fire.remove_from_group("saveable")
 	fire.remove_from_group("interactable")
 	if fire.has_method("_update_visual"):
@@ -140,7 +140,7 @@ func _build_depot() -> void:
 	depot.set("display_name", "Припасы чужих")
 	depot.set("capacity", depot_capacity)
 	add_child(depot)
-	depot.position = depot_offset
+	depot.position = Vector3(depot_offset.x, Terrain.height_at(global_position.x + depot_offset.x, global_position.z + depot_offset.z) - global_position.y, depot_offset.z)
 	depot.rotation.y = deg_to_rad(20.0)
 	depot.remove_from_group("saveable")
 	depot.remove_from_group("interactable")
@@ -195,7 +195,7 @@ func _spawn_resident(parent: Node, info: Dictionary) -> bool:
 	npc.set("home_radius", maxf(6.0, village_radius))
 	npc.set("fears_fire", false)
 	parent.add_child(npc)
-	npc.global_position = Vector3(pos.x, 0.0, pos.z)
+	npc.global_position = Vector3(pos.x, Terrain.height_at(pos.x, pos.z), pos.z)
 	npc.add_to_group("foreign_npc")
 	npc.add_to_group("fv_" + village_id)
 	if is_trader:

@@ -42,6 +42,13 @@ var _sky_mat: ProceduralSkyMaterial = null
 var _sun_base_energy: float = 1.25
 var _binding: bool = false
 
+var _camera: Camera3D = null
+var _sky_bodies: Node3D = null
+var _stars: MultiMeshInstance3D = null
+var _moon: MeshInstance3D = null
+const MOON_DISTANCE: float = 190.0
+const STARS_COUNT: int = 160
+
 ## Цвета неба и света по времени суток. Ключ — время 0..1.
 const SKY_TOP_NIGHT: Color = Color(0.05, 0.07, 0.16)
 const SKY_TOP_DAWN: Color = Color(0.42, 0.32, 0.42)
@@ -88,9 +95,111 @@ func _bind_scene() -> void:
 				_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
 	if _sun != null:
 		_sun_base_energy = maxf(0.3, _sun.light_energy)
+	_bind_camera()
 	_binding = false
 	if _sun != null or _env != null:
 		_apply_lighting()
+
+
+## Звёзды и луна: узел-контейнер вешается на текущую камеру (локально у неё).
+func _bind_camera() -> void:
+	if _sky_bodies != null and is_instance_valid(_sky_bodies):
+		return
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	if cam.is_in_group("sky_camera"):
+		return
+	_camera = cam
+	cam.add_to_group("sky_camera")
+	_sky_bodies = Node3D.new()
+	_sky_bodies.name = "SkyBodies"
+	_sky_bodies.position = Vector3.ZERO
+	_camera.add_child(_sky_bodies)
+	_build_stars()
+	_build_moon()
+	_apply_sky_bodies(0.0, 0.0, get_hour_float())
+
+
+func _build_stars() -> void:
+	var mm: MultiMesh = MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var quad: QuadMesh = QuadMesh.new()
+	quad.size = Vector2(0.9, 0.9)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.billboard_keep_scale = true
+	mat.albedo_color = Color(0.95, 0.95, 1.0)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.no_depth_test = false
+	mat.disable_receive_shadows = true
+	mat.disable_ambient_light = true
+	quad.material = mat
+	mm.mesh = quad
+	mm.instance_count = STARS_COUNT
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 12345
+	var radius: float = MOON_DISTANCE * 1.05
+	for i in range(STARS_COUNT):
+		var dir: Vector3 = Vector3(rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0), rng.randf_range(-1.0, 1.0))
+		if dir.length_squared() < 0.001:
+			dir = Vector3(0.0, 1.0, 0.0)
+		dir = dir.normalized()
+		if dir.y < 0.15:
+			dir.y = absf(dir.y) + 0.15
+			dir = dir.normalized()
+		var sc: float = rng.randf_range(0.6, 1.6)
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(sc, sc, sc)), dir * radius))
+	_stars = MultiMeshInstance3D.new()
+	_stars.name = "Stars"
+	_stars.multimesh = mm
+	_stars.material_override = mat
+	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sky_bodies.add_child(_stars)
+
+
+func _build_moon() -> void:
+	var sphere: SphereMesh = SphereMesh.new()
+	sphere.radius = 7.0
+	sphere.height = 14.0
+	sphere.radial_segments = 24
+	sphere.rings = 12
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.92, 0.94, 0.88)
+	mat.emission_enabled = true
+	mat.emission = Color(0.85, 0.88, 0.8)
+	mat.emission_energy_multiplier = 0.9
+	sphere.material = mat
+	_moon = MeshInstance3D.new()
+	_moon.name = "Moon"
+	_moon.mesh = sphere
+	_moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_sky_bodies.add_child(_moon)
+
+
+func _apply_sky_bodies(day_factor: float, _dusk_factor: float, h: float) -> void:
+	if _sky_bodies != null and not is_instance_valid(_sky_bodies):
+		_sky_bodies = null
+		_stars = null
+		_moon = null
+		_camera = null
+	if _sky_bodies == null:
+		_bind_camera()
+	if _sky_bodies == null or not is_instance_valid(_sky_bodies):
+		return
+	var night_k: float = clampf(1.0 - day_factor * 2.0, 0.0, 1.0)
+	if _stars != null and is_instance_valid(_stars):
+		_stars.visible = night_k > 0.15
+		_stars.rotation.z = deg_to_rad(h * 1.5)
+	if _moon != null and is_instance_valid(_moon):
+		_moon.visible = night_k > 0.1
+		var hour_moon: float = (h + 6.0) if h < 6.0 else h - 18.0
+		var elev: float = deg_to_rad(maxf(hour_moon * 9.0, 5.0))
+		var az: float = deg_to_rad(35.0 + (h - 6.0) * 11.0) + PI
+		_moon.position = Vector3(cos(elev) * sin(az), sin(elev), cos(elev) * cos(az)) * MOON_DISTANCE
 
 
 # ---------------------------------------------------------------- Время
@@ -254,6 +363,10 @@ func _apply_lighting() -> void:
 		_sky_mat.sky_horizon_color = horizon
 		_sky_mat.ground_horizon_color = horizon.lerp(ground, 0.5)
 		_sky_mat.ground_bottom_color = ground
+		if dusk_factor > 0.0:
+			_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(Color(0.95, 0.62, 0.42), dusk_factor * 0.25)
+
+	_apply_sky_bodies(day_factor, dusk_factor, h)
 
 
 # ---------------------------------------------------------------- Сохранение
@@ -283,6 +396,17 @@ func reset_for_new_world() -> void:
 	_env = null
 	_sky_mat = null
 	_binding = false
+	if _sky_bodies != null and is_instance_valid(_sky_bodies):
+		if _camera != null and is_instance_valid(_camera):
+			_camera.remove_from_group("sky_camera")
+		var parent: Node = _sky_bodies.get_parent()
+		if parent != null:
+			parent.remove_child(_sky_bodies)
+		_sky_bodies.free()
+	_sky_bodies = null
+	_stars = null
+	_moon = null
+	_camera = null
 
 
 func _on_game_loaded(_slot: int) -> void:

@@ -4,10 +4,13 @@ extends Interactable
 ## ПКМ рядом — меню крафта в режиме станции (плавка руды, железные инструменты).
 ## Ставится из инвентаря клавишей B, сохраняется автоматически.
 
+const Smelting = preload("res://modules/building/smelting.gd")
+
 @export var station_id: String = "furnace"
 @export var glow_energy_idle: float = 0.9
 @export var glow_energy_work: float = 2.2
 
+var _smelt = Smelting.new()
 var _glow: MeshInstance3D = null
 var _glow_mat: StandardMaterial3D = null
 var _light: OmniLight3D = null
@@ -24,6 +27,8 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	for rid in _smelt.tick(delta):
+		_deliver(rid)
 	if _light == null:
 		return
 	if _is_station_menu_open():
@@ -56,7 +61,56 @@ func _on_interact(_actor: Node) -> void:
 		Events.action_failed.emit("Меню крафта не найдено")
 		return
 	if menu.has_method("open_at_station"):
-		menu.call("open_at_station", station_id)
+		menu.call("open_at_station", station_id, global_position, self)
+
+
+func enqueue_smelt(recipe_id: StringName, inventory, skills) -> String:
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	if rec.is_empty():
+		return "Рецепт не найден"
+	if RecipeDB.normalize_station(str(rec.get("station", ""))) != "furnace":
+		return "Не та станция"
+	var reason: String = RecipeDB.get_block_reason(recipe_id, inventory, skills, "furnace")
+	if reason != "":
+		return reason
+	if _smelt.fuel <= 0.0 and (inventory == null or not inventory.has_item(&"wood", 1)):
+		return "Нужно топливо: дерево"
+	var inputs: Dictionary = rec.get("inputs", {})
+	if inventory != null:
+		for k in inputs.keys():
+			inventory.remove_item(StringName(str(k)), int(inputs[k]))
+	var need_fuel: float = float(_smelt.duration_for(recipe_id))
+	for qid in _smelt.queue:
+		need_fuel += float(_smelt.duration_for(qid))
+	while _smelt.fuel < need_fuel + 1.0 and inventory != null and inventory.has_item(&"wood", 1) and _smelt.fuel < _smelt.fuel_max:
+		inventory.remove_item(&"wood", 1)
+		_smelt.add_fuel_seconds(Smelting.FUEL_PER_WOOD)
+	if _smelt.fuel <= 0.0:
+		if inventory != null:
+			for k in inputs.keys():
+				inventory.add_item(StringName(str(k)), int(inputs[k]))
+		return "Нужно топливо: дерево"
+	_smelt.enqueue(recipe_id)
+	Events.notice.emit("В печь: %s" % str(rec.get("name", str(recipe_id))))
+	return ""
+
+
+func _deliver(recipe_id: StringName) -> void:
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	var out: Dictionary = rec.get("output", {})
+	var item_id := StringName(str(out.get("item", "")))
+	var cnt: int = int(out.get("count", 1))
+	if item_id == &"":
+		return
+	var player = get_tree().get_first_node_in_group("player")
+	var inv = player.get("inventory") if player != null else null
+	if inv == null:
+		Events.notice.emit("Готово, но некому отдать: %s" % str(rec.get("name", str(recipe_id))))
+		_smelt.queue.push_front(recipe_id)
+		return
+	inv.add_item(item_id, cnt)
+	Events.recipe_crafted.emit(recipe_id, cnt)
+	Events.notice.emit("Готово: %s" % str(rec.get("name", str(recipe_id))))
 
 
 func _is_station_menu_open() -> bool:
@@ -173,9 +227,11 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"station": station_id}
+	return {"station": station_id, "smelt": _smelt.get_save_data()}
 
 
 func load_save_data(data: Dictionary) -> void:
 	if data.has("station"):
 		station_id = String(data["station"])
+	if data.get("smelt") is Dictionary:
+		_smelt.load_save_data(data["smelt"])

@@ -37,6 +37,20 @@ const RESOURCE_DEFAULT_SOUND: StringName = &"pickup"
 ## Последний ключ, который удалось проиграть (для автотеста).
 var last_key: StringName = &""
 
+const MUSIC_FADE_TIME: float = 2.0
+const MUSIC_DB: float = -8.0
+const AMBIENT_KEYS: Array[String] = ["amb_wind", "amb_birds", "amb_night", "amb_rain"]
+const AMBIENT_DB: float = -14.0
+const AMBIENT_FADE_SPEED: float = 40.0
+
+var _music_a: AudioStreamPlayer = null
+var _music_b: AudioStreamPlayer = null
+var _music_active: AudioStreamPlayer = null
+var _music_key: String = ""
+var _amb: Dictionary = {}
+var _amb_active: String = ""
+var _fades: Dictionary = {}
+
 var _cache: Dictionary = {}
 var _players: Array[AudioStreamPlayer] = []
 var _next_player: int = 0
@@ -53,6 +67,8 @@ func _ready() -> void:
 		player.bus = &"SFX"
 		add_child(player)
 		_players.append(player)
+	_setup_music()
+	_setup_ambient()
 	Events.recipe_crafted.connect(_on_recipe_crafted)
 	Events.building_placed.connect(_on_building_placed)
 	Events.resource_gathered.connect(_on_resource_gathered)
@@ -69,7 +85,22 @@ func _exit_tree() -> void:
 			player.stop()
 			player.stream = null
 	_players.clear()
+	for mp in [_music_a, _music_b]:
+		if mp != null and is_instance_valid(mp):
+			mp.stop()
+			mp.stream = null
+	for k in _amb.keys():
+		var ap: AudioStreamPlayer = _amb[k]
+		if ap != null and is_instance_valid(ap):
+			ap.stop()
+			ap.stream = null
+	_amb.clear()
+	_fades.clear()
+	_music_a = null
+	_music_b = null
+	_music_active = null
 	_cache.clear()
+	OS.delay_msec(100)
 
 
 # ---------------------------------------------------------------- Воспроизведение
@@ -185,6 +216,131 @@ func _load_key(base: String) -> AudioStream:
 				if stream != null:
 					return stream
 	return null
+
+
+# ---------------------------------------------------------------- Музыка и эмбиент
+
+func _setup_music() -> void:
+	_music_a = AudioStreamPlayer.new()
+	_music_a.name = "MusicA"
+	_music_a.bus = &"Music"
+	_music_a.volume_db = -80.0
+	add_child(_music_a)
+	_music_b = AudioStreamPlayer.new()
+	_music_b.name = "MusicB"
+	_music_b.bus = &"Music"
+	_music_b.volume_db = -80.0
+	add_child(_music_b)
+
+
+func _setup_ambient() -> void:
+	for k in AMBIENT_KEYS:
+		var st: AudioStream = get_stream(StringName(k), true)
+		if st == null:
+			continue
+		var p: AudioStreamPlayer = AudioStreamPlayer.new()
+		p.name = "Amb_%s" % k
+		p.bus = &"SFX"
+		p.volume_db = -80.0
+		p.stream = st
+		add_child(p)
+		_amb[k] = p
+
+
+func _fade_out_player(p: AudioStreamPlayer, fade_time: float) -> void:
+	if p == null or not is_instance_valid(p):
+		return
+	var ft: float = maxf(fade_time, 0.05)
+	_fades[p] = {"target": -80.0, "speed": 72.0 / ft}
+
+
+## Включить музыку по ключу с кроссфейдом. Нет файла — тишина, вернёт false.
+func play_music(key: StringName, fade_time: float = MUSIC_FADE_TIME) -> bool:
+	var k: String = str(key)
+	if _music_key == k and _music_active != null and is_instance_valid(_music_active) and _music_active.playing:
+		return true
+	var ft: float = maxf(fade_time, 0.05)
+	var st: AudioStream = get_stream(key, true)
+	if st == null:
+		_music_key = k
+		_fade_out_player(_music_active, ft)
+		_music_active = null
+		return false
+	var p: AudioStreamPlayer = _music_b if _music_active == _music_a else _music_a
+	if _music_active != null and is_instance_valid(_music_active) and _music_active != p:
+		_fade_out_player(_music_active, ft)
+	p.stream = st
+	p.volume_db = -80.0
+	p.play()
+	_fades[p] = {"target": MUSIC_DB, "speed": 72.0 / ft}
+	_music_active = p
+	_music_key = k
+	return true
+
+
+## Плавно выключить музыку.
+func stop_music(fade_time: float = MUSIC_FADE_TIME) -> void:
+	_fade_out_player(_music_active, fade_time)
+	_music_active = null
+	_music_key = ""
+
+
+## Эмбиент-петля по ключу (amb_wind/amb_birds/amb_night/amb_rain). Нет файла — тишина, false.
+func set_ambient(key: StringName, volume_db: float = AMBIENT_DB) -> bool:
+	var k: String = str(key)
+	if _amb_active == k and _amb.has(k):
+		return true
+	for old in _amb.keys():
+		if old == k:
+			continue
+		var op: AudioStreamPlayer = _amb[old]
+		if op != null and is_instance_valid(op):
+			_fades[op] = {"target": -80.0, "speed": AMBIENT_FADE_SPEED}
+	if _amb.has(k):
+		var p: AudioStreamPlayer = _amb[k]
+		if not _fades.has(p):
+			p.volume_db = -80.0
+		p.play()
+		_fades[p] = {"target": volume_db, "speed": AMBIENT_FADE_SPEED}
+		_amb_active = k
+		return true
+	_amb_active = ""
+	return false
+
+
+## Плавно выключить весь эмбиент.
+func stop_ambient() -> void:
+	for k in _amb.keys():
+		var p: AudioStreamPlayer = _amb[k]
+		if p != null and is_instance_valid(p):
+			_fades[p] = {"target": -80.0, "speed": AMBIENT_FADE_SPEED}
+	_amb_active = ""
+
+
+func has_ambient(key: StringName) -> bool:
+	return _amb.has(str(key))
+
+
+func get_active_ambient_key() -> String:
+	return _amb_active
+
+
+func _process(delta: float) -> void:
+	if _fades.is_empty():
+		return
+	for p in _fades.keys():
+		if not is_instance_valid(p):
+			_fades.erase(p)
+			continue
+		var f: Dictionary = _fades[p]
+		var tgt: float = float(f.get("target", -80.0))
+		var spd: float = float(f.get("speed", 40.0))
+		var player: AudioStreamPlayer = p
+		player.volume_db = move_toward(player.volume_db, tgt, spd * delta)
+		if is_equal_approx(player.volume_db, tgt):
+			_fades.erase(p)
+			if tgt <= -79.0:
+				player.stop()
 
 
 # ---------------------------------------------------------------- Шины

@@ -243,7 +243,9 @@ func _wander(delta: float) -> void:
 func _pick_wander_target() -> void:
 	var angle: float = randf() * TAU
 	var radius: float = randf() * maxf(1.0, wander_radius)
-	_wander_target = _home + Vector3(cos(angle) * radius, 0.0, sin(angle) * radius)
+	var tx: float = _home.x + cos(angle) * radius
+	var tz: float = _home.z + sin(angle) * radius
+	_wander_target = Vector3(tx, Terrain.height_at(tx, tz), tz)
 	_wander_timer = randf_range(3.0, 7.0)
 
 

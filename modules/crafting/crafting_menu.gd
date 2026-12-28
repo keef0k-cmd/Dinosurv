@@ -23,6 +23,8 @@ var _active_station: String = "hand"
 ## Где стоит станция, у которой открыто меню (нужно, чтобы учесть привод водяного колеса).
 ## Если меню открыто «в руках» — null.
 var _active_station_pos: Variant = null
+## Узел станции (печь/плавильня), у которой открыто меню: нужен для постановки плавки.
+var _station_node: Node = null
 var _player: Actor = null
 var _refresh_queued: bool = false
 
@@ -65,11 +67,12 @@ func _find_player() -> void:
 
 ## Открыть меню в режиме станции (вызывается станцией по ПКМ).
 ## station_pos — мировая точка станции: рядом с ней ищется водяное колесо с приводом.
-func open_at_station(station_id: String, station_pos: Variant = null) -> void:
+func open_at_station(station_id: String, station_pos: Variant = null, station_node: Node = null) -> void:
 	if _working:
 		_cancel_work()
 	_active_station = station_id
 	_active_station_pos = station_pos
+	_station_node = station_node
 	# Вкладка по умолчанию: своё ремесло (если изучено), иначе первая доступная.
 	_active_group = _default_group(station_id)
 	_set_open(true)
@@ -324,6 +327,7 @@ func _set_open(value: bool) -> void:
 		_working = false
 		_active_station = "hand"
 		_active_station_pos = null
+		_station_node = null
 		_active_group = ""
 		_panel.visible = true
 		_work_panel.visible = false
@@ -557,6 +561,30 @@ func _start_work(recipe_id: StringName) -> void:
 	if reason != "":
 		_feedback.text = reason
 		_feedback.modulate = Color(0.62, 0.20, 0.14)
+		return
+
+	if RecipeDB.normalize_station(str(_active_station)) == "furnace" and is_instance_valid(_station_node) and _station_node.has_method("enqueue_smelt"):
+		var smelt_reason: String = _station_node.enqueue_smelt(recipe_id, _player.inventory, _player.skills)
+		if smelt_reason == "":
+			Events.notice.emit("Поставлено в печь: %s" % str(RecipeDB.get_recipe(StringName(str(recipe_id))).get("name", str(recipe_id))))
+			_feedback.text = "Поставлено в печь"
+			_feedback.modulate = Color(0.16, 0.45, 0.18)
+			_set_open(false)
+		else:
+			_feedback.text = smelt_reason
+			_feedback.modulate = Color(0.62, 0.20, 0.14)
+		return
+
+	if RecipeDB.normalize_station(str(_active_station)) == "kitchen" and is_instance_valid(_station_node) and _station_node.has_method("enqueue_cook"):
+		var cook_reason: String = _station_node.enqueue_cook(StringName(str(recipe_id)), _player.inventory, _player.skills)
+		if cook_reason == "":
+			Events.notice.emit("Поставлено на костёр: %s" % str(RecipeDB.get_recipe(StringName(str(recipe_id))).get("name", str(recipe_id))))
+			_feedback.text = "Поставлено на костёр"
+			_feedback.modulate = Color(0.16, 0.45, 0.18)
+			_set_open(false)
+		else:
+			_feedback.text = cook_reason
+			_feedback.modulate = Color(0.62, 0.20, 0.14)
 		return
 
 	var r: Dictionary = RecipeDB.get_recipe(recipe_id)

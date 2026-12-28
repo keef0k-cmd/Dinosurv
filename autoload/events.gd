@@ -33,6 +33,7 @@ signal day_began(day: int)
 
 # --- Строительство, жители, технологии ---
 signal building_placed(building: Node)
+signal building_removed(building: Node)
 signal npc_spawned(npc: Node)
 signal technology_unlocked(tech_id: StringName)
 

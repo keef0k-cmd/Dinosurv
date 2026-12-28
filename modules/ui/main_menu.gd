@@ -1,0 +1,222 @@
+extends CanvasLayer
+## Главное меню при запуске: создание мира (название, тип, сид) или продолжение слота 1.
+
+var _root: Control = null
+var _name_edit: LineEdit = null
+var _type_option: OptionButton = null
+var _seed_edit: LineEdit = null
+var _continue_btn: Button = null
+
+
+func _ready() -> void:
+	layer = 40
+	add_to_group("main_menu")
+	if WorldGenConfig.skip_menu_once:
+		WorldGenConfig.skip_menu_once = false
+		visible = false
+		return
+	_build_ui()
+	visible = true
+	var rig: CameraRig = _find_rig()
+	if rig != null:
+		rig.hold_ui(self)
+	else:
+		call_deferred("_hold_rig")
+
+
+func _hold_rig() -> void:
+	if not visible:
+		return
+	var rig: CameraRig = _find_rig()
+	if rig != null:
+		rig.hold_ui(self)
+
+
+func _find_rig() -> CameraRig:
+	return get_tree().get_first_node_in_group("camera_rig") as CameraRig
+
+
+func _build_ui() -> void:
+	_root = Control.new()
+	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_root)
+
+	var dim: ColorRect = ColorRect.new()
+	dim.color = Color(0.0, 0.0, 0.0, 0.6)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_root.add_child(dim)
+
+	var center: CenterContainer = CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(center)
+
+	var panel: PanelContainer = PanelContainer.new()
+	panel.custom_minimum_size = Vector2(520, 0)
+	center.add_child(panel)
+
+	var margin: MarginContainer = MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 24)
+	margin.add_theme_constant_override("margin_top", 18)
+	margin.add_theme_constant_override("margin_right", 24)
+	margin.add_theme_constant_override("margin_bottom", 18)
+	panel.add_child(margin)
+
+	var vbox: VBoxContainer = VBoxContainer.new()
+	vbox.add_theme_constant_override("separation", 10)
+	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_child(vbox)
+
+	var title: Label = Label.new()
+	title.text = "ORIGIN"
+	title.add_theme_font_size_override("font_size", 24)
+	vbox.add_child(title)
+
+	var subtitle: Label = Label.new()
+	subtitle.text = "Создание мира"
+	subtitle.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(subtitle)
+
+	var name_label: Label = Label.new()
+	name_label.text = "Название"
+	name_label.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(name_label)
+
+	_name_edit = LineEdit.new()
+	_name_edit.text = "Новый мир"
+	_name_edit.custom_minimum_size = Vector2(0, 36)
+	_name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vbox.add_child(_name_edit)
+
+	var type_label: Label = Label.new()
+	type_label.text = "Тип мира"
+	type_label.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(type_label)
+
+	_type_option = OptionButton.new()
+	_type_option.custom_minimum_size = Vector2(240, 36)
+	_type_option.focus_mode = Control.FOCUS_NONE
+	var keys: Array = WorldGenConfig.WORLD_TYPES.keys()
+	for i in range(keys.size()):
+		var key: String = String(keys[i])
+		_type_option.add_item(String(WorldGenConfig.WORLD_TYPES[key]), i)
+	if _type_option.item_count > 0:
+		_type_option.selected = 0
+	vbox.add_child(_type_option)
+
+	var seed_label: Label = Label.new()
+	seed_label.text = "Сид"
+	seed_label.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(seed_label)
+
+	var seed_row: HBoxContainer = HBoxContainer.new()
+	seed_row.add_theme_constant_override("separation", 12)
+	vbox.add_child(seed_row)
+
+	_seed_edit = LineEdit.new()
+	_seed_edit.placeholder_text = "Случайный"
+	_seed_edit.custom_minimum_size = Vector2(0, 42)
+	_seed_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	seed_row.add_child(_seed_edit)
+
+	var random_btn: Button = Button.new()
+	random_btn.text = "Случайный"
+	random_btn.custom_minimum_size = Vector2(148, 42)
+	random_btn.add_theme_font_size_override("font_size", 16)
+	random_btn.pressed.connect(_on_random_seed_pressed)
+	seed_row.add_child(random_btn)
+
+	var start_btn: Button = Button.new()
+	start_btn.text = "Начать игру"
+	start_btn.custom_minimum_size = Vector2(148, 42)
+	start_btn.add_theme_font_size_override("font_size", 16)
+	start_btn.pressed.connect(_on_start_pressed)
+	vbox.add_child(start_btn)
+
+	_continue_btn = Button.new()
+	_continue_btn.text = "Продолжить"
+	_continue_btn.custom_minimum_size = Vector2(148, 42)
+	_continue_btn.add_theme_font_size_override("font_size", 16)
+	_continue_btn.pressed.connect(_on_continue_pressed)
+	_continue_btn.visible = SaveManager != null and SaveManager.has_save(SaveManager.DEFAULT_SLOT)
+	vbox.add_child(_continue_btn)
+
+	var quit_btn: Button = Button.new()
+	quit_btn.text = "Выход"
+	quit_btn.custom_minimum_size = Vector2(148, 42)
+	quit_btn.add_theme_font_size_override("font_size", 16)
+	quit_btn.pressed.connect(_on_quit_pressed)
+	vbox.add_child(quit_btn)
+
+	UiTheme.apply_window(_root)
+
+
+func _on_random_seed_pressed() -> void:
+	if _seed_edit != null:
+		_seed_edit.text = str(WorldGenConfig.random_seed())
+
+
+func _on_start_pressed() -> void:
+	var s: int = 0
+	var seed_text: String = _seed_edit.text.strip_edges() if _seed_edit != null else ""
+	if seed_text.is_valid_int():
+		if int(seed_text) > 0:
+			s = int(seed_text)
+	if s <= 0:
+		s = WorldGenConfig.random_seed()
+
+	var world_name: String = _name_edit.text.strip_edges() if _name_edit != null else ""
+	if world_name == "":
+		world_name = "Новый мир"
+
+	var keys: Array = WorldGenConfig.WORLD_TYPES.keys()
+	var idx: int = _type_option.selected if _type_option != null else 0
+	if idx < 0 or idx >= keys.size():
+		idx = 0
+	var world_type: String = String(keys[idx]) if not keys.is_empty() else "standard"
+
+	WorldGenConfig.world_name = world_name
+	WorldGenConfig.world_type = world_type
+	WorldGenConfig.pending_name = world_name
+	WorldGenConfig.pending_type = world_type
+	WorldGenConfig.pending_seed = s
+	WorldGenConfig.pending_spawn = Vector3.ZERO
+	WorldGenConfig.pending_active = true
+	if ColonyManager != null:
+		ColonyManager.reset_for_new_world()
+	if WorldClock != null:
+		WorldClock.reset_for_new_world()
+	if ForeignVillages != null:
+		ForeignVillages.reset_for_new_world()
+	if QuestManager != null:
+		QuestManager.reset_for_new_world()
+	if RaidManager != null:
+		RaidManager.reset_for_new_world()
+	if ProfessionDB != null:
+		ProfessionDB.reset()
+	if EpochManager != null:
+		EpochManager.reset()
+	_hide_menu()
+	WorldGenConfig.skip_menu_once = true
+	get_tree().reload_current_scene()
+
+
+func _on_continue_pressed() -> void:
+	if SaveManager == null:
+		return
+	if not SaveManager.has_save(SaveManager.DEFAULT_SLOT):
+		return
+	if SaveManager.load_game(SaveManager.DEFAULT_SLOT):
+		_hide_menu()
+
+
+func _on_quit_pressed() -> void:
+	get_tree().quit()
+
+
+func _hide_menu() -> void:
+	visible = false
+	var rig: CameraRig = _find_rig()
+	if rig != null:
+		rig.release_ui(self)

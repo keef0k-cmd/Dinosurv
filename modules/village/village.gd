@@ -254,16 +254,29 @@ func _add_hut(offset: Vector3) -> bool:
 	if not huts_enabled:
 		return false
 	for z in _huts:
-		if is_instance_valid(z) and (z as Node3D).position.distance_to(offset) < 2.0:
+		if is_instance_valid(z) and Vector2((z as Node3D).position.x - offset.x, (z as Node3D).position.z - offset.z).length() < 2.0:
 			return false
 	var hut: StaticBody3D = StaticBody3D.new()
 	hut.name = "Hut%d" % (_huts.size() + 1)
 	add_child(hut)
-	hut.position = offset
+	hut.position = Vector3(offset.x, Terrain.height_at(global_position.x + offset.x, global_position.z + offset.z) - global_position.y, offset.z)
 	hut.rotation.y = atan2(-offset.x, -offset.z)
 	_build_hut_mesh(hut)
+	_register_hut_obstacle(hut)
 	_huts.append(hut)
 	return true
+
+
+func _register_hut_obstacle(hut: Node3D) -> void:
+	if hut == null or not is_instance_valid(hut):
+		return
+	BuildValidator.register_obstacle(hut, hut.global_position, 2.0 * hut_scale + 0.5)
+
+
+func _register_station_obstacle(station: Node3D) -> void:
+	if station == null or not is_instance_valid(station):
+		return
+	BuildValidator.register_obstacle(station, station.global_position, 2.0)
 
 
 func _add_station(slot: Dictionary) -> bool:
@@ -275,15 +288,16 @@ func _add_station(slot: Dictionary) -> bool:
 		return false
 	var off: Vector3 = slot.get("offset", Vector3.ZERO)
 	for s in _stations:
-		if is_instance_valid(s) and (s as Node3D).position.distance_to(off) < 2.5:
+		if is_instance_valid(s) and Vector2((s as Node3D).position.x - off.x, (s as Node3D).position.z - off.z).length() < 2.5:
 			return false
 	var station: Node3D = packed.instantiate() as Node3D
 	if station == null:
 		return false
 	station.name = "Station_%s_%d" % [station.name, _stations.size() + 1]
 	add_child(station)
-	station.position = off
+	station.position = Vector3(off.x, Terrain.height_at(global_position.x + off.x, global_position.z + off.z) - global_position.y, off.z)
 	station.rotation.y = deg_to_rad(float(slot.get("rot_y", 0.0)))
+	_register_station_obstacle(station)
 	_stations.append(station)
 	_grown_stations.append(station)
 	return true
@@ -300,7 +314,9 @@ func _add_resident(info: Dictionary) -> bool:
 	if npc == null:
 		return false
 	var off: Vector3 = info.get("offset", Vector3.ZERO)
-	var world_pos: Vector3 = global_position + off
+	var wx: float = global_position.x + off.x
+	var wz: float = global_position.z + off.z
+	var world_pos: Vector3 = Vector3(wx, Terrain.height_at(wx, wz), wz)
 	npc.name = "Resident_%s" % String(info.get("name", "Житель"))
 	var parent: Node = get_parent()
 	if parent == null:
@@ -553,16 +569,22 @@ func can_build_house_at(world_pos: Vector3) -> bool:
 	var d: Vector2 = Vector2(world_pos.x - center.x, world_pos.z - center.z)
 	if d.length() > house_build_radius or d.length() < 3.0:
 		return false
-	var local: Vector3 = world_pos - global_position
-	local.y = 0.0
+	var local: Vector3 = Vector3(world_pos.x - global_position.x, 0.0, world_pos.z - global_position.z)
+	var local_xz: Vector2 = Vector2(local.x, local.z)
 	for hut in _huts:
-		if is_instance_valid(hut) and (hut as Node3D).position.distance_to(local) < 5.5:
-			return false
+		if is_instance_valid(hut):
+			var hp: Vector3 = (hut as Node3D).position
+			if Vector2(hp.x, hp.z).distance_to(local_xz) < 5.5:
+				return false
 	for s in _stations:
-		if is_instance_valid(s) and (s as Node3D).position.distance_to(local) < 3.5:
+		if is_instance_valid(s):
+			var sp: Vector3 = (s as Node3D).position
+			if Vector2(sp.x, sp.z).distance_to(local_xz) < 3.5:
+				return false
+	if _depot != null and is_instance_valid(_depot):
+		var dp: Vector3 = _depot.position
+		if Vector2(dp.x, dp.z).distance_to(local_xz) < 4.0:
 			return false
-	if _depot != null and is_instance_valid(_depot) and _depot.position.distance_to(local) < 4.0:
-		return false
 	return true
 
 
@@ -572,7 +594,7 @@ func build_house_at(world_pos: Vector3) -> bool:
 	if not can_build_house_at(world_pos):
 		return false
 	var off: Vector3 = world_pos - global_position
-	off.y = 0.0
+	off.y = Terrain.height_at(world_pos.x, world_pos.z) - global_position.y
 	if not _add_hut(off):
 		return false
 	_houses_built += 1
@@ -644,7 +666,9 @@ func spawn_wanderer() -> bool:
 	var nm: String = _pick_wanderer_name()
 	var center: Vector3 = get_center()
 	var ang: float = randf() * TAU
-	var pos: Vector3 = center + Vector3(cos(ang) * 8.6, 0.0, sin(ang) * 8.6)
+	var wx: float = center.x + cos(ang) * 8.6
+	var wz: float = center.z + sin(ang) * 8.6
+	var pos: Vector3 = Vector3(wx, Terrain.height_at(wx, wz), wz)
 	npc.name = "Wanderer_%s" % nm
 	npc.set("npc_id", &"caveman_wary")
 	npc.set("display_name", nm)
@@ -855,7 +879,7 @@ func _build_campfire() -> void:
 		return
 	fire.name = "VillageCampfire"
 	add_child(fire)
-	fire.position = Vector3(0.0, 0.0, 0.0)
+	fire.position = Vector3(0.0, Terrain.height_at(global_position.x, global_position.z) - global_position.y, 0.0)
 	fire.set("fuel", 300.0)
 	fire.set("lit", true)
 	if fire.has_method("_update_visual"):
@@ -875,7 +899,7 @@ func _build_depot() -> void:
 		return
 	depot.name = "VillageDepot"
 	add_child(depot)
-	depot.position = depot_offset
+	depot.position = Vector3(depot_offset.x, Terrain.height_at(global_position.x + depot_offset.x, global_position.z + depot_offset.z) - global_position.y, depot_offset.z)
 	depot.rotation.y = deg_to_rad(20.0)
 	depot.set("display_name", "Склад деревни")
 	depot.set("capacity", depot_capacity)
@@ -893,9 +917,10 @@ func _build_huts() -> void:
 		var hut: StaticBody3D = StaticBody3D.new()
 		hut.name = "Hut%d" % (i + 1)
 		add_child(hut)
-		hut.position = offset
+		hut.position = Vector3(offset.x, Terrain.height_at(global_position.x + offset.x, global_position.z + offset.z) - global_position.y, offset.z)
 		hut.rotation.y = atan2(-offset.x, -offset.z)
 		_build_hut_mesh(hut)
+		_register_hut_obstacle(hut)
 		_huts.append(hut)
 
 
@@ -957,9 +982,25 @@ func _build_stations() -> void:
 		station.name = "Station_%s" % station.name
 		add_child(station)
 		var off: Vector3 = slot.get("offset", Vector3.ZERO)
-		station.position = off
+		station.position = Vector3(off.x, Terrain.height_at(global_position.x + off.x, global_position.z + off.z) - global_position.y, off.z)
 		station.rotation.y = deg_to_rad(float(slot.get("rot_y", 0.0)))
+		_register_station_obstacle(station)
 		_stations.append(station)
+
+
+## Пересчитать локальную высоту построек деревни по их смещению от центра (после переноса).
+func refresh_ground_heights() -> void:
+	var targets: Array = [_campfire, _depot]
+	targets.append_array(_huts)
+	targets.append_array(_stations)
+	for raw in targets:
+		if raw == null or not is_instance_valid(raw):
+			continue
+		var target: Node3D = raw as Node3D
+		if target == null:
+			continue
+		var off: Vector3 = target.position
+		target.position.y = Terrain.height_at(global_position.x + off.x, global_position.z + off.z) - global_position.y
 
 
 func _mat(color: Color) -> StandardMaterial3D:

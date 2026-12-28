@@ -152,7 +152,7 @@ func _ready() -> void:
 	add_to_group("npc")
 	_load_from_data()
 	if home_position.x < 9000.0:
-		global_position = Vector3(home_position.x, 0.0, home_position.z)
+		global_position = Vector3(home_position.x, Terrain.height_at(home_position.x, home_position.z), home_position.z)
 	_home = global_position
 	_build_visual()
 	if needs != null:
@@ -384,7 +384,7 @@ func get_clear_radius() -> float:
 ## Перенести дом жителя (при основании колонии деревня переезжает на новое место).
 func set_home(point: Vector3) -> void:
 	home_position = point
-	_home = Vector3(point.x, 0.0, point.z)
+	_home = Vector3(point.x, Terrain.height_at(point.x, point.z), point.z)
 	_wander_target = Vector3.ZERO
 
 
@@ -726,7 +726,7 @@ func _build_taught_campfire() -> void:
 	if parent == null:
 		parent = get_tree().root
 	parent.add_child(fire)
-	fire.global_position = Vector3(spot.x, 0.0, spot.z)
+	fire.global_position = Vector3(spot.x, Terrain.height_at(spot.x, spot.z), spot.z)
 	fire.set_meta("origin_dynamic", true)
 	fire.set_meta("origin_scene_path", CAMPFIRE_SCENE)
 	if fire.get("max_fuel") != null:
@@ -1532,7 +1532,9 @@ func _pick_wander_target() -> void:
 		radius = maxf(radius, float(village.call("get_radius")) * 0.7)
 	var angle: float = randf() * TAU
 	var r: float = randf() * maxf(1.0, radius)
-	_wander_target = _home + Vector3(cos(angle) * r, 0.0, sin(angle) * r)
+	var tx: float = _home.x + cos(angle) * r
+	var tz: float = _home.z + sin(angle) * r
+	_wander_target = Vector3(tx, Terrain.height_at(tx, tz), tz)
 
 
 ## Блуждание без дела. Налётчики идут к деревне, а дойдя — кружат вокруг неё.

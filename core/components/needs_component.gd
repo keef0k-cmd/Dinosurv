@@ -68,6 +68,10 @@ func _simulate(dt: float) -> void:
 			1.0 - float(parent_actor.get_modifier_total("hunger_rate_reduction")),
 			0.3, 1.0
 		)
+	if parent_actor != null:
+		var fx: Variant = parent_actor.get("effects")
+		if fx != null and is_instance_valid(fx) and fx.has_method("get_hunger_drain_multiplier"):
+			hunger_mult *= float(fx.call("get_hunger_drain_multiplier"))
 
 	hunger = clampf(hunger - hunger_drain_per_second * hunger_mult * dt, 0.0, max_hunger)
 	thirst = clampf(thirst - thirst_drain_per_second * dt, 0.0, max_thirst)

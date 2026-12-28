@@ -237,6 +237,10 @@ func _update_selected_label() -> void:
 # ---------------------------------------------------------------- Ввод
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_find_player()
+	if _player != null and _player.has_method("is_build_mode") and bool(_player.call("is_build_mode")):
+		return
 	if not (event is InputEventKey):
 		return
 	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig

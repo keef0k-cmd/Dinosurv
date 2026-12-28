@@ -109,7 +109,8 @@ static func apply_to_material(
 		return false
 	var albedo: Texture2D = get_albedo(key)
 	if albedo == null:
-		return false
+		# У моря нет текстуры: цвет и блеск задаёт сам материал, менять его не нужно.
+		return key == "sea"
 	mat.albedo_texture = albedo
 	# Цвет материала умножается на текстуру: белый — цвет текстуры как есть.
 	mat.albedo_color = Color(tint.r, tint.g, tint.b, mat.albedo_color.a)

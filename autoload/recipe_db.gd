@@ -161,8 +161,10 @@ func is_general(recipe_id: StringName) -> bool:
 	return String(get_recipe(recipe_id).get("profession", "")) == ""
 
 
-## Станции-синонимы: плавильня — это большая печь, рецепты у них общие.
-const STATION_ALIASES: Dictionary = {"smelter": "furnace"}
+## Станции-синонимы: плавильня — это большая печь, рецепты у них общие; костёр готовит как очаг.
+const STATION_ALIASES: Dictionary = {"smelter": "furnace", "campfire": "kitchen"}
+## Дополнительные рецепты, доступные на костре помимо «kitchen».
+const CAMPFIRE_EXTRA: Array = [&"herbal_tea"]
 
 
 func normalize_station(station: String) -> String:
@@ -179,6 +181,18 @@ func get_at_station(station_id: String, profession_id: String = "") -> Array:
 		if String(r.get("profession", "")) != profession_id:
 			continue
 		result.append(r)
+	if station_id == "campfire":
+		var seen: Dictionary = {}
+		for r in result:
+			seen[str(r["id"])] = true
+		for r in _recipes:
+			var rid: StringName = StringName(r["id"])
+			if seen.has(str(rid)) or not CAMPFIRE_EXTRA.has(rid):
+				continue
+			if String(r.get("profession", "")) != profession_id:
+				continue
+			result.append(r)
+			seen[str(rid)] = true
 	if profession_id != "":
 		return _sorted_by_skill(result)
 	return result
@@ -211,7 +225,7 @@ func get_hand_tabs(learned_ids: Array = []) -> Array:
 func get_station_tabs(station_id: String, _learned_ids: Array = []) -> Array:
 	var tabs: Array = []
 	var station_key: String = normalize_station(station_id)
-	if not get_at_station(station_key, "").is_empty():
+	if not get_at_station(station_id, "").is_empty():
 		tabs.append({"id": "", "title": "Обычные", "locked": false})
 	if ProfessionDB == null:
 		return tabs
@@ -425,8 +439,9 @@ func get_block_reason(recipe_id: StringName, inventory, skills, station: String 
 					ProfessionDB.get_profession_name(prof_id), need_skill, have_skill
 				]
 
-	if String(r["station"]) != "hand" and String(r["station"]) != station:
-		return "Нужна станция: %s" % get_station_name(String(r["station"]))
+	var recipe_station: String = String(r["station"])
+	if recipe_station != "hand" and recipe_station != station and not (station == "kitchen" and CAMPFIRE_EXTRA.has(recipe_id)):
+		return "Нужна станция: %s" % get_station_name(recipe_station)
 
 	for skill_key in r["requires_skills"].keys():
 		var need: int = int(r["requires_skills"][skill_key])

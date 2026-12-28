@@ -11,6 +11,8 @@ extends Interactable
 ##
 ## Модель собирается кодом из примитивов; сохраняется как обычный динамический объект.
 
+const Smelting = preload("res://modules/building/smelting.gd")
+
 @export var prop_kind: String = "loom"
 @export var station_id: String = ""
 ## Курятник: сколько секунд ждать новое яйцо.
@@ -29,6 +31,7 @@ var _flag: MeshInstance3D = null
 var _string: MeshInstance3D = null
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
+var _smelt = null
 
 
 func _ready() -> void:
@@ -36,6 +39,8 @@ func _ready() -> void:
 		display_name = _default_name()
 	if station_id == "":
 		station_id = prop_kind
+	if prop_kind == "smelter" or station_id == "smelter":
+		_smelt = Smelting.new()
 	super._ready()
 	armed = snare_armed
 	if _is_station():
@@ -82,6 +87,9 @@ func _process(delta: float) -> void:
 		_update_snare(delta)
 	elif prop_kind == "chicken_coop":
 		egg_timer = maxf(0.0, egg_timer - delta)
+	elif _smelt != null:
+		for rid in _smelt.tick(delta):
+			_deliver_smelt(rid)
 
 
 # ---------------------------------------------------------------- Взаимодействие
@@ -109,13 +117,64 @@ func _on_interact(actor: Node) -> void:
 			Events.action_failed.emit("Меню крафта не найдено")
 			return
 		if menu.has_method("open_at_station"):
-			menu.call("open_at_station", station_id, global_position)
+			menu.call("open_at_station", station_id, global_position, self)
 	elif prop_kind == "chicken_coop":
 		_take_egg(actor)
 	elif prop_kind == "snare":
 		armed = not armed
 		_update_flag()
 		Events.notice.emit("Самострел %s" % ("взведён" if armed else "снят"))
+
+
+func enqueue_smelt(recipe_id: StringName, inventory, skills) -> String:
+	if _smelt == null:
+		return "Не плавильня"
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	if rec.is_empty():
+		return "Рецепт не найден"
+	if RecipeDB.normalize_station(str(rec.get("station", ""))) != "furnace":
+		return "Не та станция"
+	var reason: String = RecipeDB.get_block_reason(recipe_id, inventory, skills, "furnace")
+	if reason != "":
+		return reason
+	if _smelt.fuel <= 0.0 and (inventory == null or not inventory.has_item(&"wood", 1)):
+		return "Нужно топливо: дерево"
+	var inputs: Dictionary = rec.get("inputs", {})
+	if inventory != null:
+		for k in inputs.keys():
+			inventory.remove_item(StringName(str(k)), int(inputs[k]))
+	var need_fuel: float = float(_smelt.duration_for(recipe_id))
+	for qid in _smelt.queue:
+		need_fuel += float(_smelt.duration_for(qid))
+	while _smelt.fuel < need_fuel + 1.0 and inventory != null and inventory.has_item(&"wood", 1) and _smelt.fuel < _smelt.fuel_max:
+		inventory.remove_item(&"wood", 1)
+		_smelt.add_fuel_seconds(Smelting.FUEL_PER_WOOD)
+	if _smelt.fuel <= 0.0:
+		if inventory != null:
+			for k in inputs.keys():
+				inventory.add_item(StringName(str(k)), int(inputs[k]))
+		return "Нужно топливо: дерево"
+	_smelt.enqueue(recipe_id)
+	Events.notice.emit("В печь: %s" % str(rec.get("name", str(recipe_id))))
+	return ""
+
+
+func _deliver_smelt(recipe_id: StringName) -> void:
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	var out: Dictionary = rec.get("output", {})
+	var item_id := StringName(str(out.get("item", "")))
+	var cnt: int = int(out.get("count", 1))
+	if item_id == &"":
+		return
+	var player = get_tree().get_first_node_in_group("player")
+	var inv = player.get("inventory") if player != null else null
+	if inv == null:
+		Events.notice.emit("Готово, но некому отдать: %s" % str(rec.get("name", str(recipe_id))))
+		_smelt.queue.push_front(recipe_id)
+		return
+	inv.add_item(item_id, cnt)
+	Events.recipe_crafted.emit(recipe_id, cnt)
+	Events.notice.emit("Готово: %s" % str(rec.get("name", str(recipe_id))))
 
 
 func _take_egg(actor: Node) -> void:
@@ -475,7 +534,10 @@ func _add_collision_box(pos: Vector3, size: Vector3) -> CollisionShape3D:
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
-	return {"prop_kind": prop_kind, "station": station_id, "armed": armed, "egg_timer": egg_timer}
+	var d: Dictionary = {"prop_kind": prop_kind, "station": station_id, "armed": armed, "egg_timer": egg_timer}
+	if _smelt != null:
+		d["smelt"] = _smelt.get_save_data()
+	return d
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -483,8 +545,12 @@ func load_save_data(data: Dictionary) -> void:
 		prop_kind = String(data["prop_kind"])
 	if data.has("station"):
 		station_id = String(data["station"])
+	if _smelt == null and (prop_kind == "smelter" or station_id == "smelter"):
+		_smelt = Smelting.new()
 	if data.has("armed"):
 		armed = bool(data["armed"])
 		_update_flag()
 	if data.has("egg_timer"):
 		egg_timer = maxf(0.0, float(data["egg_timer"]))
+	if _smelt != null and data.get("smelt") is Dictionary:
+		_smelt.load_save_data(data["smelt"])

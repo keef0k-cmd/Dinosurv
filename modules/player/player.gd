@@ -15,10 +15,13 @@ extends Actor
 @export var bow_lifetime: float = 1.6
 @export var bow_interval: float = 0.9
 const ARROW_SCRIPT := preload("res://modules/projectiles/arrow.gd")
+const BuildData := preload("res://data/build/build_data.gd")
+const StatusEffects := preload("res://core/components/status_effects_component.gd")
 
 @onready var interact_area: Area3D = $InteractArea
 
 var current_target: Node3D = null
+var effects: Node = null
 
 var _camera_rig: CameraRig = null
 var _hotbar: Hotbar = null
@@ -27,6 +30,8 @@ var _placing: bool = false
 var _ghost: MeshInstance3D = null
 var _ghost_mat: StandardMaterial3D = null
 var _place_valid: bool = false
+var _build_mode: bool = false
+var _build_manager: BuildManager = null
 var _interact_cooldown: float = 0.0
 var _attack_cooldown: float = 0.0
 var _bow_cd: float = 0.0
@@ -44,10 +49,14 @@ var _footstep_left: float = 0.0
 func _ready() -> void:
 	GameInput.ensure_defaults()
 	add_to_group("player")
-	_spawn_position = global_position
+	_spawn_position = Vector3(global_position.x, Terrain.height_at(global_position.x, global_position.z), global_position.z)
 	_build_visual()
 	_find_camera_rig()
 	_find_hotbar()
+	_find_build_manager()
+	effects = StatusEffects.new()
+	effects.name = "Effects"
+	add_child(effects)
 	if needs != null:
 		needs.died.connect(_on_died)
 		needs.changed.connect(refresh_health_bar)
@@ -85,11 +94,17 @@ func _find_hotbar() -> void:
 	_hotbar = get_tree().get_first_node_in_group("hotbar") as Hotbar
 
 
+func _find_build_manager() -> void:
+	_build_manager = get_tree().get_first_node_in_group("build_manager") as BuildManager
+
+
 func _physics_process(delta: float) -> void:
 	if _camera_rig == null or not is_instance_valid(_camera_rig):
 		_find_camera_rig()
 	if _hotbar == null or not is_instance_valid(_hotbar):
 		_find_hotbar()
+	if _build_manager == null or not is_instance_valid(_build_manager):
+		_find_build_manager()
 
 	if _interact_cooldown > 0.0:
 		_interact_cooldown -= delta
@@ -97,6 +112,8 @@ func _physics_process(delta: float) -> void:
 		_attack_cooldown -= delta
 	if _bow_cd > 0.0:
 		_bow_cd -= delta
+	if effects != null and is_instance_valid(effects):
+		effects.tick(delta, needs)
 
 	var ui_mode: bool = _camera_rig != null and _camera_rig.is_ui_mode()
 	var input_vector: Vector2 = Vector2.ZERO
@@ -118,6 +135,8 @@ func _physics_process(delta: float) -> void:
 	var speed_mult: float = lerpf(1.0, sprint_multiplier, _sprint_blend)
 	# В воде движение медленнее — множитель берём у физики воды.
 	speed_mult *= get_environment_speed_multiplier()
+	if effects != null and is_instance_valid(effects):
+		speed_mult *= effects.get_speed_multiplier()
 
 	var want_up: bool = not ui_mode and Input.is_action_pressed("jump")
 	var in_water: bool = is_in_water()
@@ -166,6 +185,11 @@ func _physics_process(delta: float) -> void:
 
 	if _placing:
 		_update_ghost()
+	if _build_mode and _build_manager != null and _camera_rig != null:
+		if ui_mode:
+			_build_manager.suspend_preview()
+		else:
+			_build_manager.update_preview(_camera_rig.get_aim_point())
 
 	_refresh_held_weapon()
 
@@ -182,14 +206,14 @@ func _physics_process(delta: float) -> void:
 	_update_target()
 
 	# ЛКМ — атака: лук стреляет, иначе ближний удар (сначала по существу под прицелом, иначе по ближайшему в зоне).
-	if not _placing and Input.is_action_just_pressed("attack"):
+	if not _placing and not _build_mode and Input.is_action_just_pressed("attack"):
 		if ItemDB.get_weapon_class(get_selected_item_id()) == &"bow":
 			_shoot_bow()
 		elif _attack_cooldown <= 0.0:
 			_attack()
 
 	# Универсальное взаимодействие: ПКМ (можно удерживать).
-	if not _placing and current_target != null and Input.is_action_pressed("interact") and _interact_cooldown <= 0.0:
+	if not _placing and not _build_mode and current_target != null and Input.is_action_pressed("interact") and _interact_cooldown <= 0.0:
 		current_target.interact(self)
 		_interact_cooldown = interact_interval
 
@@ -434,14 +458,63 @@ func _find_attack_target() -> Node3D:
 func _unhandled_input(event: InputEvent) -> void:
 	if _camera_rig != null and _camera_rig.is_ui_mode():
 		return
-	if event.is_action_pressed("eat"):
+	if not _build_mode and event.is_action_pressed("eat"):
 		_eat_food()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("build"):
-		_toggle_placing()
+		if _placing:
+			_toggle_placing()
+		elif _build_mode:
+			_exit_build_mode()
+		elif _build_manager != null:
+			_enter_build_mode()
 		get_viewport().set_input_as_handled()
 		return
+	if _build_mode:
+		if event.is_action_pressed("ui_cancel"):
+			_exit_build_mode()
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventKey:
+			var build_key: InputEventKey = event as InputEventKey
+			if build_key.pressed and not build_key.echo:
+				var build_code: int = build_key.physical_keycode
+				if build_code == 0:
+					build_code = build_key.keycode
+				if build_code == KEY_X and _build_manager != null and _camera_rig != null:
+					var dem_aim: Vector3 = _camera_rig.get_aim_point()
+					if dem_aim.is_finite():
+						var dem_cell: Vector2i = BuildGrid.cell_of(dem_aim.x, dem_aim.z)
+						if _build_manager.remove_piece(dem_cell):
+							_build_manager.update_preview(dem_aim)
+						get_viewport().set_input_as_handled()
+						return
+				if build_code >= KEY_1 and build_code <= KEY_9 and _build_manager != null:
+					var pick_id: StringName = _build_id_by_hotkey(build_code - KEY_0)
+					if pick_id != &"" and _build_manager.enter_build_mode(pick_id):
+						get_viewport().set_input_as_handled()
+						return
+		if event is InputEventMouseButton:
+			var build_mb: InputEventMouseButton = event as InputEventMouseButton
+			if build_mb.pressed and build_mb.button_index == MOUSE_BUTTON_LEFT:
+				if _build_manager != null:
+					_build_manager.rotate_preview()
+				get_viewport().set_input_as_handled()
+				return
+			if build_mb.pressed and build_mb.button_index == MOUSE_BUTTON_RIGHT:
+				if _build_manager != null and _build_manager.try_place():
+					_build_manager.update_preview(_camera_rig.get_aim_point() if _camera_rig != null else global_position)
+				get_viewport().set_input_as_handled()
+				return
+			if build_mb.pressed and build_mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_cycle_build_piece(1)
+				get_viewport().set_input_as_handled()
+				return
+			if build_mb.pressed and build_mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_cycle_build_piece(-1)
+				get_viewport().set_input_as_handled()
+				return
 	if _placing:
 		if event.is_action_pressed("ui_cancel"):
 			_cancel_placing()
@@ -501,6 +574,50 @@ func _update_target() -> void:
 	if best != current_target:
 		current_target = best
 		Events.interact_target_changed.emit(current_target)
+
+
+# ---------------------------------------------------------------- Строительство (сетка)
+
+func _enter_build_mode() -> void:
+	if _placing:
+		_cancel_placing()
+	if _build_manager == null:
+		_find_build_manager()
+	_build_mode = _build_manager != null and _build_manager.enter_build_mode(&"foundation")
+
+
+func _exit_build_mode() -> void:
+	_build_mode = false
+	if _build_manager != null:
+		_build_manager.exit_build_mode()
+
+
+func is_build_mode() -> bool:
+	return _build_mode
+
+
+func _cycle_build_piece(step: int) -> void:
+	if _build_manager == null:
+		return
+	var ids: Array = BuildData.get_ids()
+	if ids.is_empty():
+		return
+	var current: StringName = _build_manager.active_id()
+	var index: int = ids.find(current)
+	if index < 0:
+		index = 0
+	var next_index: int = posmod(index + step, ids.size())
+	_build_manager.enter_build_mode(ids[next_index])
+
+
+func _build_id_by_hotkey(number: int) -> StringName:
+	if number <= 0:
+		return &""
+	for id in BuildData.get_ids():
+		var element: Dictionary = BuildData.get_element(id)
+		if int(element.get("hotkey", 0)) == number:
+			return id
+	return &""
 
 
 # ---------------------------------------------------------------- Хотбар и предметы
@@ -762,6 +879,7 @@ func eat_item(item_id: StringName) -> bool:
 		var heal_amount: float = float(ItemDB.get_item(item_id).get("heal", 30.0))
 		needs.heal(heal_amount)
 		Events.notice.emit("Вы использовали: %s (+%d здоровья)" % [ItemDB.get_item_name(item_id), int(heal_amount)])
+		_apply_item_effect(item_id)
 		return true
 	if not ItemDB.is_food(item_id):
 		return false
@@ -777,7 +895,15 @@ func eat_item(item_id: StringName) -> bool:
 	)
 	add_xp(&"survival", 1.0)
 	Events.notice.emit("Съедено: %s" % ItemDB.get_item_name(item_id))
+	_apply_item_effect(item_id)
 	return true
+
+
+func _apply_item_effect(item_id: StringName) -> void:
+	if effects == null or not is_instance_valid(effects):
+		return
+	if effects.apply(item_id):
+		Events.notice.emit("Эффект: %s" % ItemDB.get_item_name(item_id))
 
 
 func _eat_food() -> void:
@@ -866,7 +992,7 @@ func _update_ghost() -> void:
 	if _ghost == null or _camera_rig == null:
 		return
 	var point: Vector3 = _camera_rig.get_aim_point()
-	_ghost.global_position = Vector3(point.x, 0.06, point.z)
+	_ghost.global_position = Vector3(point.x, Terrain.height_at(point.x, point.z) + 0.06, point.z)
 	_place_valid = Vector2(
 		point.x - global_position.x,
 		point.z - global_position.z
@@ -876,7 +1002,7 @@ func _update_ghost() -> void:
 		var village: Node = get_tree().get_first_node_in_group("village")
 		if not _huts_available() or village == null or not is_instance_valid(village) or not village.has_method("can_build_house_at"):
 			_place_valid = false
-		elif not bool(village.call("can_build_house_at", Vector3(point.x, 0.0, point.z))):
+		elif not bool(village.call("can_build_house_at", Vector3(point.x, Terrain.height_at(point.x, point.z), point.z))):
 			_place_valid = false
 	if _ghost_mat != null:
 		if _place_valid:
@@ -915,7 +1041,7 @@ func _try_place() -> void:
 	if parent == null:
 		parent = get_tree().root
 	parent.add_child(node)
-	node.global_position = Vector3(_ghost.global_position.x, 0.0, _ghost.global_position.z)
+	node.global_position = Vector3(_ghost.global_position.x, Terrain.height_at(_ghost.global_position.x, _ghost.global_position.z), _ghost.global_position.z)
 	# Метка для SaveManager: объект поставлен игроком, его надо сохранять отдельно.
 	node.set_meta("origin_dynamic", true)
 	node.set_meta("origin_scene_path", scene_path)
@@ -939,7 +1065,7 @@ func _place_house_project() -> void:
 	if village == null or not is_instance_valid(village) or not village.has_method("build_house_at"):
 		Events.action_failed.emit("Дом можно поставить только в деревне")
 		return
-	var pos: Vector3 = Vector3(_ghost.global_position.x, 0.0, _ghost.global_position.z)
+	var pos: Vector3 = Vector3(_ghost.global_position.x, Terrain.height_at(_ghost.global_position.x, _ghost.global_position.z), _ghost.global_position.z)
 	if village.has_method("can_build_house_at") and not bool(village.call("can_build_house_at", pos)):
 		Events.action_failed.emit("Здесь дом не поставить: нужно место в деревне, подальше от других построек")
 		return
@@ -976,6 +1102,7 @@ func _on_died() -> void:
 			var loss: int = maxi(1, int(ceil(float(count) * 0.25)))
 			inventory.remove_item(item_id, mini(loss, count))
 	_cancel_placing()
+	_exit_build_mode()
 	velocity = Vector3.ZERO
 	global_position = _spawn_position
 	if needs != null:
@@ -989,6 +1116,7 @@ func get_save_data() -> Dictionary:
 	data["spawn"] = [_spawn_position.x, _spawn_position.y, _spawn_position.z]
 	data["equipment"] = equipment.duplicate(true)
 	data["equipped_armor"] = String(equipped_armor)
+	data["builds"] = _build_manager.get_save_data() if _build_manager != null and is_instance_valid(_build_manager) else []
 	return data
 
 
@@ -998,6 +1126,10 @@ func load_save_data(data: Dictionary) -> void:
 		var s: Array = data["spawn"]
 		if s.size() >= 3:
 			_spawn_position = Vector3(float(s[0]), float(s[1]), float(s[2]))
+	if global_position.y < Terrain.height_at(global_position.x, global_position.z) - 0.5:
+		global_position = Vector3(global_position.x, Terrain.height_at(global_position.x, global_position.z), global_position.z)
+	if _spawn_position.y < Terrain.height_at(_spawn_position.x, _spawn_position.z) - 0.5:
+		_spawn_position = Vector3(_spawn_position.x, Terrain.height_at(_spawn_position.x, _spawn_position.z), _spawn_position.z)
 	equipment.clear()
 	var saved_equip: Variant = data.get("equipment", {})
 	if typeof(saved_equip) == TYPE_DICTIONARY:
@@ -1009,5 +1141,12 @@ func load_save_data(data: Dictionary) -> void:
 	equipped_armor = StringName(String(data.get("equipped_armor", "")))
 	refresh_stats()
 	_cancel_placing()
+	_exit_build_mode()
+	if _build_manager == null or not is_instance_valid(_build_manager):
+		_find_build_manager()
+	if _build_manager != null:
+		var builds: Variant = data.get("builds", [])
+		if builds is Array:
+			_build_manager.restore(builds)
 	_interact_cooldown = 0.0
 	velocity = Vector3.ZERO

@@ -13,6 +13,9 @@ extends Node
 var _villages: Dictionary = {}
 var _last_day: int = 0
 var _spawned: bool = false
+## Уже зарегистрированные регионы: Vector2i → Array id региональных деревень.
+var _regions: Dictionary = {}
+const REGION_ID_PREFIX := "region_"
 
 ## Торговля между деревнями (0v): раз в 3 дня до 2 поставок produce → goods по кругу.
 const TRADE_INTERVAL_DAYS: int = 3
@@ -29,6 +32,15 @@ func _ready() -> void:
 	Events.colony_stage_changed.connect(_on_colony_stage_changed)
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.day_started.connect(_on_day_started)
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if not _spawned:
+		return
+	var p := get_tree().get_first_node_in_group("player")
+	if p is Node3D:
+		_ensure_region(_region_coord(p.global_position))
 
 
 # ---------------------------------------------------------------- Создание
@@ -46,6 +58,64 @@ func spawn_all(center: Vector3) -> void:
 	_spawned = true
 	for raw_id in VillagesDB.get_all_ids():
 		_spawn_village(parent, String(raw_id), center)
+	_ensure_region(_region_coord(center))
+
+
+func _region_coord(pos: Vector3) -> Vector2i:
+	return Vector2i(floori(pos.x / WorldGenConfig.VILLAGE_REGION), floori(pos.z / WorldGenConfig.VILLAGE_REGION))
+
+
+func _ensure_region(region: Vector2i) -> void:
+	if _regions.has(region):
+		return
+	var parent := get_tree().current_scene
+	if parent == null:
+		return
+	var ids: Array = VillagesDB.get_all_ids()
+	if ids.is_empty():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([region.x, region.y, Terrain.world_seed, 5851])
+	for slot in range(WorldGenConfig.REGION_VILLAGES):
+		for attempt in range(40):
+			var cx: float = (float(region.x) + 0.15 + rng.randf() * 0.7) * WorldGenConfig.VILLAGE_REGION
+			var cz: float = (float(region.y) + 0.15 + rng.randf() * 0.7) * WorldGenConfig.VILLAGE_REGION
+			if Terrain.height_at(cx, cz) <= WorldGenConfig.REGION_VILLAGE_MIN_HEIGHT:
+				continue
+			var pt: Vector3 = Terrain.find_flat_spot(cx, cz, 12.0, 1.0, 12.0)
+			if not pt.is_finite():
+				continue
+			if Terrain.height_at(pt.x, pt.z) <= WorldGenConfig.REGION_VILLAGE_MIN_HEIGHT:
+				continue
+			if _too_close(parent, pt.x, pt.z):
+				continue
+			var template: Dictionary = VillagesDB.get_village(ids[rng.randi_range(0, ids.size() - 1)])
+			var data: Dictionary = template.duplicate(true)
+			data["offset"] = Vector3.ZERO
+			var id: String = "%s%d_%d_%d" % [REGION_ID_PREFIX, region.x, region.y, slot]
+			var village := ForeignVillage.new()
+			village.name = "ForeignVillage_%s" % id
+			village.setup(id, data)
+			var pos := Vector3(pt.x, Terrain.height_at(pt.x, pt.z), pt.z)
+			village.position = pos
+			_villages[id] = village
+			parent.add_child(village)
+			_clear_resources_around(pos, village.get_clear_radius())
+			_regions[region] = true
+			break
+
+
+func _clear_resources_around(pos: Vector3, radius: float) -> void:
+	for n in get_tree().get_nodes_in_group("resource_node"):
+		if not is_instance_valid(n) or not (n is Node3D) or not n.has_meta("origin_generated"):
+			continue
+		var d := Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z)
+		if d.length() > radius:
+			continue
+		var p := n.get_parent()
+		if p != null:
+			p.remove_child(n)
+		n.queue_free()
 
 
 func _spawn_village(parent: Node, id: String, center: Vector3) -> void:
@@ -66,8 +136,36 @@ func _spawn_village(parent: Node, id: String, center: Vector3) -> void:
 	# В словарь и на место — ДО add_child: жители в _ready() ищут свою деревню и её позицию.
 	_villages[id] = village
 	var off: Vector3 = data.get("offset", Vector3.ZERO)
-	village.position = Vector3(center.x + off.x, 0.0, center.z + off.z)
+	var base_x: float = center.x + off.x
+	var base_z: float = center.z + off.z
+	var radius: float = data.get("radius", 12.0)
+	var spot: Vector3 = Terrain.find_flat_spot(base_x, base_z, radius, 1.0, 40.0)
+	var px: float = base_x
+	var pz: float = base_z
+	if spot.is_finite():
+		px = spot.x
+		pz = spot.z
+	# Деревни не лепятся друг к другу: при конфликте сдвиг на 25 м по X и один повторный поиск.
+	if _too_close(parent, px, pz):
+		var alt: Vector3 = Terrain.find_flat_spot(px + 25.0, pz, radius, 1.0, 40.0)
+		if alt.is_finite():
+			px = alt.x
+			pz = alt.z
+	village.position = Vector3(px, Terrain.height_at(px, pz), pz)
 	parent.add_child(village)
+
+
+## Уже поставлена чужая деревня ближе 25 м к точке (px, pz)?
+func _too_close(parent: Node, px: float, pz: float) -> bool:
+	if parent == null:
+		return false
+	for node in parent.get_children():
+		if not (node is Node3D) or not node.is_in_group("foreign_village"):
+			continue
+		var p: Vector3 = (node as Node3D).global_position
+		if Vector2(p.x - px, p.z - pz).length() < 25.0:
+			return true
+	return false
 
 
 # ---------------------------------------------------------------- Вопросы
@@ -234,7 +332,6 @@ func _on_game_loaded(_slot: int) -> void:
 	if ColonyManager != null:
 		center = ColonyManager.get_center()
 	spawn_all(center)
-	load_save_data(data)
 
 
 # ---------------------------------------------------------------- Сохранение
@@ -248,7 +345,7 @@ func get_save_data() -> Dictionary:
 	var rep: Dictionary = {}
 	if Economy != null:
 		rep = Economy.get_reputation_data()
-	return {"villages": villages, "reputation": rep, "last_day": _last_day, "last_trade_day": last_trade_day}
+	return {"villages": villages, "reputation": rep, "last_day": _last_day, "last_trade_day": last_trade_day, "regions": _regions.keys().map(func(r): return [r.x, r.y])}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -270,7 +367,19 @@ func load_save_data(data: Dictionary) -> void:
 	_last_day = int(data.get("last_day", _last_day))
 	last_trade_day = maxi(0, int(data.get("last_trade_day", 0)))
 	_trade_pairs.clear()
-	print("ForeignVillages: загружено деревень: %d" % get_all().size())
+	for id in data.get("villages", {}).keys():
+		if not String(id).begins_with(REGION_ID_PREFIX):
+			continue
+		var parts: PackedStringArray = String(id).split("_")
+		if parts.size() < 4:
+			continue
+		var region := Vector2i(int(parts[1]), int(parts[2]))
+		_ensure_region(region)
+		var v = get_village(id)
+		if v != null and v.has_method("load_save_data"):
+			var raw_saved: Variant = data["villages"][id]
+			if raw_saved is Dictionary:
+				v.load_save_data(raw_saved)
 
 
 ## Новый мир: убрать чужие деревни и жителей, обнулить репутацию.
@@ -287,5 +396,6 @@ func reset_for_new_world() -> void:
 	last_trade_day = 0
 	_trade_pairs.clear()
 	_spawned = false
+	_regions.clear()
 	if Economy != null:
 		Economy.set_reputation_data({})

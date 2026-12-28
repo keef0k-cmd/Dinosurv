@@ -3,6 +3,10 @@ extends Interactable
 ## Костёр. Строит модель, огонь, свет и коллизию сам.
 ## E — разжечь или подкинуть дров (тратит 1 древесину). Горит, пока есть топливо.
 
+const COOK_TIME: float = 6.0
+const COOK_STATION: String = "campfire"
+const COOK_EXTRA: Array = [&"herbal_tea"]
+
 @export var fuel_per_wood: float = 60.0
 @export var max_fuel: float = 300.0
 @export var burn_per_second: float = 1.0
@@ -12,6 +16,9 @@ extends Interactable
 
 var lit: bool = false
 var fuel: float = 0.0
+
+var _cook_queue: Array[StringName] = []
+var _cook_time: float = 0.0
 
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
@@ -34,6 +41,60 @@ func _process(delta: float) -> void:
 	if fuel <= 0.0:
 		lit = false
 		_update_visual()
+		return
+	_tick_cook(delta)
+
+
+func _tick_cook(delta: float) -> void:
+	var left: float = delta
+	while left > 0.0 and not _cook_queue.is_empty():
+		var need: float = maxf(COOK_TIME, 0.01) - _cook_time
+		var step: float = maxf(minf(left, need), 0.0)
+		_cook_time += step
+		left -= step
+		if _cook_time >= COOK_TIME - 0.0001:
+			_cook_time = 0.0
+			_deliver_cook(_cook_queue.pop_front())
+		else:
+			break
+
+
+func enqueue_cook(recipe_id: StringName, inventory, skills) -> String:
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	if rec.is_empty():
+		return "Рецепт не найден"
+	var st: String = RecipeDB.normalize_station(str(rec.get("station", "")))
+	if st != "kitchen" and not COOK_EXTRA.has(recipe_id):
+		return "Не та станция"
+	if not lit:
+		return "Костёр не горит"
+	var reason: String = RecipeDB.get_block_reason(recipe_id, inventory, skills, COOK_STATION)
+	if reason != "":
+		return reason
+	if inventory == null or not inventory.has_item(&"wood", 1):
+		return "Нужно дерево"
+	inventory.remove_item(&"wood", 1)
+	var inputs: Dictionary = rec.get("inputs", {})
+	for k in inputs.keys():
+		inventory.remove_item(StringName(str(k)), int(inputs[k]))
+	_cook_queue.append(recipe_id)
+	Events.notice.emit("На костёр: %s" % str(rec.get("name", str(recipe_id))))
+	return ""
+
+
+func _deliver_cook(recipe_id: StringName) -> void:
+	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
+	var out: Dictionary = rec.get("output", {})
+	var item_id := StringName(str(out.get("item", "")))
+	var cnt: int = int(out.get("count", 1))
+	var player = get_tree().get_first_node_in_group("player")
+	var inv = player.get("inventory") if player != null else null
+	if inv == null or item_id == &"":
+		Events.notice.emit("Готово, но некому отдать: %s" % str(rec.get("name", str(recipe_id))))
+		return
+	inv.add_item(item_id, cnt)
+	Events.recipe_crafted.emit(recipe_id, cnt)
+	Events.notice.emit("Готово: %s" % str(rec.get("name", str(recipe_id))))
 
 
 func is_lit() -> bool:
@@ -61,10 +122,10 @@ func get_interaction_prompt(actor: Node = null) -> String:
 		wood = actor.inventory.get_count(&"wood")
 	if wood > 0 and fuel < max_fuel:
 		if lit:
-			return "ПКМ — подкинуть дров: Костёр (дров в инвентаре: %d)" % wood
+			return "ПКМ — готовить / подкинуть дров: Костёр (дров в инвентаре: %d)" % wood
 		return "ПКМ — разжечь: Костёр (дров в инвентаре: %d)" % wood
 	if lit:
-		return "Костёр горит. Нужна древесина, чтобы поддерживать огонь"
+		return "ПКМ — готовить. Нужна древесина, чтобы поддерживать огонь"
 	return "Нужна древесина, чтобы разжечь костёр"
 
 
@@ -74,6 +135,11 @@ func _on_interact(actor: Node) -> void:
 	if can_sleep_here() and actor.is_in_group("player"):
 		_sleep_until_morning(actor)
 		return
+	if actor.is_in_group("player") and lit and fuel >= max_fuel * 0.25:
+		var menu: Node = get_tree().get_first_node_in_group("crafting_menu")
+		if menu != null and menu.has_method("open_at_station"):
+			menu.call("open_at_station", COOK_STATION, global_position, self)
+			return
 	if fuel >= max_fuel:
 		Events.action_failed.emit("Костёр уже полон")
 		return
@@ -135,10 +201,13 @@ func _update_sound() -> void:
 
 ## На выходе из дерева останавливаем петлю: иначе поток костра «висит» в памяти.
 func _exit_tree() -> void:
-	if _sound == null:
-		return
-	_sound.stop()
-	_sound.stream = null
+	if _sound != null:
+		_sound.stop()
+		_sound.stream = null
+		if _sound.is_inside_tree():
+			remove_child(_sound)
+		_sound.queue_free()
+		_sound = null
 
 
 func _make_material(color: Color) -> StandardMaterial3D:
@@ -232,10 +301,19 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"fuel": fuel, "lit": lit}
+	return {"fuel": fuel, "lit": lit, "cook": {"queue": _cook_queue.duplicate(), "time": _cook_time}}
 
 
 func load_save_data(data: Dictionary) -> void:
 	fuel = float(data.get("fuel", 0.0))
 	lit = bool(data.get("lit", false))
+	var d = data.get("cook")
+	if d is Dictionary:
+		_cook_queue.clear()
+		for q in d.get("queue", []):
+			var rid: StringName = StringName(str(q))
+			if not RecipeDB.get_recipe(rid).is_empty():
+				_cook_queue.append(rid)
+		var tv: Variant = d.get("time", 0.0)
+		_cook_time = clampf(float(tv) if (tv is float or tv is int) else 0.0, 0.0, COOK_TIME)
 	_update_visual()

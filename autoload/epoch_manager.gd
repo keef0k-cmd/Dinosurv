@@ -17,12 +17,15 @@ const DATA_PATH: String = "res://data/epochs/epochs_data.gd"
 
 var _epochs: Array = []
 var _current_index: int = 0
+var _loaded_from_save: bool = false
+var _saved_floor: int = -1
 
 
 func _ready() -> void:
 	_load_epochs()
 	Events.skill_level_changed.connect(_on_skill_level_changed)
 	Events.game_loaded.connect(_on_game_loaded)
+	Events.quest_completed.connect(_on_quest_completed)
 
 
 func _load_epochs() -> void:
@@ -183,7 +186,32 @@ func _requirements_met(epoch: Dictionary, skills) -> bool:
 			have = int(skills.get_level(StringName(String(key))))
 		if have < need:
 			return false
+	var rq: String = str(epoch.get("requires_quest", ""))
+	if rq != "" and not _quest_done(epoch):
+		return false
 	return true
+
+
+## Название задания для подсказки; если QuestManager не готов — сам id.
+func _quest_label(quest_id: String) -> String:
+	var qm = get_node_or_null("/root/QuestManager")
+	if qm != null:
+		var q: Dictionary = qm.get_quest(quest_id)
+		var qname: String = String(q.get("name", ""))
+		if qname != "":
+			return qname
+	return quest_id
+
+
+## Выполнено ли задание эпохи (requires_quest). Пустой id — условие не задано.
+func _quest_done(epoch: Dictionary) -> bool:
+	var rq: String = str(epoch.get("requires_quest", ""))
+	if rq == "":
+		return true
+	var qm = get_node_or_null("/root/QuestManager")
+	if qm == null:
+		return false
+	return bool(qm.is_completed(rq))
 
 
 ## Пересчитать эпоху по компоненту навыков. true — эпоха изменилась (сигнал уже послан).
@@ -191,6 +219,11 @@ func refresh_from_skills(skills) -> bool:
 	if _epochs.is_empty():
 		return false
 	var index: int = clampi(compute_index(skills), 0, _epochs.size() - 1)
+	if _saved_floor >= 0:
+		if index > _saved_floor:
+			_saved_floor = -1
+		else:
+			index = _saved_floor
 	if index == _current_index:
 		return false
 	_current_index = index
@@ -221,6 +254,7 @@ func force_epoch(epoch_id: String) -> bool:
 		return false
 	if index == _current_index:
 		return true
+	_saved_floor = -1
 	_current_index = index
 	var epoch: Dictionary = get_current_epoch()
 	Events.epoch_changed.emit(
@@ -231,8 +265,27 @@ func force_epoch(epoch_id: String) -> bool:
 	return true
 
 
+func get_save_data() -> Dictionary:
+	if _epochs.is_empty():
+		_load_epochs()
+	return {"index": _current_index, "id": get_current_id()}
+
+
+func load_save_data(data: Dictionary) -> void:
+	if data.is_empty():
+		return
+	if _epochs.is_empty():
+		_load_epochs()
+	var idx: int = int(data.get("index", 0))
+	_current_index = clampi(idx, 0, maxi(_epochs.size() - 1, 0))
+	_loaded_from_save = true
+	_saved_floor = _current_index
+
+
 func reset() -> void:
 	_current_index = 0
+	_loaded_from_save = false
+	_saved_floor = -1
 
 
 func _on_skill_level_changed(_skill_id: StringName, _level: int) -> void:
@@ -240,7 +293,16 @@ func _on_skill_level_changed(_skill_id: StringName, _level: int) -> void:
 	call_deferred("refresh_from_player")
 
 
+func _on_quest_completed(_quest_id: String) -> void:
+	call_deferred("refresh_from_player")
+
+
 func _on_game_loaded(_slot: int) -> void:
+	if _loaded_from_save:
+		_loaded_from_save = false
+		return
+	if _saved_floor < 0:
+		_saved_floor = clampi(_current_index, 0, maxi(_epochs.size() - 1, 0))
 	call_deferred("refresh_from_player")
 
 
@@ -249,8 +311,11 @@ func _on_game_loaded(_slot: int) -> void:
 ## Требования эпохи человеческим языком. skills — SkillComponent или null.
 func get_requirements_text(epoch: Dictionary, skills = null) -> String:
 	var req: Dictionary = epoch.get("requires", {})
+	var quest_note: String = ""
+	if not _quest_done(epoch):
+		quest_note = "Задание: %s" % _quest_label(str(epoch.get("requires_quest", "")))
 	if req.is_empty():
-		return "без условий"
+		return quest_note if quest_note != "" else "без условий"
 	var parts: Array[String] = []
 	for key in req.keys():
 		var skill_id: StringName = StringName(String(key))
@@ -260,7 +325,10 @@ func get_requirements_text(epoch: Dictionary, skills = null) -> String:
 			parts.append("%s ур. %d (есть %d)" % [SkillDB.get_skill_name(skill_id), need, have])
 		else:
 			parts.append("%s ур. %d" % [SkillDB.get_skill_name(skill_id), need])
-	return ", ".join(parts)
+	var text: String = ", ".join(parts)
+	if quest_note != "":
+		text += "; " + quest_note
+	return text
 
 
 ## Строка прогресса до следующей эпохи для HUD.
@@ -294,4 +362,12 @@ func get_missing_for_next(skills) -> Array:
 				"need": need,
 				"have": have,
 			})
+	if not _quest_done(next_epoch):
+		var rq: String = str(next_epoch.get("requires_quest", ""))
+		result.append({
+			"skill": "quest",
+			"name": _quest_label(rq),
+			"need": 1,
+			"have": 0,
+		})
 	return result

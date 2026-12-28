@@ -36,6 +36,7 @@ Economy="*res://autoload/economy.gd"
 SaveManager="*uid://ckbpl5un4lbcb"
 ForeignVillages="*res://autoload/foreign_villages.gd"
 Audio="*res://autoload/audio.gd"
+Weather="*res://autoload/weather.gd"
 
 [display]
 

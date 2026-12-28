@@ -17,11 +17,19 @@ var _need_titles: Dictionary = {}
 var _ui_refresh_timer: float = 0.0
 
 var _village_label: Label = null
+var _fps_label: Label = null
 
 var _quest_label: Label = null
 var _quest_refresh_timer: float = 0.0
 ## Тревога осады: «ОСАДА! Горит хижин: 2 — туши пожар (ПКМ)».
 var _siege_label: Label = null
+
+var _build_label: Label = null
+var _build_last_text: String = ""
+var _build_last_color: Color = Color(0, 0, 0, 0)
+var _build_last_visible: bool = false
+
+const BuildData := preload("res://data/build/build_data.gd")
 
 
 func _ready() -> void:
@@ -35,9 +43,78 @@ func _ready() -> void:
 	_build_message_label()
 	_build_needs_panel()
 	_build_village_panel()
+	_build_fps_label()
 	_build_quest_panel()
 	_build_siege_panel()
+	_build_build_panel()
 	call_deferred("_find_player")
+
+
+## Панель строительства: название элемента, стоимость и подсказки. Видна только в режиме строительства.
+func _build_build_panel() -> void:
+	_build_label = Label.new()
+	_build_label.anchor_left = 0.5
+	_build_label.anchor_right = 0.5
+	_build_label.anchor_top = 1.0
+	_build_label.anchor_bottom = 1.0
+	_build_label.offset_left = -420.0
+	_build_label.offset_right = 420.0
+	_build_label.offset_top = -150.0
+	_build_label.offset_bottom = -90.0
+	_build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_build_label.add_theme_font_size_override("font_size", 18)
+	_build_label.add_theme_constant_override("outline_size", 5)
+	_build_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_build_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.88))
+	_build_label.text = ""
+	_build_label.visible = false
+	add_child(_build_label)
+
+
+func _update_build_ui() -> void:
+	if _build_label == null:
+		return
+	var player: Node = _player
+	if player == null or not is_instance_valid(player):
+		player = get_tree().get_first_node_in_group("player")
+	if player == null or not player.has_method("is_build_mode") or not bool(player.call("is_build_mode")):
+		_apply_build_label("", _build_last_color, false)
+		return
+	var manager: BuildManager = get_tree().get_first_node_in_group("build_manager") as BuildManager
+	if manager == null:
+		_apply_build_label("", _build_last_color, false)
+		return
+	var element: Dictionary = BuildData.get_element(manager.active_id())
+	if element.is_empty():
+		_apply_build_label("", _build_last_color, false)
+		return
+	var text: String = "Строительство: %s — %s\nЛКМ — повернуть · ПКМ — поставить · X — снести · колесо — элемент · 1–9 — выбор · Esc — выход" % [
+		String(element.get("title", "")), BuildData.cost_text(element)
+	]
+	var pal: Dictionary = UiTheme.palette()
+	var valid: bool = manager.is_preview_valid()
+	var color: Color = Color(pal["font"])
+	if not valid:
+		var reason: String = manager.last_reason()
+		if reason != "":
+			text += "\n⛔ " + reason
+		color = Color(1.0, 0.55, 0.45) if bool(pal["dark_fix"]) else Color(0.72, 0.22, 0.16)
+	_apply_build_label(text, color, true)
+
+
+func _apply_build_label(text: String, color: Color, shown: bool) -> void:
+	if _build_label == null:
+		return
+	if shown:
+		if text != _build_last_text:
+			_build_last_text = text
+			_build_label.text = text
+		if color != _build_last_color:
+			_build_last_color = color
+			_build_label.add_theme_color_override("font_color", color)
+	if shown != _build_last_visible:
+		_build_last_visible = shown
+		_build_label.visible = shown
 
 
 ## Тревожная строка осады: видна только когда идёт осада (дикари жгут деревню).
@@ -93,6 +170,30 @@ func _build_village_panel() -> void:
 	_village_label.modulate = Color(0.9, 0.93, 0.88)
 	_village_label.text = ""
 	add_child(_village_label)
+
+
+## Счётчик FPS в правом верхнем углу, под строкой деревни. Всегда чёрный, темами не красится.
+func _build_fps_label() -> void:
+	_fps_label = Label.new()
+	_fps_label.anchor_left = 1.0
+	_fps_label.anchor_right = 1.0
+	_fps_label.offset_left = -160.0
+	_fps_label.offset_right = -20.0
+	_fps_label.offset_top = 42.0
+	_fps_label.offset_bottom = 66.0
+	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_fps_label.add_theme_font_size_override("font_size", 14)
+	_fps_label.add_theme_constant_override("outline_size", 4)
+	_fps_label.add_theme_color_override("font_outline_color", Color(0.9, 0.93, 0.88))
+	_fps_label.add_theme_color_override("font_color", Color(0.0, 0.0, 0.0))
+	_fps_label.text = ""
+	add_child(_fps_label)
+
+
+func _update_fps_ui() -> void:
+	if _fps_label == null:
+		return
+	_fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
 
 
 ## Подсказка по текущему заданию: что делать прямо сейчас. Слева, под полосками.
@@ -155,6 +256,8 @@ func _update_village_ui() -> void:
 			_village_label.text += "  ·  ПОДЖОГ: %d" % burning
 	if WorldClock != null:
 		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
+	if Weather != null:
+		_village_label.text += "  ·  %s" % Weather.get_text()
 
 
 func _build_message_label() -> void:
@@ -247,6 +350,9 @@ func apply_theme() -> void:
 	_tint_hud_label(_siege_label, pal, night)
 	_tint_hud_label(_message_label, pal, night)
 	_tint_hud_label(prompt_label, pal, night)
+	_build_last_text = ""
+	_build_last_color = Color(0, 0, 0, 0)
+	_tint_hud_label(_build_label, pal, night)
 
 
 func _tint_hud_label(label: Label, pal: Dictionary, night: bool) -> void:
@@ -276,12 +382,14 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
 	_update_needs_ui()
+	_update_build_ui()
 	_ui_refresh_timer -= delta
 	if _ui_refresh_timer <= 0.0:
 		_ui_refresh_timer = 0.25
 		_update_village_ui()
 		_update_quest_ui()
 		_update_siege_ui()
+		_update_fps_ui()
 
 
 func _update_needs_ui() -> void:

@@ -222,12 +222,25 @@ func _spawn_friend() -> void:
 		origin = (player as Node3D).global_position
 	# Случайное направление, но не в море: держимся в 320 м от центра континента.
 	var pos: Vector3 = origin
+	var px: float = origin.x
+	var pz: float = origin.z
+	var accepted: bool = false
 	for attempt in range(24):
 		var ang: float = randf() * TAU
 		var dist: float = randf_range(friend_spawn_min, friend_spawn_max)
-		pos = origin + Vector3(cos(ang) * dist, 0.0, sin(ang) * dist)
-		if Vector2(pos.x, pos.z).length() < 320.0:
+		px = origin.x + cos(ang) * dist
+		pz = origin.z + sin(ang) * dist
+		# Ровная и сухая площадка: иначе друг встанет на склоне или у воды.
+		if not Terrain.is_flat(px, pz, 8.0):
+			continue
+		if Vector2(px, pz).length() < 320.0:
+			accepted = true
 			break
+	if accepted:
+		pos = Vector3(px, Terrain.height_at(px, pz), pz)
+	else:
+		var spot: Vector3 = Terrain.find_flat_spot(px, pz, 8.0)
+		pos = spot if spot.is_finite() else Vector3(px, Terrain.height_at(px, pz), pz)
 	var npc: Npc = packed.instantiate() as Npc
 	if npc == null:
 		return
@@ -369,7 +382,8 @@ func _on_campfire_lit(campfire: Node) -> void:
 ## Первый огонь колонии: деревня встаёт на месте костра, жители возвращаются.
 func _raise_colony(fire_pos: Vector3, campfire: Node) -> void:
 	_stage = Stage.COLONY
-	var center: Vector3 = Vector3(fire_pos.x, 0.0, fire_pos.z)
+	var spot: Vector3 = Terrain.find_flat_spot(fire_pos.x, fire_pos.z, 12.0, 1.0, 12.0)
+	var center: Vector3 = spot if spot.is_finite() else Vector3(fire_pos.x, Terrain.height_at(fire_pos.x, fire_pos.z), fire_pos.z)
 	_center = center
 
 	# Костёр игрока становится сердцем колонии — его заменяет костёр деревни.
@@ -379,18 +393,20 @@ func _raise_colony(fire_pos: Vector3, campfire: Node) -> void:
 			parent.remove_child(campfire)
 		campfire.queue_free()
 
-	_clear_generated_around(center, clear_trees_radius)
-
 	# Деревня встаёт на новом месте.
 	if _dormant_village != null and is_instance_valid(_dormant_village):
 		var village: Node3D = _dormant_village
 		village.remove_from_group("keep_clear")
 		village.global_position = center
+		if village.has_method("refresh_ground_heights"):
+			village.call("refresh_ground_heights")
 		village.visible = true
 		village.process_mode = Node.PROCESS_MODE_INHERIT
 		village.set("grow_with_epochs", true)
 		village.add_to_group("village")
 		village.add_to_group("keep_clear")
+
+	_clear_generated_around(center, clear_trees_radius)
 
 	# Возвращаем жителей вокруг деревни.
 	_return_npcs(center)
@@ -407,7 +423,7 @@ func _raise_colony(fire_pos: Vector3, campfire: Node) -> void:
 			if old_parent != null:
 				old_parent.remove_child(_friend)
 			npcs_root.add_child(_friend)
-			_friend.global_position = center + Vector3(2.4, 0.0, -2.0)
+			_friend.global_position = Vector3(center.x + 2.4, Terrain.height_at(center.x + 2.4, center.z - 2.0), center.z - 2.0)
 			_friend.add_to_group("village_resident")
 			if _friend.has_method("set_home"):
 				_friend.call("set_home", _friend.global_position)
@@ -473,9 +489,9 @@ func _return_npcs(center: Vector3) -> void:
 		node.add_to_group("npc")
 		node.add_to_group("npc_" + String(node.get("faction")))
 		node.add_to_group("keep_clear")
-		node.global_position = center + offset
+		node.global_position = Vector3(center.x + offset.x, Terrain.height_at(center.x + offset.x, center.z + offset.z), center.z + offset.z)
 		if node.has_method("set_home"):
-			node.call("set_home", center + offset)
+			node.call("set_home", node.global_position)
 	_dormant_npcs = []
 
 

@@ -324,6 +324,10 @@ func get_aim_point(plane_height: float = 0.0) -> Vector3:
 	var origin: Vector3 = _get_eye_position()
 	var dir: Vector3 = get_view_direction()
 
+	var hit: Vector3 = _ground_hit(origin, dir, max_aim_distance * 4.0)
+	if hit.is_finite():
+		return hit
+
 	if dir.y > -0.02:
 		# Смотрим в горизонт или вверх — прицела на земле нет.
 		var far: Vector3 = origin + dir * max_aim_distance
@@ -355,6 +359,9 @@ func get_eye_position() -> Vector3:
 func _aim_from_screen(screen_pos: Vector2, plane_height: float) -> Vector3:
 	var origin: Vector3 = camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = camera.project_ray_normal(screen_pos)
+	var hit: Vector3 = _ground_hit(origin, dir, max_aim_distance * 4.0)
+	if hit.is_finite():
+		return hit
 	if dir.y > -0.001:
 		return _fallback_aim_point(plane_height)
 	var t: float = (plane_height - origin.y) / dir.y
@@ -366,6 +373,33 @@ func _aim_from_screen(screen_pos: Vector2, plane_height: float) -> Vector3:
 func _fallback_aim_point(plane_height: float) -> Vector3:
 	var point: Vector3 = _get_eye_position() + get_flat_forward() * max_aim_distance
 	return Vector3(point.x, plane_height, point.z)
+
+
+func _ground_hit(origin: Vector3, dir: Vector3, max_dist: float) -> Vector3:
+	if dir.y >= -0.01:
+		return Vector3.INF
+	if origin.y <= Terrain.height_at(origin.x, origin.z):
+		return Vector3.INF
+	var step: float = 0.25
+	var prev: float = 0.0
+	var s: float = 0.0
+	while s <= max_dist:
+		var p: Vector3 = origin + dir * s
+		if p.y <= Terrain.height_at(p.x, p.z):
+			var lo: float = prev
+			var hi: float = s
+			for i in 4:
+				var mid: float = (lo + hi) * 0.5
+				var q: Vector3 = origin + dir * mid
+				if q.y <= Terrain.height_at(q.x, q.z):
+					hi = mid
+				else:
+					lo = mid
+			var hit: Vector3 = origin + dir * hi
+			return Vector3(hit.x, Terrain.height_at(hit.x, hit.z), hit.z)
+		prev = s
+		s += step
+	return Vector3.INF
 
 
 func get_direction_to_aim(from_position: Vector3) -> Vector3:
@@ -426,4 +460,4 @@ func _update_aim_marker() -> void:
 	if not needed:
 		return
 	var point: Vector3 = get_aim_point()
-	_aim_marker.global_position = Vector3(point.x, 0.03, point.z)
+	_aim_marker.global_position = Vector3(point.x, maxf(0.03, Terrain.height_at(point.x, point.z) + 0.03), point.z)

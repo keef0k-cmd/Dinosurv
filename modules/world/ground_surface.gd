@@ -1,15 +1,9 @@
 class_name GroundSurface
 extends Node
 ## Подключает готовые текстуры земли, песка и моря (см. SurfaceTextures).
-##
-## Файлы лежат в res://assets/textures/ (имена — в README.txt рядом):
-##   grass_albedo.jpg + grass_normal.jpg — трава
-##   sand_albedo.jpg  + sand_normal.jpg  — песок
-##   sea_albedo.jpg   + sea_normal.jpg   — море (пока нет файла — остаётся цвет)
-## Если файла нет — остаётся обычный цвет из main.tscn. Код менять не нужно.
-##
-## Текстура повторяется по всей поверхности (tile), поэтому картинка должна
-## быть бесшовной: её края должны стыковаться друг с другом.
+## У Terrain/TerrainMesh свои биом-материалы — GroundSurface их не перезаписывает,
+## а пишет в лог «у меша свои материалы, пропуск». Sea и пустой beach_mesh_path
+## не трогаются; если файла текстуры нет, остаётся прежний цвет материала.
 
 @export var ground_key: String = "grass"
 ## Текстура травы повторяется по разу на ~7.3 м (континент 390 м → 107 повторов).
@@ -25,8 +19,8 @@ extends Node
 @export var normal_strength: float = 0.8
 
 # Пути от родителя (World) к мешам поверхностей.
-@export var ground_mesh_path: String = "Ground/GroundMesh"
-@export var beach_mesh_path: String = "Beach/BeachMesh"
+@export var ground_mesh_path: String = ""
+@export var beach_mesh_path: String = ""
 @export var sea_mesh_path: String = "Sea"
 
 
@@ -62,8 +56,16 @@ func load_texture(base_name: String) -> Texture2D:
 
 
 func _apply_mesh(relative_path: String, key: String, tile: float, tint: Color = Color(1.0, 1.0, 1.0)) -> bool:
+	if not SurfaceTextures.has_surface(key):
+		return false
+	if relative_path.is_empty():
+		return false
 	var mesh_node: MeshInstance3D = _find_mesh(relative_path)
 	if mesh_node == null or mesh_node.mesh == null:
+		return false
+	if _already_textured(mesh_node.mesh):
+		mesh_node.material_override = null
+		print("GroundSurface: у меша свои материалы, пропуск")
 		return false
 	# Материал копируем, чтобы не менять общий sub_resource у всех, кто им пользуется.
 	var source: Material = mesh_node.mesh.surface_get_material(0)
@@ -79,6 +81,16 @@ func _apply_mesh(relative_path: String, key: String, tile: float, tint: Color = 
 	mesh_node.material_override = null
 	print("GroundSurface: текстура %s подключена" % key)
 	return true
+
+
+func _already_textured(mesh: ArrayMesh) -> bool:
+	if mesh.get_surface_count() > 1:
+		return true
+	if mesh.get_surface_count() == 1:
+		var mat: Material = mesh.surface_get_material(0)
+		if mat is StandardMaterial3D:
+			return (mat as StandardMaterial3D).albedo_texture != null
+	return false
 
 
 func _find_mesh(relative_path: String) -> MeshInstance3D:

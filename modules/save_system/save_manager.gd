@@ -15,16 +15,20 @@ signal loaded(slot: int)
 signal save_failed(slot: int, reason: String)
 signal load_failed(slot: int, reason: String)
 
-const SAVE_VERSION: int = 1
+const SAVE_VERSION: int = 2
 const SAVE_DIR: String = "user://saves"
 const DEFAULT_SLOT: int = 1
+const SLOT_COUNT: int = 3
+const AUTOSAVE_INTERVAL: float = 300.0
 const DYNAMIC_META: String = "origin_dynamic"
 const SCENE_META: String = "origin_scene_path"
-const COMPONENT_NAMES: Array = ["inventory", "skills", "needs"]
+const COMPONENT_NAMES: Array = ["inventory", "skills", "needs", "effects"]
 
 ## Последний загруженный раздел «колония» — из него ColonyManager восстанавливает этап.
 var _last_colony_data: Dictionary = {}
 var _last_foreign_data: Dictionary = {}
+var _current_slot: int = DEFAULT_SLOT
+var _autosave_elapsed: float = 0.0
 
 func get_last_colony_data() -> Dictionary:
 	return _last_colony_data
@@ -35,10 +39,45 @@ func get_last_foreign_data() -> Dictionary:
 	return _last_foreign_data
 
 
+func get_current_slot() -> int:
+	return _current_slot
+
+
 func _ready() -> void:
 	Events.request_save.connect(_on_request_save)
 	Events.request_load.connect(_on_request_load)
+	Events.player_slept.connect(_on_player_slept)
+	set_process(true)
 	print("SaveManager: готов. F6 — сохранить, F9 — загрузить")
+
+
+func _process(delta: float) -> void:
+	_autosave_elapsed += delta
+	if _autosave_elapsed >= AUTOSAVE_INTERVAL:
+		_autosave_elapsed = 0.0
+		_try_autosave()
+
+
+func _on_player_slept(_hours: int = 0) -> void:
+	_try_autosave()
+
+
+func autosave_now() -> void:
+	_try_autosave()
+
+
+func _try_autosave() -> void:
+	if get_tree() == null:
+		return
+	if get_tree().get_first_node_in_group("player") == null:
+		return
+	var mm: Node = get_tree().get_first_node_in_group("main_menu")
+	if mm != null and (mm as CanvasLayer).visible:
+		return
+	if get_tree().get_first_node_in_group("terrain") == null:
+		return
+	if save_game(_current_slot):
+		_autosave_elapsed = 0.0
 
 
 # ---------------------------------------------------------------- Ввод
@@ -47,12 +86,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _is_ui_mode():
 		return
 	if InputMap.has_action("quick_save") and event.is_action_pressed("quick_save"):
-		save_game(DEFAULT_SLOT)
+		save_game(_current_slot)
 		get_viewport().set_input_as_handled()
 		return
 	if InputMap.has_action("quick_load") and event.is_action_pressed("quick_load"):
 		# Загрузку откладываем на следующий кадр, чтобы не менять сцену внутри обработки ввода.
-		call_deferred("_deferred_load", DEFAULT_SLOT)
+		call_deferred("_deferred_load", _current_slot)
 		get_viewport().set_input_as_handled()
 		return
 
@@ -111,10 +150,11 @@ func get_slot_info(slot: int = DEFAULT_SLOT) -> Dictionary:
 		return {"exists": true, "valid": false}
 
 	var payload: Dictionary = parsed
+	var version: int = int(payload.get("version", 0))
 	return {
 		"exists": true,
-		"valid": true,
-		"version": int(payload.get("version", 0)),
+		"valid": version <= SAVE_VERSION,
+		"version": version,
 		"saved_at": String(payload.get("saved_at", "")),
 		"unix": float(payload.get("unix", 0.0)),
 	}
@@ -123,6 +163,7 @@ func get_slot_info(slot: int = DEFAULT_SLOT) -> Dictionary:
 # ---------------------------------------------------------------- Сохранение
 
 func save_game(slot: int = DEFAULT_SLOT) -> bool:
+	slot = clampi(slot, 1, SLOT_COUNT)
 	if not _ensure_dir():
 		_fail_save(slot, "Не удалось создать папку сохранений")
 		return false
@@ -143,6 +184,12 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		"player_components": {},
 		"static_nodes": {},
 		"dynamic_nodes": [],
+		"world": {
+			"name": WorldGenConfig.world_name,
+			"type": WorldGenConfig.world_type,
+			"seed": Terrain.world_seed,
+			"spawn": [Terrain.spawn_center.x, Terrain.spawn_center.z],
+		},
 	}
 
 	# --- Задания: что взято, что сдано, прогресс условий ---
@@ -164,6 +211,12 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	# --- Чужие деревни и репутация у них ---
 	if ForeignVillages != null and ForeignVillages.has_method("get_save_data"):
 		payload["foreign_villages"] = ForeignVillages.call("get_save_data")
+
+	# --- Эпоха и тема интерфейса ---
+	if EpochManager != null and EpochManager.has_method("get_save_data"):
+		payload["epoch"] = EpochManager.call("get_save_data")
+	if UiTheme.current != "":
+		payload["ui"] = {"theme": UiTheme.current}
 
 	# --- Игрок и его компоненты ---
 	if player != null and is_instance_valid(player):
@@ -189,6 +242,10 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		if not is_instance_valid(node):
 			continue
 		if node == player:
+			continue
+		if node.has_meta("origin_build_managed"):
+			continue
+		if node.has_meta("origin_chunk"):
 			continue
 		if not node.has_method("get_save_data"):
 			continue
@@ -231,6 +288,8 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	file.store_string(text)
 	file.close()
 
+	_current_slot = slot
+	_autosave_elapsed = 0.0
 	Events.game_saved.emit(slot)
 	saved.emit(slot)
 	Events.notice.emit("Игра сохранена (слот %d) — объектов в мире: %d" % [
@@ -243,6 +302,7 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 # ---------------------------------------------------------------- Загрузка
 
 func load_game(slot: int = DEFAULT_SLOT) -> bool:
+	slot = clampi(slot, 1, SLOT_COUNT)
 	var path: String = get_save_path(slot)
 	if not FileAccess.file_exists(path):
 		_fail_load(slot, "Сохранение не найдено")
@@ -271,10 +331,30 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 		_fail_load(slot, "Нет активной сцены")
 		return false
 
+	# 0) Мир: сид, точка спавна, имя и тип (старый сейв без раздела → значения по умолчанию).
+	var w: Variant = payload.get("world", null)
+	var w_seed: int = WorldGenConfig.DEFAULT_SEED
+	var w_spawn: Vector3 = Vector3.ZERO
+	WorldGenConfig.world_name = "Новый мир"
+	WorldGenConfig.world_type = "standard"
+	if w is Dictionary:
+		var wd: Dictionary = w
+		w_seed = int(wd.get("seed", WorldGenConfig.DEFAULT_SEED))
+		if w_seed <= 0:
+			w_seed = WorldGenConfig.DEFAULT_SEED
+		var arr: Variant = wd.get("spawn", null)
+		if arr is Array and (arr as Array).size() >= 2:
+			w_spawn = Vector3(float(arr[0]), 0.0, float(arr[1]))
+		WorldGenConfig.world_name = str(wd.get("name", "Новый мир"))
+		var t: String = str(wd.get("type", "standard"))
+		WorldGenConfig.world_type = t if WorldGenConfig.WORLD_TYPES.has(t) else "standard"
+	if w_seed != Terrain.world_seed or w_spawn != Terrain.spawn_center:
+		Terrain.set_world(w_seed, w_spawn)
+
 	# 1) Удаляем ранее поставленные (динамические) объекты.
 	var to_remove: Array = []
 	for node in get_tree().get_nodes_in_group("saveable"):
-		if is_instance_valid(node) and node.has_meta(DYNAMIC_META):
+		if is_instance_valid(node) and node.has_meta(DYNAMIC_META) and not node.has_meta("origin_build_managed") and not node.has_meta("origin_chunk"):
 			to_remove.append(node)
 	for node in to_remove:
 		if not is_instance_valid(node):
@@ -365,6 +445,22 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 	if ForeignVillages != null and ForeignVillages.has_method("load_save_data") and not _last_foreign_data.is_empty():
 		ForeignVillages.call("load_save_data", _last_foreign_data)
 
+	# 3.6) Эпоха и тема интерфейса (старый сейв без разделов → пропускаем).
+	var epoch_data: Variant = payload.get("epoch", null)
+	if epoch_data is Dictionary:
+		EpochManager.load_save_data(epoch_data)
+	var ui_cfg: Variant = payload.get("ui", null)
+	if ui_cfg is Dictionary and (ui_cfg as Dictionary).has("theme"):
+		var th: String = str(ui_cfg["theme"])
+		if UiTheme.THEMES.has(th):
+			UiTheme.set_theme(th)
+			var cfg: ConfigFile = ConfigFile.new()
+			cfg.load(UiTheme.SETTINGS_PATH)
+			cfg.set_value(UiTheme.SETTINGS_SECTION, UiTheme.SETTINGS_KEY, UiTheme.current)
+			cfg.save(UiTheme.SETTINGS_PATH)
+	if UiTheme.current != "":
+		UiTheme.reapply_all(get_tree().root)
+
 	# 4) Восстанавливаем игрока: сначала компоненты, потом позицию.
 	var player: Node = get_tree().get_first_node_in_group("player")
 	if player != null and is_instance_valid(player):
@@ -386,6 +482,7 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 		if player is CharacterBody3D:
 			(player as CharacterBody3D).velocity = Vector3.ZERO
 
+	_current_slot = slot
 	Events.game_loaded.emit(slot)
 	loaded.emit(slot)
 	Events.notice.emit("Игра загружена (слот %d) — объектов восстановлено: %d" % [
