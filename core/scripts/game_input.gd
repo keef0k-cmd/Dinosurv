@@ -9,6 +9,7 @@ static func ensure_defaults() -> void:
 	_ensure(&"move_left")
 	_ensure(&"move_right")
 	_ensure(&"jump")
+	_ensure(&"dive")
 	_ensure(&"sprint")
 	_ensure(&"interact")
 	_ensure(&"attack")
@@ -21,6 +22,8 @@ static func ensure_defaults() -> void:
 	_ensure(&"quests")
 	_ensure(&"quick_save")
 	_ensure(&"quick_load")
+	_ensure(&"repair")
+	_ensure(&"help")
 
 	# Движение
 	_add_key(&"move_up", KEY_W)
@@ -38,12 +41,15 @@ static func ensure_defaults() -> void:
 	_add_key(&"craft_hit", KEY_SPACE)
 	_add_key(&"jump", KEY_SPACE)
 	_add_key(&"sprint", KEY_SHIFT)
+	_add_key(&"dive", KEY_CTRL)
 	_add_key(&"eat", KEY_F)
 	_add_key(&"build", KEY_B)
 	_add_key(&"skills", KEY_H)
 	_add_key(&"quests", KEY_J)
 	_add_key(&"quick_save", KEY_F6)
 	_add_key(&"quick_load", KEY_F9)
+	_add_key(&"repair", KEY_R)
+	_add_key(&"help", KEY_F1)
 
 	# ПКМ — универсальное взаимодействие.
 	_remove_key(&"interact", KEY_E)

@@ -3,10 +3,13 @@ extends Interactable
 ## Костёр. Строит модель, огонь, свет и коллизию сам.
 ## E — разжечь или подкинуть дров (тратит 1 древесину). Горит, пока есть топливо.
 
+const BuildData := preload("res://data/build/build_data.gd")
 const CookingData = preload("res://data/crafting/cooking_data.gd")
+const RepairHelper = preload("res://core/scripts/repair_helper.gd")
 const COOK_TIME: float = CookingData.COOK_TIME
 const COOK_STATION: String = CookingData.COOK_STATION
 const COOK_EXTRA: Array = CookingData.COOK_EXTRA
+const FUEL_ITEM: StringName = &"wood"
 
 @export var fuel_per_wood: float = 60.0
 @export var max_fuel: float = 300.0
@@ -17,11 +20,15 @@ const COOK_EXTRA: Array = CookingData.COOK_EXTRA
 
 var lit: bool = false
 var fuel: float = 0.0
+var hp: float = 0.0
+var max_hp: float = 0.0
 
 var _cook_queue: Array[StringName] = []
 var _cook_time: float = 0.0
 
-var _flame: MeshInstance3D = null
+var _visual: Node3D = null
+var _mats: Array = []
+var _flame: Node3D = null
 var _light: OmniLight3D = null
 var _sound: AudioStreamPlayer3D = null
 
@@ -31,8 +38,86 @@ func _ready() -> void:
 		display_name = "Костёр"
 	super._ready()
 	add_to_group("campfire")
+	add_to_group("build_piece")
+	var element: Dictionary = BuildData.get_element(&"campfire")
+	if not element.is_empty():
+		hp = float(element.get("hp", 0.0))
+		max_hp = hp
 	_build_visual()
 	_update_visual()
+	_collect_mats()
+	_apply_damage_visual()
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if amount <= 0.0 or hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	_apply_damage_visual()
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp) if max_hp > 0.0 else maxf(0.0, value)
+	_apply_damage_visual()
+
+
+func repair(actor: Node = null) -> void:
+	var element: Dictionary = BuildData.get_element(&"campfire")
+	var cost: Dictionary = element.get("cost", {})
+	var new_hp: float = RepairHelper.try_repair(actor, cost, hp, max_hp)
+	if new_hp >= 0.0:
+		set_hp(new_hp)
+		Events.interact_target_changed.emit(self)
+
+
+func _collect_mats() -> void:
+	_mats.clear()
+	if _visual == null:
+		return
+	_collect_mesh_mats(_visual)
+
+
+func _collect_mesh_mats(node: Node) -> void:
+	if _flame != null and (node == _flame or _flame.is_ancestor_of(node)):
+		return
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		for i in range(mi.mesh.get_surface_count()):
+			var mat: StandardMaterial3D = mi.get_surface_override_material(i) as StandardMaterial3D
+			if mat != null:
+				_mats.append({"mat": mat, "color": mat.albedo_color})
+	for child in node.get_children():
+		_collect_mesh_mats(child)
+
+
+func _apply_damage_visual() -> void:
+	if _mats.is_empty():
+		return
+	var ratio: float = clampf(hp / max_hp, 0.0, 1.0) if max_hp > 0.0 else 1.0
+	var k: float = 0.64 + 0.36 * ratio
+	for entry in _mats:
+		var mat: StandardMaterial3D = entry["mat"] as StandardMaterial3D
+		var c: Color = entry["color"] as Color
+		mat.albedo_color = Color(c.r * k, c.g * k, c.b * k, c.a)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
 
 
 func _process(delta: float) -> void:
@@ -72,9 +157,9 @@ func enqueue_cook(recipe_id: StringName, inventory, skills) -> String:
 	var reason: String = RecipeDB.get_block_reason(recipe_id, inventory, skills, COOK_STATION)
 	if reason != "":
 		return reason
-	if inventory == null or not inventory.has_item(&"wood", 1):
+	if inventory == null or not inventory.has_item(FUEL_ITEM, 1):
 		return "Нужно дерево"
-	inventory.remove_item(&"wood", 1)
+	inventory.remove_item(FUEL_ITEM, 1)
 	var inputs: Dictionary = rec.get("inputs", {})
 	for k in inputs.keys():
 		inventory.remove_item(StringName(str(k)), int(inputs[k]))
@@ -109,31 +194,41 @@ func get_heat_radius() -> float:
 func get_interaction_prompt(actor: Node = null) -> String:
 	var wood: int = 0
 	if actor != null and actor.inventory != null:
-		wood = actor.inventory.get_count(&"wood")
-	if wood > 0 and fuel < max_fuel:
-		if lit:
-			return "ПКМ — готовить / подкинуть дров: Костёр (дров в инвентаре: %d)" % wood
-		return "ПКМ — разжечь: Костёр (дров в инвентаре: %d)" % wood
+		wood = actor.inventory.get_count(FUEL_ITEM)
+	var element: Dictionary = BuildData.get_element(&"campfire")
+	var hint: String = RepairHelper.hint(hp, max_hp, element.get("cost", {}))
 	if lit:
-		return "ПКМ — готовить. Нужна древесина, чтобы поддерживать огонь"
-	return "Нужна древесина, чтобы разжечь костёр"
+		if wood > 0 and fuel < max_fuel:
+			return "ПКМ — жарка; с дровами в руке ПКМ — подкинуть дров: Костёр (дров в инвентаре: %d)%s" % [wood, hint]
+		return "ПКМ — жарка; с дровами в руке ПКМ — подкинуть дров: Костёр (нужна древесина)%s" % hint
+	if wood > 0 and fuel < max_fuel:
+		return "ПКМ — жарка; с дровами в руке ПКМ — разжечь: Костёр (дров в инвентаре: %d)%s" % [wood, hint]
+	return "ПКМ — жарка; с дровами в руке ПКМ — разжечь: Костёр (нужна древесина)%s" % hint
 
 
 func _on_interact(actor: Node) -> void:
 	if actor == null or actor.inventory == null:
 		return
-	if actor.is_in_group("player") and lit and fuel >= max_fuel * 0.25:
-		var menu: Node = get_tree().get_first_node_in_group("crafting_menu")
-		if menu != null and menu.has_method("open_at_station"):
-			menu.call("open_at_station", COOK_STATION, global_position, self)
-			return
+	var add_fuel: bool = true
+	if actor.is_in_group("player"):
+		var sel: String = ""
+		if actor.has_method("get_selected_item_id"):
+			sel = str(actor.call("get_selected_item_id"))
+		add_fuel = Input.is_key_pressed(KEY_SHIFT) or sel == str(FUEL_ITEM)
+		if not add_fuel:
+			var menu: Node = get_tree().get_first_node_in_group("crafting_menu")
+			if menu != null and menu.has_method("open_at_station"):
+				menu.call("open_at_station", COOK_STATION, global_position, self)
+				return
+	if not add_fuel:
+		return
 	if fuel >= max_fuel:
 		Events.action_failed.emit("Костёр уже полон")
 		return
-	if not actor.inventory.has_item(&"wood", 1):
+	if not actor.inventory.has_item(FUEL_ITEM, 1):
 		Events.action_failed.emit("Нужна древесина для костра")
 		return
-	actor.inventory.remove_item(&"wood", 1)
+	actor.inventory.remove_item(FUEL_ITEM, 1)
 	fuel = minf(max_fuel, fuel + fuel_per_wood)
 	if not lit:
 		lit = true
@@ -177,65 +272,98 @@ func _exit_tree() -> void:
 		_sound = null
 
 
-func _make_material(color: Color) -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	SurfaceTextures.make_matte(mat)
-	return mat
+const FIRE_MATS: Array[String] = ["FF5722", "FFCC88", "FFEB3B"]
+
+
+func _spawn_model() -> Node3D:
+	var model: Node3D = Node3D.new()
+	model.name = "CampfireModel"
+	var scene: PackedScene = load("res://assets/models/props/campfire.glb") as PackedScene
+	if scene == null:
+		return model
+	var src: Node3D = scene.instantiate() as Node3D
+	var mi_list: Array = src.find_children("*", "MeshInstance3D", true, false)
+	var am: ArrayMesh = null
+	if not mi_list.is_empty():
+		var first_mi: MeshInstance3D = mi_list[0] as MeshInstance3D
+		if first_mi != null:
+			am = first_mi.mesh as ArrayMesh
+	if am == null:
+		src.free()
+		return model
+	var body_mi: MeshInstance3D = MeshInstance3D.new()
+	body_mi.name = "CampfireBody"
+	var fire_mi: MeshInstance3D = MeshInstance3D.new()
+	fire_mi.name = "campfire"
+	fire_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var body_mesh: ArrayMesh = ArrayMesh.new()
+	var fire_mesh: ArrayMesh = ArrayMesh.new()
+	var pending: Array = []
+	for i in range(am.get_surface_count()):
+		var src_mat: StandardMaterial3D = am.surface_get_material(i) as StandardMaterial3D
+		if src_mat == null:
+			continue
+		var fire: bool = FIRE_MATS.has(src_mat.resource_name)
+		var target: ArrayMesh = fire_mesh if fire else body_mesh
+		var mat: StandardMaterial3D = src_mat.duplicate() as StandardMaterial3D
+		SurfaceTextures.make_matte(mat)
+		if fire:
+			mat.emission_enabled = true
+			mat.emission = Color("#FF7A1A")
+			mat.emission_energy_multiplier = 1.6
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		var si: int = target.get_surface_count()
+		target.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, am.surface_get_arrays(i))
+		pending.append([fire, si, mat])
+	body_mi.mesh = body_mesh
+	if fire_mesh.get_surface_count() > 0:
+		fire_mi.mesh = fire_mesh
+	else:
+		fire_mi.free()
+		fire_mi = null
+	for entry in pending:
+		var mi: MeshInstance3D = fire_mi if bool(entry[0]) else body_mi
+		if mi != null:
+			mi.set_surface_override_material(int(entry[1]), entry[2])
+	model.add_child(body_mi)
+	if fire_mi != null:
+		model.add_child(fire_mi)
+	src.free()
+	var b: Array = _model_bounds(model, Transform3D.IDENTITY, AABB(), false)
+	var box: AABB = b[0]
+	var width: float = maxf(box.size.x, box.size.z)
+	var k: float = 1.05 / width if width > 0.0 else 1.0
+	var center: Vector3 = box.position + box.size * 0.5
+	model.scale = Vector3.ONE * k
+	model.position = Vector3(-center.x * k, -box.position.y * k, -center.z * k)
+	return model
+
+
+func _model_bounds(node: Node, xf: Transform3D, acc: AABB, has: bool) -> Array:
+	var out_aabb: AABB = acc
+	var out_has: bool = has
+	if node is Node3D:
+		xf = xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var box: AABB = xf * (node as MeshInstance3D).get_aabb()
+		out_aabb = out_aabb.merge(box) if out_has else box
+		out_has = true
+	for child in node.get_children():
+		var r: Array = _model_bounds(child, xf, out_aabb, out_has)
+		out_aabb = r[0]
+		out_has = r[1]
+	return [out_aabb, out_has]
 
 
 func _build_visual() -> void:
 	var visual: Node3D = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
+	_visual = visual
 
-	var base: MeshInstance3D = MeshInstance3D.new()
-	var base_mesh: CylinderMesh = CylinderMesh.new()
-	base_mesh.top_radius = 0.62
-	base_mesh.bottom_radius = 0.75
-	base_mesh.height = 0.14
-	base_mesh.radial_segments = 10
-	base_mesh.rings = 1
-	base.mesh = base_mesh
-	base.material_override = _make_material(Color("#6E6E6E"))
-	base.position = Vector3(0.0, 0.07, 0.0)
-	visual.add_child(base)
-
-	var log_angles: Array = [20.0, 140.0, 260.0]
-	for i in range(log_angles.size()):
-		var log_mi: MeshInstance3D = MeshInstance3D.new()
-		var log_mesh: CylinderMesh = CylinderMesh.new()
-		log_mesh.top_radius = 0.08
-		log_mesh.bottom_radius = 0.08
-		log_mesh.height = 0.9
-		log_mesh.radial_segments = 6
-		log_mesh.rings = 1
-		log_mi.mesh = log_mesh
-		log_mi.material_override = _make_material(Color("#6B4423"))
-		var ang: float = deg_to_rad(float(log_angles[i]))
-		log_mi.position = Vector3(cos(ang) * 0.3, 0.34, sin(ang) * 0.3)
-		log_mi.rotation_degrees = Vector3(60.0, rad_to_deg(ang), 0.0)
-		visual.add_child(log_mi)
-
-	_flame = MeshInstance3D.new()
-	var flame_mesh: CylinderMesh = CylinderMesh.new()
-	flame_mesh.top_radius = 0.0
-	flame_mesh.bottom_radius = 0.22
-	flame_mesh.height = 0.6
-	flame_mesh.radial_segments = 8
-	flame_mesh.rings = 1
-	_flame.mesh = flame_mesh
-	var flame_mat: StandardMaterial3D = StandardMaterial3D.new()
-	flame_mat.albedo_color = Color("#FF9A3C")
-	flame_mat.emission_enabled = true
-	flame_mat.emission = Color("#FF7A1A")
-	flame_mat.emission_energy_multiplier = 2.2
-	SurfaceTextures.make_matte(flame_mat)
-	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flame.material_override = flame_mat
-	_flame.position = Vector3(0.0, 0.62, 0.0)
-	_flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	visual.add_child(_flame)
+	var model: Node3D = _spawn_model()
+	visual.add_child(model)
+	_flame = model.get_node_or_null("campfire") as Node3D
 
 	_light = OmniLight3D.new()
 	_light.position = Vector3(0.0, 0.9, 0.0)
@@ -268,7 +396,7 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"fuel": fuel, "lit": lit, "cook": {"queue": _cook_queue.duplicate(), "time": _cook_time}}
+	return {"fuel": fuel, "lit": lit, "hp": hp, "cook": {"queue": _cook_queue.duplicate(), "time": _cook_time}}
 
 
 func load_save_data(data: Dictionary) -> void:
@@ -283,4 +411,8 @@ func load_save_data(data: Dictionary) -> void:
 				_cook_queue.append(rid)
 		var tv: Variant = d.get("time", 0.0)
 		_cook_time = clampf(float(tv) if (tv is float or tv is int) else 0.0, 0.0, COOK_TIME)
+	if data.has("hp"):
+		var hp_raw: Variant = data.get("hp")
+		if hp_raw is float or hp_raw is int:
+			set_hp(float(hp_raw))
 	_update_visual()

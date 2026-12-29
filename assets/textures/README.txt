@@ -31,3 +31,7 @@
 
 Скачивать лучше в разрешении 512 или 1024 (1K), формат PNG или JPG.
 Если файла нет — поверхность остаётся просто окрашенной в цвет.
+Дополнение (CC0, 1K JPG; rough/ao, Poly Haven):
+  Poly Haven (CC0, 1K JPG): leafy_grass -> grass_rough/grass_ao, coast_sand_01 -> sand_rough/sand_ao,
+  brown_mud_03 -> dirt_rough/dirt_ao, mossy_rock -> stone_rough/stone_ao, bark_brown_01 -> bark_rough/bark_ao, snow_02 -> snow_rough/snow_ao.
+  decor_grass_01..03.png - OpenGameArt (CC0), "Stylized Grass and Bush Textures" (grassbrushcc001, grassbrushcc002, stylizedgrassandbush).

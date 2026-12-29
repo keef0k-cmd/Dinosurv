@@ -1,2 +1,1 @@
-Иконки предметов: PNG 64×64 с именем <id предмета>.png, например wood.png, stone.png.
-Пока файла нет — рисуется цветная заглушка по типу предмета (UiTheme.item_icon).
+Иконки предметов: PNG 64×64, имя = id предмета; цветные CC0-иконки: OpenGameArt (496 pixel art icons for medieval/fantasy RPG — CC0; CC0 Food Icons — CC0; RPG UI Icons — CC0; Idylwilds inventory — CC0), масштабированы nearest-neighbor до 64×64; при отсутствии файла — заглушка UiTheme.item_icon.

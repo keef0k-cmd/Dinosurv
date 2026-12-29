@@ -21,6 +21,7 @@ func get_creatures() -> Dictionary:
 			"color": "B98B5E",
 			"xp": 3.0,
 			"loot": {"meat": 2, "hide": 1},
+			"biomes": ["forest", "grass"],
 			"desc": "Пугается человека и убегает. Мясо и шкура.",
 		},
 		"boar": {
@@ -34,6 +35,7 @@ func get_creatures() -> Dictionary:
 			"color": "6B5644",
 			"xp": 5.0,
 			"loot": {"meat": 3, "hide": 2},
+			"biomes": ["forest", "dirt"],
 			"desc": "Мирный, но если ударить — отвечает. Много мяса.",
 		},
 		"mammoth": {
@@ -47,6 +49,7 @@ func get_creatures() -> Dictionary:
 			"color": "7A6652",
 			"xp": 20.0,
 			"loot": {"meat": 8, "hide": 4, "bone": 3},
+			"biomes": ["grass"],
 			"desc": "Добыча каменного века. Один не справится — нужна удача и терпение.",
 		},
 		"fox": {
@@ -60,6 +63,7 @@ func get_creatures() -> Dictionary:
 			"color": "C46A2E",
 			"xp": 3.0,
 			"loot": {"meat": 1, "hide": 1, "fat": 1},
+			"biomes": ["forest", "dirt"],
 			"desc": "Хитрая и быстрая. Зимой её мех бережёт от холода.",
 		},
 		"goose": {
@@ -73,6 +77,7 @@ func get_creatures() -> Dictionary:
 			"color": "D8D4C8",
 			"xp": 2.0,
 			"loot": {"meat": 1, "hide": 1, "fat": 1},
+			"biomes": ["grass"],
 			"desc": "Водоплавающая птица. Мясо, пух и жир — всё идёт в дело.",
 		},
 		"rabbit": {
@@ -86,6 +91,7 @@ func get_creatures() -> Dictionary:
 			"color": "C9BFB0",
 			"xp": 1.0,
 			"loot": {"meat": 1, "hide": 1},
+			"biomes": ["grass", "dirt"],
 			"desc": "Быстрый и пугливый. Первая охота пещерного человека.",
 		},
 
@@ -102,6 +108,7 @@ func get_creatures() -> Dictionary:
 			"color": "5A5F66",
 			"xp": 8.0,
 			"loot": {"hide": 2, "meat": 2},
+			"biomes": ["forest", "stone"],
 			"desc": "Ходит стаями. Замечает издалека и догоняет.",
 		},
 		"boar_angry": {
@@ -116,6 +123,7 @@ func get_creatures() -> Dictionary:
 			"color": "4F3B2C",
 			"xp": 11.0,
 			"loot": {"meat": 4, "hide": 2},
+			"biomes": ["forest"],
 			"desc": "Бросается первым. Держите топор наготове.",
 		},
 		"cave_bear": {
@@ -130,6 +138,7 @@ func get_creatures() -> Dictionary:
 			"color": "3E3630",
 			"xp": 25.0,
 			"loot": {"meat": 6, "hide": 4, "bone": 2},
+			"biomes": ["stone"],
 			"desc": "Хозяин пещеры. Опасен даже для подготовленного охотника.",
 		},
 	}

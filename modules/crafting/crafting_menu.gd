@@ -491,9 +491,6 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
 	out_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	out_icon.tooltip_text = UiTheme.item_tooltip(out_id, "Результат ×%d" % out_count)
-	# Цвет рецепта как в WoW: оранжевый — растёт всегда, жёлтый/зелёный — медленнее, серый — уже не растёт.
-	if String(r.get("profession", "")) != "":
-		out_icon.modulate = RecipeDB.get_prof_color(r["id"], _player.skills if _player != null else null)
 	hbox.add_child(out_icon)
 
 	var soft: Color = UiTheme.palette()["font_soft"]

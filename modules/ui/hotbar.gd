@@ -121,20 +121,19 @@ func _build_slot(index: int) -> Panel:
 	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(key_label)
 
-	var name_label: Label = Label.new()
-	name_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	name_label.offset_left = 4.0
-	name_label.offset_right = -4.0
-	name_label.offset_top = 18.0
-	name_label.offset_bottom = -18.0
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_label.max_lines_visible = 2
-	name_label.add_theme_font_size_override("font_size", 12)
-	name_label.add_theme_color_override("font_color", Color(UiTheme.FONT))
-	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	panel.add_child(name_label)
+	var icon: TextureRect = TextureRect.new()
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.custom_minimum_size = Vector2(48.0, 48.0)
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 12.0
+	icon.offset_top = 14.0
+	icon.offset_right = -12.0
+	icon.offset_bottom = -18.0
+	icon.visible = false
+	panel.add_child(icon)
 
 	var count_label: Label = Label.new()
 	count_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -148,7 +147,7 @@ func _build_slot(index: int) -> Panel:
 	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(count_label)
 
-	_slots_ui.append({"panel": panel, "name": name_label, "count": count_label, "key": key_label})
+	_slots_ui.append({"panel": panel, "icon": icon, "count": count_label, "key": key_label})
 	return panel
 
 
@@ -160,8 +159,6 @@ func apply_theme() -> void:
 		var ui: Dictionary = _slots_ui[i]
 		var panel: Panel = ui["panel"]
 		panel.add_theme_stylebox_override("panel", _style_selected if i == _selected_index else _style_normal)
-		var name_label: Label = ui["name"]
-		name_label.add_theme_color_override("font_color", pal["font"])
 		var count_label: Label = ui["count"]
 		count_label.add_theme_color_override("font_color", pal["font"])
 		var key_label: Label = ui["key"]
@@ -181,7 +178,7 @@ func _refresh() -> void:
 	for i in range(_slots_ui.size()):
 		var ui: Dictionary = _slots_ui[i]
 		var panel: Panel = ui["panel"]
-		var name_label: Label = ui["name"]
+		var icon: TextureRect = ui["icon"]
 		var count_label: Label = ui["count"]
 
 		panel.add_theme_stylebox_override(
@@ -191,12 +188,14 @@ func _refresh() -> void:
 
 		var slot: Dictionary = _player.inventory.get_slot(i)
 		if slot.is_empty():
-			name_label.text = ""
+			icon.texture = null
+			icon.visible = false
 			count_label.text = ""
 			continue
 
 		var id: StringName = slot["id"]
-		name_label.text = ItemDB.get_item_name(id)
+		icon.texture = UiTheme.item_icon(String(id))
+		icon.visible = true
 		if ItemDB.is_tool(id):
 			var data: Dictionary = slot.get("data", {})
 			var dur: int = int(data.get("durability", 0))

@@ -29,6 +29,8 @@ var _build_label: Label = null
 var _build_last_text: String = ""
 var _build_last_color: Color = Color(0, 0, 0, 0)
 var _build_last_visible: bool = false
+var _build_list: VBoxContainer = null
+var _build_rows: Array[Label] = []
 
 const BuildData := preload("res://data/build/build_data.gd")
 
@@ -49,6 +51,7 @@ func _ready() -> void:
 	_build_quest_panel()
 	_build_siege_panel()
 	_build_build_panel()
+	apply_theme()
 	call_deferred("_find_player")
 
 
@@ -71,6 +74,30 @@ func _build_build_panel() -> void:
 	_build_label.text = ""
 	_build_label.visible = false
 	add_child(_build_label)
+	_build_list = VBoxContainer.new()
+	_build_list.anchor_left = 1.0
+	_build_list.anchor_right = 1.0
+	_build_list.anchor_top = 1.0
+	_build_list.anchor_bottom = 1.0
+	_build_list.offset_left = -330.0
+	_build_list.offset_right = -16.0
+	_build_list.offset_top = -470.0
+	_build_list.offset_bottom = -170.0
+	_build_list.add_theme_constant_override("separation", 1)
+	_build_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_build_list.visible = false
+	add_child(_build_list)
+	_build_rows.clear()
+	for id in BuildData.get_ids():
+		var row: Label = Label.new()
+		row.add_theme_font_size_override("font_size", 14)
+		row.add_theme_constant_override("outline_size", 4)
+		row.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+		row.add_theme_color_override("font_color", Color(0.82, 0.82, 0.78))
+		row.text = ""
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_build_list.add_child(row)
+		_build_rows.append(row)
 
 
 func _update_build_ui() -> void:
@@ -81,14 +108,20 @@ func _update_build_ui() -> void:
 		player = get_tree().get_first_node_in_group("player")
 	if player == null or not player.has_method("is_build_mode") or not bool(player.call("is_build_mode")):
 		_apply_build_label("", _build_last_color, false)
+		if _build_list != null:
+			_build_list.visible = false
 		return
 	var manager: BuildManager = get_tree().get_first_node_in_group("build_manager") as BuildManager
 	if manager == null:
 		_apply_build_label("", _build_last_color, false)
+		if _build_list != null:
+			_build_list.visible = false
 		return
 	var element: Dictionary = BuildData.get_element(manager.active_id())
 	if element.is_empty():
 		_apply_build_label("", _build_last_color, false)
+		if _build_list != null:
+			_build_list.visible = false
 		return
 	var text: String = "Строительство: %s — %s\nЛКМ — повернуть · ПКМ — поставить · X — снести · колесо — элемент · 1–9 — выбор · Esc — выход" % [
 		String(element.get("title", "")), BuildData.cost_text(element)
@@ -102,6 +135,45 @@ func _update_build_ui() -> void:
 			text += "\n⛔ " + reason
 		color = Color(1.0, 0.55, 0.45) if bool(pal["dark_fix"]) else Color(0.72, 0.22, 0.16)
 	_apply_build_label(text, color, true)
+	_update_build_list(manager.active_id(), player, pal)
+
+
+func _update_build_list(active: StringName, player: Node, pal: Dictionary) -> void:
+	if _build_list == null:
+		return
+	_build_list.visible = true
+	var ids: Array = BuildData.get_ids()
+	var inv: Variant = player.get("inventory") if player != null else null
+	var active_color: Color = Color(pal["font"])
+	var normal_color: Color = Color(0.82, 0.82, 0.78)
+	var lack_color: Color = Color(0.75, 0.45, 0.40)
+	for i in range(_build_rows.size()):
+		var row: Label = _build_rows[i]
+		if row == null:
+			continue
+		if i >= ids.size():
+			row.text = ""
+			continue
+		var id: StringName = ids[i]
+		var el: Dictionary = BuildData.get_element(id)
+		if el.is_empty():
+			row.text = ""
+			continue
+		var hotkey: int = int(el.get("hotkey", 0))
+		var prefix: String = "%d. " % hotkey if hotkey > 0 else "   "
+		var cost: String = BuildData.cost_text(el)
+		var title: String = String(el.get("title", ""))
+		var body: String = "%s — %s" % [title, cost] if cost != "" else title
+		var is_active: bool = id == active
+		row.text = ("▶ " + prefix + body) if is_active else (prefix + body)
+		var lack: bool = false
+		if inv != null:
+			var cost_map: Dictionary = el.get("cost", {})
+			for item_id in cost_map.keys():
+				if not bool(inv.call("has_item", item_id, int(cost_map[item_id]))):
+					lack = true
+					break
+		row.add_theme_color_override("font_color", lack_color if lack else (active_color if is_active else normal_color))
 
 
 func _apply_build_label(text: String, color: Color, shown: bool) -> void:
@@ -161,17 +233,41 @@ func _build_village_panel() -> void:
 	_village_label = Label.new()
 	_village_label.anchor_left = 1.0
 	_village_label.anchor_right = 1.0
-	_village_label.offset_left = -520.0
-	_village_label.offset_right = -20.0
-	_village_label.offset_top = 14.0
-	_village_label.offset_bottom = 40.0
 	_village_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_village_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_village_label.add_theme_font_size_override("font_size", 15)
 	_village_label.add_theme_constant_override("outline_size", 4)
 	_village_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 	_village_label.modulate = Color(0.9, 0.93, 0.88)
 	_village_label.text = ""
 	add_child(_village_label)
+	_layout_status_labels()
+	var vp: Viewport = get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_layout_status_labels):
+		vp.size_changed.connect(_layout_status_labels)
+
+
+## Ширина и высота статуса справа сверху пересчитываются при ресайзе окна:
+## статус растёт вниз под длинный текст, эффекты и FPS сдвигаются под него.
+func _layout_status_labels() -> void:
+	if _village_label == null:
+		return
+	var vp: Viewport = get_viewport()
+	var vp_w: float = vp.get_visible_rect().size.x if vp != null else 1280.0
+	var w: float = clampf(vp_w * 0.45, 240.0, 560.0)
+	var top: float = 14.0
+	_village_label.offset_left = -20.0 - w
+	_village_label.offset_right = -20.0
+	_village_label.offset_top = top
+	_village_label.offset_bottom = top + clampf(w / 4.0, 96.0, 140.0)
+	if _effects_label != null:
+		var et: float = _village_label.offset_bottom + 4.0
+		_effects_label.offset_top = et
+		_effects_label.offset_bottom = et + 24.0
+		if _fps_label != null:
+			var ft: float = _effects_label.offset_bottom + 4.0
+			_fps_label.offset_top = ft
+			_fps_label.offset_bottom = ft + 24.0
 
 
 ## Строка активных эффектов еды и лекарств: под счётчиком FPS, справа.
@@ -181,8 +277,8 @@ func _build_effects_label() -> void:
 	_effects_label.anchor_right = 1.0
 	_effects_label.offset_left = -520.0
 	_effects_label.offset_right = -20.0
-	_effects_label.offset_top = 68.0
-	_effects_label.offset_bottom = 92.0
+	_effects_label.offset_top = 114.0
+	_effects_label.offset_bottom = 138.0
 	_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_effects_label.add_theme_font_size_override("font_size", 14)
 	_effects_label.add_theme_constant_override("outline_size", 4)
@@ -199,8 +295,8 @@ func _build_fps_label() -> void:
 	_fps_label.anchor_right = 1.0
 	_fps_label.offset_left = -160.0
 	_fps_label.offset_right = -20.0
-	_fps_label.offset_top = 42.0
-	_fps_label.offset_bottom = 66.0
+	_fps_label.offset_top = 142.0
+	_fps_label.offset_bottom = 166.0
 	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_fps_label.add_theme_font_size_override("font_size", 14)
 	_fps_label.add_theme_constant_override("outline_size", 4)
@@ -208,6 +304,7 @@ func _build_fps_label() -> void:
 	_fps_label.add_theme_color_override("font_color", Color(0.0, 0.0, 0.0))
 	_fps_label.text = ""
 	add_child(_fps_label)
+	_layout_status_labels()
 
 
 func _update_fps_ui() -> void:
@@ -339,7 +436,6 @@ func _build_needs_panel() -> void:
 
 	_add_need_row(&"health", "Здоровье", Color("#D9534F"))
 	_add_need_row(&"hunger", "Голод", Color("#D9A441"))
-	_add_need_row(&"thirst", "Жажда", Color("#4AA3D9"))
 	_add_need_row(&"warmth", "Тепло", Color("#E0783C"))
 
 
@@ -351,7 +447,7 @@ func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	var label: Label = Label.new()
 	label.custom_minimum_size = Vector2(122, 22)
 	label.add_theme_font_size_override("font_size", 15)
-	label.add_theme_color_override("font_color", Color(UiTheme.FONT))
+	label.add_theme_color_override("font_color", _need_label_color(UiTheme.palette()))
 	label.text = "%s 100" % title
 	row.add_child(label)
 
@@ -389,7 +485,7 @@ func apply_theme() -> void:
 	for key in _need_labels.keys():
 		var label: Label = _need_labels[key]
 		if label != null:
-			label.add_theme_color_override("font_color", Color(pal["font"]))
+			label.add_theme_color_override("font_color", _need_label_color(pal))
 	var night: bool = bool(pal["dark_fix"])
 	_tint_hud_label(_village_label, pal, night)
 	_tint_hud_label(_effects_label, pal, night)
@@ -400,6 +496,16 @@ func apply_theme() -> void:
 	_build_last_text = ""
 	_build_last_color = Color(0, 0, 0, 0)
 	_tint_hud_label(_build_label, pal, night)
+
+
+func _need_label_color(pal: Dictionary) -> Color:
+	var font: Color = Color(pal["font"])
+	var tint: Color = Color(pal["tint"])
+	var lf: float = 0.299 * font.r + 0.587 * font.g + 0.114 * font.b
+	var lt: float = 0.299 * tint.r + 0.587 * tint.g + 0.114 * tint.b
+	if absf(lf - lt) >= 0.5:
+		return font
+	return Color(0.96, 0.95, 0.92) if lt < 0.5 else Color(0.23, 0.16, 0.12)
 
 
 func _tint_hud_label(label: Label, pal: Dictionary, night: bool) -> void:
@@ -428,11 +534,11 @@ func _process(delta: float) -> void:
 		_message_time -= delta
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
-	_update_needs_ui()
-	_update_build_ui()
 	_ui_refresh_timer -= delta
 	if _ui_refresh_timer <= 0.0:
-		_ui_refresh_timer = 0.25
+		_ui_refresh_timer = 0.2
+		_update_needs_ui()
+		_update_build_ui()
 		_update_village_ui()
 		_update_effects_ui()
 		_update_quest_ui()
@@ -446,7 +552,6 @@ func _update_needs_ui() -> void:
 	var n: NeedsComponent = _player.needs
 	_set_need(&"health", n.health, n.max_health)
 	_set_need(&"hunger", n.hunger, n.max_hunger)
-	_set_need(&"thirst", n.thirst, n.max_thirst)
 	_set_need(&"warmth", n.warmth, n.max_warmth)
 
 
@@ -477,7 +582,10 @@ func _on_target_changed(target: Node3D) -> void:
 func _show_message(text: String, color: Color) -> void:
 	if _message_label == null:
 		return
-	_message_label.text = text
+	var cleaned: String = Events.clean_message(text)
+	if cleaned.is_empty():
+		return
+	_message_label.text = cleaned
 	_message_label.modulate = color
 	_message_label.visible = true
 	_message_time = 2.6

@@ -8,7 +8,7 @@
 6. Тернарный оператор только `a if cond else b`.
 7. Поля, нужные в `_ready()`, задавать ДО `add_child()`.
 8. В `main.tscn` не дублировать `ext_resource` с одним путём под разными id.
-9. Бликов нет: `SurfaceTextures.make_matte(mat)`; в `.tscn` — `specular_mode = 2`, `metallic_specular = 0.0`, `roughness = 1.0`. Не возвращать `reflected_light_source = 2`, `tonemap_mode = 2`.
+9. Бликов нет: `SurfaceTextures.make_matte(mat)`; в `.tscn` — `specular_mode = 2`, `metallic_specular = 0.0`, `roughness = 1.0`. Не возвращать `reflected_light_source = 2`, `tonemap_mode = 2`. Исключение: море — лёгкий блеск (`water_specular 0.12`, `reflection_strength 0.85`, `specular_schlick_ggx` в `sea.gdshader`), река — `0.55/0.12` при `RIVERS_ENABLED=false`; остальное — только мат (`make_matte`).
 10. Отступы — табы; менять минимум строк, работающее не переписывать.
 11. Новый `class_name` → сначала `--import`, иначе `Parse Error: Could not find type`.
 12. Скриншоты не делать; проверять только headless и `_check_tmp.*` (потом удалять вместе с `.uid`).

@@ -43,7 +43,7 @@ permissions:
     effect: deny
   - action: shell
     resource: "*"
-    effect: deny
+    effect: allow
   - action: shell
     resource: "*--headless*"
     effect: allow

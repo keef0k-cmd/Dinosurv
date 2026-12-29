@@ -11,6 +11,12 @@ func _ready() -> void:
 	layer = 12
 	add_to_group("crosshair")
 	_build()
+	_refresh_visibility()
+	var timer: Timer = Timer.new()
+	timer.wait_time = 0.2
+	timer.autostart = true
+	timer.timeout.connect(_refresh_visibility)
+	add_child(timer)
 
 
 func _build() -> void:
@@ -43,7 +49,7 @@ func _add_line(size: Vector2, color: Color) -> void:
 	_root.add_child(rect)
 
 
-func _process(_delta: float) -> void:
+func _refresh_visibility() -> void:
 	if _camera_rig == null or not is_instance_valid(_camera_rig):
 		_camera_rig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
 	if _camera_rig == null:

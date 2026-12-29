@@ -74,6 +74,8 @@ static func validate(
 		var ground_pos: Vector3 = Vector3(aim_point.x, ground_h, aim_point.z)
 		if ground_h < Terrain.SEA_LEVEL or _is_underwater(ground_pos):
 			return _fail("Вода")
+		if Terrain.river_mask_at(aim_point.x, aim_point.z) > 0.1:
+			return _fail("Русло реки")
 		if not Terrain.is_flat(aim_point.x, aim_point.z, GROUND_FLAT_RADIUS, MAX_FLAT_DELTA):
 			return _fail("Слишком крутой склон")
 		if _has_resource_near(ground_pos, 1.2, 0.0):
@@ -92,6 +94,10 @@ static func validate(
 		var center: Vector3 = _cells_center(cells)
 		if center.y < Terrain.SEA_LEVEL or _is_underwater(center):
 			return _fail("Вода")
+		for c in cells:
+			var c_pos: Vector3 = BuildGridScript.cell_center(c)
+			if Terrain.river_mask_at(c_pos.x, c_pos.z) > 0.1:
+				return _fail("Русло реки")
 		var radius: float = maxf(float(footprint.x), float(footprint.y)) * BuildGridScript.GRID * 0.5
 		if Terrain.flat_delta(center.x, center.z, radius) > MAX_FLAT_DELTA:
 			return _fail("Слишком крутой склон")

@@ -266,3 +266,73 @@ func transfer_slot_to(target, index: int) -> bool:
 
 	_emit_changed()
 	return true
+
+
+func sort_slots() -> void:
+	var merged: Array = []
+	var sums: Dictionary = {}
+	var order: Array = []
+	for slot in _slots:
+		var data: Dictionary = slot.get("data", {})
+		if data.is_empty():
+			var id: StringName = slot["id"]
+			if not sums.has(id):
+				sums[id] = 0
+				order.append(id)
+			sums[id] = int(sums[id]) + int(slot["count"])
+		else:
+			merged.append(slot)
+	for id in order:
+		var total: int = int(sums[id])
+		var max_stack: int = maxi(ItemDB.get_max_stack(id), 1)
+		while total > 0:
+			var put: int = mini(max_stack, total)
+			merged.append({"id": id, "count": put, "data": {}})
+			total -= put
+	merged.sort_custom(func(a, b) -> bool:
+		var ka: Array = [ItemDB.get_type(String(a["id"])), String(ItemDB.get_item(a["id"]).get("name", "")), String(a["id"])]
+		var kb: Array = [ItemDB.get_type(String(b["id"])), String(ItemDB.get_item(b["id"]).get("name", "")), String(b["id"])]
+		return ka < kb
+	)
+	_slots = merged
+	_emit_changed()
+
+
+func split_stack(index: int) -> bool:
+	var slot: Dictionary = get_slot(index)
+	if slot.is_empty():
+		return false
+	var count: int = int(slot.get("count", 0))
+	if count <= 1:
+		return false
+	if capacity > 0 and _slots.size() >= capacity:
+		return false
+	var half: int = int(count / 2)
+	_slots[index]["count"] = count - half
+	_slots.append({"id": slot["id"], "count": half, "data": (slot.get("data", {}) as Dictionary).duplicate(true)})
+	_emit_changed()
+	return true
+
+
+func split_transfer_to(target: Node, index: int) -> bool:
+	var slot: Dictionary = get_slot(index)
+	if slot.is_empty():
+		return false
+	var count: int = int(slot.get("count", 0))
+	if count <= 1:
+		return false
+	if target == null or not target.has_method("add_item") or not target.has_method("get_count"):
+		return false
+	var half: int = int(count / 2)
+	var id: StringName = slot["id"]
+	var data: Dictionary = (slot.get("data", {}) as Dictionary).duplicate(true)
+	var before: int = int(target.call("get_count", id))
+	target.call("add_item", id, half, data)
+	var added: int = int(target.call("get_count", id)) - before
+	if added <= 0:
+		return false
+	_slots[index]["count"] = count - added
+	if int(_slots[index]["count"]) <= 0:
+		_slots.remove_at(index)
+	_emit_changed()
+	return true

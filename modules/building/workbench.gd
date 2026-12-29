@@ -4,9 +4,16 @@ extends Interactable
 ## ПКМ рядом — открывает меню крафта в режиме этой станции (рецепт «Факел» и будущие механизмы).
 ## Ставится из инвентаря клавишей B, сохраняется автоматически.
 
+const BuildData := preload("res://data/build/build_data.gd")
+
 @export var station_id: String = "workbench"
 
+var hp: float = 0.0
+var max_hp: float = 0.0
+
 var _tools_pivot: Node3D = null
+var _visual: Node3D = null
+var _mats: Array = []
 
 
 func _ready() -> void:
@@ -14,8 +21,68 @@ func _ready() -> void:
 		display_name = "Верстак"
 	super._ready()
 	add_to_group("station")
+	add_to_group("build_piece")
+	var element: Dictionary = BuildData.get_element(&"workbench")
+	if not element.is_empty():
+		hp = float(element.get("hp", 0.0))
+		max_hp = hp
 	_build_visual()
 	SurfaceTextures.apply_auto(self, 1.4, 0.6)
+	_collect_mats()
+	_apply_damage_visual()
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if amount <= 0.0 or hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	_apply_damage_visual()
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp) if max_hp > 0.0 else maxf(0.0, value)
+	_apply_damage_visual()
+
+
+func _collect_mats() -> void:
+	_mats.clear()
+	if _visual == null:
+		return
+	for node in _visual.get_children():
+		if node is MeshInstance3D:
+			var mat: StandardMaterial3D = (node as MeshInstance3D).material_override as StandardMaterial3D
+			if mat != null:
+				_mats.append({"mat": mat, "color": mat.albedo_color})
+
+
+func _apply_damage_visual() -> void:
+	if _mats.is_empty():
+		return
+	var ratio: float = clampf(hp / max_hp, 0.0, 1.0) if max_hp > 0.0 else 1.0
+	var k: float = 0.64 + 0.36 * ratio
+	for entry in _mats:
+		var mat: StandardMaterial3D = entry["mat"] as StandardMaterial3D
+		var c: Color = entry["color"] as Color
+		mat.albedo_color = Color(c.r * k, c.g * k, c.b * k, c.a)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
 
 
 func get_station_id() -> String:
@@ -80,6 +147,7 @@ func _build_visual() -> void:
 	var visual: Node3D = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
+	_visual = visual
 
 	var wood: Color = Color("#8B5A2B")
 	var wood_dark: Color = Color("#6B4423")
@@ -128,9 +196,13 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"station": station_id}
+	return {"station": station_id, "hp": hp}
 
 
 func load_save_data(data: Dictionary) -> void:
 	if data.has("station"):
 		station_id = String(data["station"])
+	if data.has("hp"):
+		var hp_raw: Variant = data.get("hp")
+		if hp_raw is float or hp_raw is int:
+			set_hp(float(hp_raw))

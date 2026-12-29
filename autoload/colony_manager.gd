@@ -27,6 +27,8 @@ enum Stage { ALONE = 0, FRIEND = 1, COLONY = 2, VILLAGE = 3 }
 ## С какого расстояния от игрока появляется одинокий житель в лесу.
 @export var friend_spawn_min: float = 34.0
 @export var friend_spawn_max: float = 52.0
+## Сколько секунд игрового времени проходит от начала новой игры до появления Ура.
+@export var friend_spawn_delay: float = 180.0
 ## На каком расстоянии костёр считается «рядом с другом» (первый огонь колонии).
 @export var fire_radius: float = 11.0
 ## Радиус, в котором убираются деревья при переносе деревни на новое место.
@@ -43,6 +45,8 @@ var _world_prepared: bool = false
 var _poll_timer: float = 0.0
 var _loaded_from_save: bool = false
 var _begin_attempts: int = 0
+var _friend_spawn_elapsed: float = 0.0
+var _friend_spawned: bool = false
 ## Сцена, которую перезапускаем ради нового мира: ждём, пока её сменят.
 var _old_scene: Node = null
 
@@ -79,9 +83,9 @@ func _begin_new_game() -> void:
 	if get_tree().current_scene == null:
 		return
 	_prepare_world()
-	_spawn_friend()
+	_friend_spawn_elapsed = 0.0
+	_friend_spawned = false
 	Events.notice.emit("Вы очнулись в незнакомом лесу. Никого и ничего вокруг — только деревья, камни и птицы.")
-	Events.action_failed.emit("Найдите в чаще живого человека и подружитесь с ним")
 
 
 ## Сброс к новому миру («Выйти из мира»): всё как при первом запуске игры.
@@ -107,6 +111,8 @@ func reset_for_new_world() -> void:
 	_center = Vector3.ZERO
 	_poll_timer = 0.0
 	_begin_attempts = 0
+	_friend_spawn_elapsed = 0.0
+	_friend_spawned = false
 	call_deferred("_begin_new_game")
 
 
@@ -225,9 +231,10 @@ func _spawn_friend() -> void:
 	var px: float = origin.x
 	var pz: float = origin.z
 	var accepted: bool = false
-	for attempt in range(24):
+	var max_dist: float = maxf(friend_spawn_max, 70.0)
+	for attempt in range(100):
 		var ang: float = randf() * TAU
-		var dist: float = randf_range(friend_spawn_min, friend_spawn_max)
+		var dist: float = randf_range(friend_spawn_min, max_dist)
 		px = origin.x + cos(ang) * dist
 		pz = origin.z + sin(ang) * dist
 		# Ровная и сухая площадка: иначе друг встанет на склоне или у воды.
@@ -239,8 +246,11 @@ func _spawn_friend() -> void:
 	if accepted:
 		pos = Vector3(px, Terrain.height_at(px, pz), pz)
 	else:
-		var spot: Vector3 = Terrain.find_flat_spot(px, pz, 8.0)
-		pos = spot if spot.is_finite() else Vector3(px, Terrain.height_at(px, pz), pz)
+		var spot: Vector3 = Terrain.find_flat_spot(px, pz, 8.0, 1.0, 80.0)
+		if not spot.is_finite():
+			print("ColonyManager: не найдено место для Ура")
+			return
+		pos = spot
 	var npc: Npc = packed.instantiate() as Npc
 	if npc == null:
 		return
@@ -263,6 +273,7 @@ func _spawn_friend() -> void:
 	_friend = npc
 	_center = pos
 	_stage = Stage.ALONE
+	_friend_spawned = true
 
 
 # ---------------------------------------------------------------- Дружба и огонь
@@ -287,9 +298,15 @@ func _process(delta: float) -> void:
 	if _stage != Stage.ALONE:
 		return
 	_poll_timer -= delta
+	if _friend == null and _world_prepared and not _friend_spawned:
+		_friend_spawn_elapsed += delta
 	if _poll_timer > 0.0:
 		return
 	_poll_timer = 0.4
+	if _friend == null and _world_prepared and not _friend_spawned and _friend_spawn_elapsed >= friend_spawn_delay:
+		_spawn_friend()
+		if _friend != null and is_instance_valid(_friend):
+			Events.action_failed.emit("Найдите в чаще живого человека и подружитесь с ним")
 	if _friend == null or not is_instance_valid(_friend):
 		_adopt_friend_from_tree()
 	if _friend != null and is_instance_valid(_friend):
@@ -313,13 +330,27 @@ func _check_lit_campfires() -> void:
 			return
 
 
+func _is_adoptable_friend(node: Node) -> bool:
+	if node == null or not is_instance_valid(node) or not (node is Npc):
+		return false
+	if node.is_queued_for_deletion():
+		return false
+	var npc: Npc = node as Npc
+	if not npc.is_alive():
+		return false
+	if npc.is_in_group("raid_raider") or npc.is_in_group("foreign_npc") or npc.has_meta("origin_raid"):
+		return false
+	return npc.faction == "tribe"
+
+
 func _adopt_friend_from_tree() -> void:
 	if not is_inside_tree() or get_tree() == null:
 		return
-	var node: Node = get_tree().get_first_node_in_group("colony_friend")
-	if node is Npc:
-		_friend = node as Npc
-		return
+	for node in get_tree().get_nodes_in_group("colony_friend"):
+		if _is_adoptable_friend(node):
+			_friend = node as Npc
+			_friend_spawned = true
+			return
 	if _stage >= Stage.COLONY:
 		return
 	# После загрузки сохранения друг мог пересоздаться как обычный «поставленный» житель сцены.
@@ -329,11 +360,14 @@ func _adopt_friend_from_tree() -> void:
 		return
 	var candidates: Array = []
 	for candidate in get_tree().get_nodes_in_group("npc"):
-		if candidate is Npc and candidate.get_parent() == scene and not candidate.is_queued_for_deletion():
+		if candidate.get_parent() != scene or candidate.is_queued_for_deletion():
+			continue
+		if _is_adoptable_friend(candidate):
 			candidates.append(candidate)
 	if candidates.is_empty():
 		return
 	_friend = candidates[0] as Npc
+	_friend_spawned = true
 	_friend.add_to_group("colony_friend")
 	for i in range(1, candidates.size()):
 		var extra: Node = candidates[i] as Node
@@ -545,6 +579,8 @@ func _apply_save_data(data: Dictionary) -> void:
 	if c.size() >= 3:
 		_center = Vector3(float(c[0]), float(c[1]), float(c[2]))
 
+	_friend_spawn_elapsed = 0.0
+	_friend_spawned = false
 	_adopt_friend_from_tree()
 
 	if _stage >= Stage.COLONY:

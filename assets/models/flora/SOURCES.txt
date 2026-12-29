@@ -1,0 +1,16 @@
+ORIGIN — флора из Stylized Nature MegaKit (assets/models/flora)
+Источник: C:\Users\MSI\Desktop\игра\Stylized Nature MegaKit (открытый пак; автор не указан).
+Схема: assets/models/flora/<категория>/<категория>.fbx, PNG извлечены импортом Godot (fbx/embedded_image_handling=1).
+
+birch_trees/birch_trees.fbx — BirchTrees (5): BirchTree_1..5
+normal_trees/normal_trees.fbx — Normal Trees (5): NormalTree_1..5
+maple_trees/maple_trees.fbx — MapleTrees (5): MapleTree_1..5
+pine_trees/pine_trees.fbx — PineTrees (5): PineTree_1..5
+palm_trees/palm_trees.fbx — PalmTrees (5): PalmTree_1..5
+dead_trees/dead_trees.fbx — DeadTrees (5): DeadTree_1..5
+more_dead_trees/more_dead_trees.fbx — MoreDeadTrees (5): DeadTree_6..10
+rocks/rocks.fbx — Rocks (5): Rock_1..5
+bushes/bushes.fbx — Bushes (3): Bush, Bush_Flowers, Plant_1
+flower_bushes/flower_bushes.fbx — FlowerBushes (3): Plant_Flowers, Plant_2, Petals_1
+flowers/flowers.fbx — Flowers (7): Flower_1..2, Flower_1_Clump, Flower_2_Clump, Flower_3_Clump..Flower_5_Clump
+grass/grass.fbx — Grass (2): Grass_Large_Extruded, Grass_Small

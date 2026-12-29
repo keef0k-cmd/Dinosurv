@@ -1,11 +1,16 @@
 extends CanvasLayer
-## Главное меню при запуске: создание мира (название, тип, сид) или продолжение слота 1.
+## Главное меню при запуске: создание мира (название, тип, сид) или загрузка сохранённых слотов.
+
+const DEFAULT_SLOT: int = 1
 
 var _root: Control = null
 var _name_edit: LineEdit = null
 var _type_option: OptionButton = null
 var _seed_edit: LineEdit = null
 var _continue_btn: Button = null
+var _slot_buttons: Array[Button] = []
+var _status_label: Label = null
+var _overwrite_dialog: ConfirmationDialog = null
 
 
 func _ready() -> void:
@@ -16,6 +21,7 @@ func _ready() -> void:
 		visible = false
 		return
 	_build_ui()
+	_refresh_slot_buttons()
 	visible = true
 	var rig: CameraRig = _find_rig()
 	if rig != null:
@@ -134,13 +140,34 @@ func _build_ui() -> void:
 	start_btn.pressed.connect(_on_start_pressed)
 	vbox.add_child(start_btn)
 
+	var load_title: Label = Label.new()
+	load_title.text = "Загрузка"
+	load_title.add_theme_font_size_override("font_size", 16)
+	vbox.add_child(load_title)
+
+	_slot_buttons.clear()
+	var slots_count: int = SaveManager.SLOT_COUNT if SaveManager != null else 0
+	for s in range(1, slots_count + 1):
+		var slot_btn: Button = Button.new()
+		slot_btn.custom_minimum_size = Vector2(148, 36)
+		slot_btn.focus_mode = Control.FOCUS_NONE
+		slot_btn.add_theme_font_size_override("font_size", 16)
+		slot_btn.pressed.connect(_on_load_slot_pressed.bind(s))
+		vbox.add_child(slot_btn)
+		_slot_buttons.append(slot_btn)
+
 	_continue_btn = Button.new()
-	_continue_btn.text = "Продолжить"
+	_continue_btn.text = "Продолжить последнее"
 	_continue_btn.custom_minimum_size = Vector2(148, 42)
 	_continue_btn.add_theme_font_size_override("font_size", 16)
 	_continue_btn.pressed.connect(_on_continue_pressed)
-	_continue_btn.visible = SaveManager != null and SaveManager.has_save(SaveManager.DEFAULT_SLOT)
 	vbox.add_child(_continue_btn)
+
+	_status_label = Label.new()
+	_status_label.text = ""
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status_label.add_theme_font_size_override("font_size", 15)
+	vbox.add_child(_status_label)
 
 	var quit_btn: Button = Button.new()
 	quit_btn.text = "Выход"
@@ -148,6 +175,14 @@ func _build_ui() -> void:
 	quit_btn.add_theme_font_size_override("font_size", 16)
 	quit_btn.pressed.connect(_on_quit_pressed)
 	vbox.add_child(quit_btn)
+
+	_overwrite_dialog = ConfirmationDialog.new()
+	_overwrite_dialog.title = "Подтверждение"
+	_overwrite_dialog.dialog_text = "Слот %d будет перезаписан. Начать новую игру?" % DEFAULT_SLOT
+	_overwrite_dialog.ok_button_text = "Начать"
+	_overwrite_dialog.cancel_button_text = "Отмена"
+	_overwrite_dialog.confirmed.connect(_on_overwrite_confirmed)
+	_root.add_child(_overwrite_dialog)
 
 	UiTheme.apply_window(_root)
 
@@ -158,6 +193,17 @@ func _on_random_seed_pressed() -> void:
 
 
 func _on_start_pressed() -> void:
+	if SaveManager != null and SaveManager.has_save(SaveManager.DEFAULT_SLOT) and _overwrite_dialog != null:
+		_overwrite_dialog.popup_centered(Vector2i(420, 160))
+		return
+	_start_new_game()
+
+
+func _on_overwrite_confirmed() -> void:
+	_start_new_game()
+
+
+func _start_new_game() -> void:
 	var s: int = 0
 	var seed_text: String = _seed_edit.text.strip_edges() if _seed_edit != null else ""
 	if seed_text.is_valid_int():
@@ -189,6 +235,10 @@ func _on_start_pressed() -> void:
 		WorldClock.reset_for_new_world()
 	if ForeignVillages != null:
 		ForeignVillages.reset_for_new_world()
+	if Weather != null:
+		Weather.reset_for_new_world()
+	if SaveManager != null:
+		SaveManager.reset_for_new_world()
 	if QuestManager != null:
 		QuestManager.reset_for_new_world()
 	if RaidManager != null:
@@ -203,12 +253,78 @@ func _on_start_pressed() -> void:
 
 
 func _on_continue_pressed() -> void:
+	var slot: int = _best_slot()
+	if slot <= 0:
+		_set_status("Нет сохранений для загрузки")
+		return
+	_load_slot(slot)
+
+
+func _best_slot() -> int:
+	if SaveManager == null:
+		return 0
+	var best_slot: int = 0
+	var best_unix: float = -1.0
+	for s in range(1, SaveManager.SLOT_COUNT + 1):
+		var info: Dictionary = SaveManager.get_slot_info(s)
+		if not (bool(info.get("exists", false)) and (bool(info.get("valid", false)) or bool(info.get("backup", false)))):
+			continue
+		var unix: float = float(info.get("unix", 0.0))
+		if unix > best_unix:
+			best_unix = unix
+			best_slot = s
+	return best_slot
+
+
+func _on_load_slot_pressed(slot: int) -> void:
+	_load_slot(slot)
+
+
+func _load_slot(slot: int) -> void:
 	if SaveManager == null:
 		return
-	if not SaveManager.has_save(SaveManager.DEFAULT_SLOT):
+	if not SaveManager.has_save(slot):
+		_set_status("Слот %d — пусто" % slot)
+		_refresh_slot_buttons()
 		return
-	if SaveManager.load_game(SaveManager.DEFAULT_SLOT):
+	if SaveManager.load_game(slot):
+		_set_status("")
 		_hide_menu()
+	else:
+		_set_status("Не удалось загрузить слот %d" % slot)
+		_refresh_slot_buttons()
+
+
+func _refresh_slot_buttons() -> void:
+	var has_valid: bool = false
+	for i in range(_slot_buttons.size()):
+		var slot: int = i + 1
+		var btn: Button = _slot_buttons[i]
+		if btn == null:
+			continue
+		var info: Dictionary = {}
+		if SaveManager != null:
+			info = SaveManager.get_slot_info(slot)
+		var exists: bool = bool(info.get("exists", false))
+		var backup: bool = bool(info.get("backup", false))
+		var ok: bool = exists and (bool(info.get("valid", false)) or backup)
+		if ok:
+			has_valid = true
+			btn.text = "Продолжить: слот %d — %s%s" % [slot, str(info.get("saved_at", "")), " (резерв)" if backup else ""]
+			btn.disabled = false
+		elif exists:
+			btn.text = "Слот %d — повреждён" % slot
+			btn.disabled = true
+		else:
+			btn.text = "Слот %d — пусто" % slot
+			btn.disabled = true
+	if _continue_btn != null:
+		_continue_btn.visible = has_valid
+
+
+func _set_status(text: String) -> void:
+	if _status_label != null:
+		_status_label.text = text
 
 
 func _on_quit_pressed() -> void:

@@ -15,6 +15,7 @@ extends Node
 ## Удар по жителю/зверю и шаги игрока зовут Audio.play(...) напрямую.
 
 const SFX_DIR: String = "res://assets/audio/sfx/"
+const MUSIC_DIR: String = "res://assets/audio/music/"
 const EXTENSIONS: Array[String] = [".ogg", ".wav"]
 const MAX_VARIANTS: int = 16
 const POOL_SIZE: int = 12
@@ -38,9 +39,9 @@ const RESOURCE_DEFAULT_SOUND: StringName = &"pickup"
 var last_key: StringName = &""
 
 const MUSIC_FADE_TIME: float = 2.0
-const MUSIC_DB: float = -8.0
+const MUSIC_DB: float = -14.0
 const AMBIENT_KEYS: Array[String] = ["amb_wind", "amb_birds", "amb_night", "amb_rain"]
-const AMBIENT_DB: float = -14.0
+const AMBIENT_DB: float = -18.0
 const AMBIENT_FADE_SPEED: float = 40.0
 
 var _music_a: AudioStreamPlayer = null
@@ -49,6 +50,9 @@ var _music_active: AudioStreamPlayer = null
 var _music_key: String = ""
 var _amb: Dictionary = {}
 var _amb_active: String = ""
+var _atm_amb: StringName = &""
+var _atm_mus: StringName = &""
+var _atm_t: float = 0.0
 var _fades: Dictionary = {}
 
 var _cache: Dictionary = {}
@@ -69,6 +73,7 @@ func _ready() -> void:
 		_players.append(player)
 	_setup_music()
 	_setup_ambient()
+	refresh_atmosphere()
 	Events.recipe_crafted.connect(_on_recipe_crafted)
 	Events.building_placed.connect(_on_building_placed)
 	Events.resource_gathered.connect(_on_resource_gathered)
@@ -76,9 +81,14 @@ func _ready() -> void:
 	Events.trade_completed.connect(_on_trade_completed)
 	Events.tool_broken.connect(_on_tool_broken)
 	Events.quest_completed.connect(_on_quest_completed)
+	Events.night_began.connect(_on_phase_changed)
+	Events.day_began.connect(_on_phase_changed)
 
 
-## Чистка при выходе: без неё Godot ругается на ресурсы, оставшиеся в памяти.
+func release_all() -> void:
+	_cache.clear()
+
+
 func _exit_tree() -> void:
 	for player in _players:
 		if is_instance_valid(player):
@@ -146,7 +156,11 @@ func get_stream(key: StringName, looped: bool = false) -> AudioStream:
 	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = true
 	elif stream is AudioStreamWAV:
-		(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		var w: AudioStreamWAV = stream as AudioStreamWAV
+		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if w.loop_end <= 0 and w.format == AudioStreamWAV.FORMAT_16_BITS:
+			var bytes_per_frame: int = 4 if w.stereo else 2
+			w.loop_end = maxi(1, w.data.size() / bytes_per_frame)
 	return stream
 
 
@@ -195,6 +209,12 @@ func _load_key(base: String) -> AudioStream:
 			var stream: AudioStream = load(path) as AudioStream
 			if stream != null:
 				return stream
+	for ext in EXTENSIONS:
+		var mpath: String = MUSIC_DIR + base + ext
+		if ResourceLoader.exists(mpath):
+			var mstream: AudioStream = load(mpath) as AudioStream
+			if mstream != null:
+				return mstream
 	var dir: DirAccess = null
 	if not _subdirs_ready:
 		dir = DirAccess.open(SFX_DIR)
@@ -321,11 +341,52 @@ func has_ambient(key: StringName) -> bool:
 	return _amb.has(str(key))
 
 
+func refresh_atmosphere() -> void:
+	var clock: Node = get_node_or_null("/root/WorldClock")
+	var weather: Node = get_node_or_null("/root/Weather")
+	var night: bool = clock != null and clock.is_night()
+	var raining: bool = weather != null and str(weather.get("current")) == "rain"
+	var amb_key: StringName = &""
+	if raining and has_ambient(&"amb_rain"):
+		amb_key = &"amb_rain"
+	elif night and has_ambient(&"amb_night"):
+		amb_key = &"amb_night"
+	elif has_ambient(&"amb_birds"):
+		amb_key = &"amb_birds"
+	elif has_ambient(&"amb_wind"):
+		amb_key = &"amb_wind"
+	if amb_key != _atm_amb:
+		_atm_amb = amb_key
+		if amb_key == &"":
+			stop_ambient()
+		else:
+			set_ambient(amb_key)
+	var mus_key: StringName = &"music_night" if night else &"music_day"
+	if mus_key != _atm_mus:
+		_atm_mus = mus_key
+		if get_stream(mus_key, true) != null:
+			play_music(mus_key)
+		else:
+			stop_music()
+
+
+func _on_phase_changed(_day: int) -> void:
+	refresh_atmosphere()
+
+
+func get_active_music_key() -> String:
+	return _music_key
+
+
 func get_active_ambient_key() -> String:
 	return _amb_active
 
 
 func _process(delta: float) -> void:
+	_atm_t += delta
+	if _atm_t >= 1.0:
+		_atm_t = 0.0
+		refresh_atmosphere()
 	if _fades.is_empty():
 		return
 	for p in _fades.keys():

@@ -15,10 +15,15 @@ extends RefCounted
 
 const TEX_DIR: String = "res://assets/textures/"
 const EXTENSIONS: Array[String] = [".png", ".jpg", ".jpeg", ".webp"]
-## Землистые поверхности — матовые: ни бликов солнца, ни отражений неба.
+## Землистые поверхности: PBR при наличии карт rough/ao (бликов и отражений нет, roughness из карты), иначе матовые.
 const MATTE_KEYS: Array[String] = ["grass", "sand", "dirt", "stone", "bark", "snow"]
+const FOLIAGE_KEYS: Array[String] = ["leaves", "needles"]
+const DRY_SPECULAR: float = 0.18
+const WET_SPECULAR: float = 0.6
 
 static var _cache: Dictionary = {}
+static var wetness: float = 0.0
+static var _pbr_refs: Array = []
 
 ## Рисунок «шкуры кавмена» из атласа caveman_albedo.png (полосатый мех).
 ## Атлас — палитра квадратиков + мех в правой нижней половине; берём только мех.
@@ -46,6 +51,14 @@ static func get_normal(key: String) -> Texture2D:
 	return _load_texture(key + "_normal")
 
 
+static func get_roughness(key: String) -> Texture2D:
+	return _load_texture(key + "_rough")
+
+
+static func get_ao(key: String) -> Texture2D:
+	return _load_texture(key + "_ao")
+
+
 static func has_surface(key: String) -> bool:
 	return get_albedo(key) != null
 
@@ -60,6 +73,36 @@ static func make_matte(mat: StandardMaterial3D) -> StandardMaterial3D:
 	mat.metallic_specular = 0.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
+
+
+static func make_pbr(mat: StandardMaterial3D) -> StandardMaterial3D:
+	if mat == null:
+		return null
+	mat.metallic = 0.0
+	mat.roughness = 1.0
+	mat.metallic_specular = 0.5
+	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+	return mat
+
+
+static func _prune_pbr() -> void:
+	var alive: Array = []
+	for r in _pbr_refs:
+		var m: Variant = r.get_ref() if r != null else null
+		if m != null and is_instance_valid(m):
+			alive.append(r)
+	_pbr_refs = alive
+
+
+## Влажность мира 0..1: сильнее намокание — сильнее блики у PBR-материалов.
+static func set_wetness(w: float) -> void:
+	wetness = clampf(w, 0.0, 1.0)
+	_prune_pbr()
+	var spec: float = lerpf(DRY_SPECULAR, WET_SPECULAR, wetness)
+	for r in _pbr_refs:
+		var m: Variant = r.get_ref()
+		if m is StandardMaterial3D:
+			(m as StandardMaterial3D).metallic_specular = spec
 
 
 ## Карту рельефа нормалей можно приглушить (0 — без рельефа, 1 — как в файле).
@@ -118,13 +161,87 @@ static func apply_to_material(
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	# Земля, песок, камень и кора не блестят: ни бликов солнца, ни отражений неба.
 	if MATTE_KEYS.has(key):
-		make_matte(mat)
+		var rough: Texture2D = get_roughness(key) if key != "bark" else null
+		if rough != null:
+			make_pbr(mat)
+			mat.metallic_specular = lerpf(DRY_SPECULAR, WET_SPECULAR, wetness)
+			if _pbr_refs.size() >= 256:
+				_prune_pbr()
+			var known: bool = false
+			for r in _pbr_refs:
+				if r != null and r.get_ref() == mat:
+					known = true
+					break
+			if not known:
+				_pbr_refs.append(weakref(mat))
+			mat.roughness_texture = rough
+			mat.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+			var ao: Texture2D = get_ao(key)
+			if ao != null:
+				mat.ao_enabled = true
+				mat.ao_texture = ao
+				mat.ao_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_RED
+				mat.ao_light_affect = 0.5
+		else:
+			make_matte(mat)
 	var normal: Texture2D = get_normal(key)
 	if normal != null and normal_strength > 0.0:
 		mat.normal_enabled = true
 		mat.normal_texture = normal
 		mat.normal_scale = normal_strength
 	return true
+
+
+## Текстурирует крону дерева: листва/хвоя с рельефом, без бликов и тайлинга атласа.
+static func apply_foliage_material(
+	mat: StandardMaterial3D,
+	key: String,
+	tile_u: float = 1.0,
+	tile_v: float = 1.0,
+	tint: Color = Color(1.0, 1.0, 1.0)
+) -> bool:
+	if mat == null or not FOLIAGE_KEYS.has(key):
+		return false
+	var albedo: Texture2D = _load_texture(key + "_albedo")
+	if albedo == null:
+		return false
+	mat.albedo_texture = albedo
+	mat.albedo_color = tint
+	mat.uv1_scale = Vector3(tile_u, tile_v, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = 0.45
+	make_matte(mat)
+	var normal: Texture2D = _load_texture(key + "_normal")
+	if normal != null:
+		mat.normal_enabled = true
+		mat.normal_texture = normal
+		mat.normal_scale = 0.6
+	return true
+
+
+## Материал карточки листвы (RGBA-атлас с прозрачностью, alpha-scissor, двусторонний).
+static func make_foliage_card_material(key: String, tint: Color = Color(1.0, 1.0, 1.0), alpha_threshold: float = 0.45) -> StandardMaterial3D:
+	if not FOLIAGE_KEYS.has(key):
+		return null
+	var albedo: Texture2D = _load_texture(key + "_albedo")
+	if albedo == null:
+		return null
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.albedo_texture = albedo
+	mat.albedo_color = tint
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = alpha_threshold
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mat.vertex_color_use_as_albedo = true
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	make_matte(mat)
+	var normal: Texture2D = _load_texture(key + "_normal")
+	if normal != null:
+		mat.normal_enabled = true
+		mat.normal_texture = normal
+		mat.normal_scale = 0.5
+	return mat
 
 
 ## Автоматически подбирает текстуру для построек, собранных кодом из цветных

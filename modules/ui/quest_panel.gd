@@ -257,7 +257,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Не открываться поверх других окон.
 func _can_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu"]:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return false
@@ -283,7 +283,7 @@ func _set_open(value: bool) -> void:
 
 
 func _open_other_panel() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu"]:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return true

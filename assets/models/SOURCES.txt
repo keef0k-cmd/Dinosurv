@@ -1,0 +1,32 @@
+ORIGIN — внешние модели зверей и оружия (assets/models/animals, assets/models/weapons)
+Источник: poly.pizza (см. страницы моделей).
+
+Оружие и инструменты (assets/models/weapons):
+axe.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
+bow.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
+fishing_rod.glb — poly.pizza/m/0YAR0Lg58p — Quaternius, CC0 1.0
+knife.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
+spear.glb — poly.pizza/m/fH1zmvjPNx — Quaternius, CC0 1.0
+pickaxe.glb — poly.pizza/m/UHZH2OoWCS — Kenney, CC0 1.0
+club.glb — poly.pizza — Poly by Google, CC-BY 3.0 — URL уточнить по poly.pizza
+
+Звери (assets/models/animals):
+goose.glb — poly.pizza/m/9wn3If7Qgb4 — Poly by Google, CC-BY 3.0
+bear.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+boar.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+deer.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+fox.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+mammoth.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+rabbit.glb — rabbit-0 — CDmir (ноябрь 2015), CC0 1.0 — https://opengameart.org/content/rabbit-0 (конвертация: https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/rabbit-0/rabbit.glb). Прежняя модель Quaternius (poly_quat_bunny.glb, CC0 1.0, https://poly.pizza/m/irZjWFARyl) заменена 29.12.2026
+wolf.glb — Quaternius, CC0 1.0 — https://quaternius.com/packs/ultimateanimatedanimals.html (зеркало trebeljahr/quaternius-showcase)
+
+Текстуры животных (из .glb, созданы импортом Godot):
+animals/bear_Tex_Bear.png
+animals/boar_CollaredPeccary_BaseColor.png
+animals/goose_Tex_Goose.png
+animals/rabbit_Cottontails_BaseColor.png
+animals/wolf_PUSHILIN_wolf.png
+
+Не взяты: kenney_tool-axe.glb, kenney_tool-pickaxe.glb, kenney_survival_License.txt (Kenney Survival Kit, CC0 1.0, www.kenney.nl).
+
+assets/models/props/campfire.glb — poly.pizza/m/dxxHpVXHLZg — jeremy, CC-BY 3.0 — https://poly.pizza/m/dxxHpVXHLZg

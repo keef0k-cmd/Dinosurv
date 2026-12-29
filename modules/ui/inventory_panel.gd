@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const COLUMNS: int = 6
 const SLOT_BUTTON_SIZE: Vector2 = Vector2(118, 70)
+const SLOT_ICON_SIZE: float = 52.0
 
 enum Tab { INVENTORY, HERO, CRAFT }
 
@@ -137,6 +138,16 @@ func _build_inventory_page(parent: Control) -> Control:
 	page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	page.add_theme_constant_override("separation", 8)
 	parent.add_child(page)
+
+	var sort_row: HBoxContainer = HBoxContainer.new()
+	page.add_child(sort_row)
+
+	var sort_btn: Button = Button.new()
+	sort_btn.text = "Сортировать"
+	sort_btn.custom_minimum_size = Vector2(150, 40)
+	sort_btn.focus_mode = Control.FOCUS_NONE
+	sort_btn.pressed.connect(_on_sort_pressed)
+	sort_row.add_child(sort_btn)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -385,7 +396,7 @@ func get_current_tab() -> int:
 # ---------------------------------------------------------------- Ввод
 
 func _is_other_menu_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "pause_menu"]:
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "pause_menu", "help_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return true
@@ -479,8 +490,6 @@ func _build_slot_button(index: int) -> Button:
 	var button: Button = Button.new()
 	button.custom_minimum_size = SLOT_BUTTON_SIZE
 	button.focus_mode = Control.FOCUS_NONE
-	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 14)
 
 	var slot: Dictionary = _player.inventory.get_slot(index)
 	if slot.is_empty():
@@ -489,7 +498,6 @@ func _build_slot_button(index: int) -> Button:
 		return button
 
 	var id: StringName = slot["id"]
-	var item_name: String = ItemDB.get_item_name(id)
 	var info: String = ""
 	if ItemDB.is_tool(id):
 		var data: Dictionary = slot.get("data", {})
@@ -505,17 +513,82 @@ func _build_slot_button(index: int) -> Button:
 		info = "НАДЕТА" if on else "надеть (−%d%%)" % int(round(float(ItemDB.get_item(id).get("armor", 0.0)) * 100.0))
 	else:
 		info = "×%d" % int(slot.get("count", 1))
+	var stats_text: String = ItemDB.get_stats_text(String(id))
+	var tip_extra: String = (stats_text + "\n" + info) if stats_text != "" else info
 
-	button.text = "%d  %s\n%s" % [index + 1, item_name, info]
-	button.tooltip_text = String(ItemDB.get_item(id).get("desc", ""))
+	button.text = ""
+	button.tooltip_text = UiTheme.item_tooltip(String(id), tip_extra)
 	button.pressed.connect(_on_slot_pressed.bind(index))
+
+	var half: float = SLOT_ICON_SIZE * 0.5
+	var icon: TextureRect = TextureRect.new()
+	icon.texture = UiTheme.item_icon(String(id))
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.set_anchors_preset(Control.PRESET_CENTER)
+	icon.offset_left = -half
+	icon.offset_top = -half
+	icon.offset_right = half
+	icon.offset_bottom = half
+	button.add_child(icon)
+
+	var num: Label = Label.new()
+	num.text = str(index + 1)
+	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	num.add_theme_font_size_override("font_size", 11)
+	num.modulate = UiTheme.palette()["font_soft"]
+	num.offset_left = 4.0
+	num.offset_top = 2.0
+	num.offset_right = 40.0
+	num.offset_bottom = 18.0
+	button.add_child(num)
+
+	var badge: String = ""
+	if ItemDB.is_tool(id):
+		var data: Dictionary = slot.get("data", {})
+		badge = "%d/%d" % [int(data.get("durability", 0)), maxi(1, ItemDB.get_max_durability(id))]
+	elif int(slot.get("count", 1)) > 1:
+		badge = "×%d" % int(slot.get("count", 1))
+	var count_label: Label = Label.new()
+	count_label.text = badge
+	count_label.visible = badge != ""
+	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count_label.add_theme_font_size_override("font_size", 12)
+	count_label.custom_minimum_size = Vector2(56, 0)
+	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	count_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	count_label.anchor_left = 1.0
+	count_label.anchor_top = 1.0
+	count_label.anchor_right = 1.0
+	count_label.anchor_bottom = 1.0
+	count_label.offset_right = -4.0
+	count_label.offset_top = -20.0
+	count_label.offset_bottom = -2.0
+	count_label.offset_left = count_label.offset_right - count_label.custom_minimum_size.x
+	button.add_child(count_label)
 	return button
 
 
 func _on_slot_pressed(index: int) -> void:
 	if _player == null:
 		return
-	_player.use_inventory_slot(index)
+	if Input.is_key_pressed(KEY_SHIFT):
+		var slot: Dictionary = _player.inventory.get_slot(index)
+		if slot.is_empty() or int(slot.get("count", 0)) <= 1:
+			_player.use_inventory_slot(index)
+		elif not _player.inventory.split_stack(index):
+			Events.action_failed.emit("Инвентарь полон")
+	else:
+		_player.use_inventory_slot(index)
+	_refresh()
+
+
+func _on_sort_pressed() -> void:
+	if _player == null or _player.inventory == null:
+		return
+	_player.inventory.sort_slots()
 	_refresh()
 
 
@@ -572,9 +645,6 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
 	out_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	out_icon.tooltip_text = UiTheme.item_tooltip(out_id, "Результат ×%d" % out_count)
-	if String(r.get("profession", "")) != "":
-		# Цвет рецепта как в WoW: оранжевый — растёт всегда, жёлтый/зелёный — медленнее, серый — уже не растёт.
-		out_icon.modulate = RecipeDB.get_prof_color(r["id"], _player.skills if _player != null else null)
 	hbox.add_child(out_icon)
 
 	var soft: Color = UiTheme.palette()["font_soft"]

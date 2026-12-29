@@ -116,3 +116,13 @@ signal request_save(slot: int)
 signal request_load(slot: int)
 signal game_saved(slot: int)
 signal game_loaded(slot: int)
+
+
+static func clean_message(text: String) -> String:
+	var s: String = text.strip_edges()
+	if s.is_empty():
+		return ""
+	while s.ends_with("."):
+		s = s.substr(0, s.length() - 1).strip_edges()
+	s = s.substr(0, 1).to_upper() + s.substr(1)
+	return s

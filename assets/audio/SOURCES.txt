@@ -29,3 +29,75 @@
 
 Формат строки для новых файлов:
   имя_файла.ogg | лицензия | автор (если есть) | ссылка
+
+================================================================================
+Звуки 29.12.2026 (сеть: Kenney + OpenGameArt; Wikimedia недоступна)
+
+ШАГИ (заменено/добавлено, CC0):
+  footstep_grass_1..10.ogg   | CC0 | Kenney | https://kenney.nl/assets/rpg-audio
+    (Audio/footstep00..09.ogg из RPG Audio; старые 11..13 удалены)
+  footstep_wood_1..3.ogg     | CC0 | Kenney | https://kenney.nl/assets/impact-sounds
+    (Audio/footstep_wood_000..002.ogg из Impact Sounds, перезапись)
+  footstep_run_1..4.ogg      | CC0 | Kenney | https://kenney.nl/assets/impact-sounds
+    (Audio/footstep_concrete_000..003.ogg из Impact Sounds)
+
+ЗВЕРИ (ключ_1..2, все в assets/audio/sfx/):
+  wolf_1.ogg    | CC0 | fvcalderan | https://opengameart.org/content/25-sounds-from-avalanche-minigame
+                (Misc/howl.ogg из 25_sounds_from_avalanche_minigame.zip)
+  wolf_2.ogg    | CC0 | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx
+                (howl.ogg из 80-CC0-creature-SFX_0.zip)
+  boar_1.ogg    | CC0 | fvcalderan | https://opengameart.org/content/boar-0
+                (boar_0.ogg)
+  boar_2.ogg    | CC0 | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx
+                (grunt_05.ogg из 80-CC0-creature-SFX_0.zip)
+  bear_1.ogg, bear_2.ogg | CC0 | AntumDeluge (U.S. Fish & Wildlife Service)
+                | https://opengameart.org/content/bear-growls
+                (ogg/bear_01.ogg, ogg/bear_02.ogg из bear.zip)
+  deer_1.ogg    | CC0 | AntumDeluge | https://opengameart.org/content/yak-imitation
+                (yak_0.ogg — имитация голоса яка, приближение для оленя)
+  deer_2.ogg    | CC0 | AntumDeluge | https://opengameart.org/content/camel-groan
+                (ogg/camel_01.ogg из camel.zip — верблюжий стонущий звук, приближение для оленя)
+  fox_1.wav, fox_2.wav | CC0 | pauliuw | https://opengameart.org/content/dog-sounds
+                (Dog/Dog Bark 1.wav, Dog/Dog Bark 2.wav из dog.7z — лай собаки, приближение для лисы)
+  rabbit_1.ogg  | CC0 | AntumDeluge | https://opengameart.org/content/mouse-imitation
+                (mouse-2_0.ogg — имитация мышиного писка, приближение для кролика)
+  rabbit_2.ogg  | CC-BY 3.0 | Ecrivain (по skweak1.ogg) | https://opengameart.org/content/skweaks
+                АТРИБУЦИЯ: «Skweaks» by Ecrivain (OpenGameArt.org/content/skweaks), CC-BY 3.0,
+                оригинал: tim.kahn, http://www.freesound.org/people/Corsica_S/sounds/44664/;
+                изменения: файл переименован в rabbit_2.ogg.
+  mammoth_1.wav | CC0 | trazzz123 | https://opengameart.org/content/cc0-deep-monster-roar
+                (monster_roar.wav, 7,2 с — длинный низкий рёв, не обрезан: ffmpeg нет)
+  mammoth_2.ogg | CC0 | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx
+                (troll_02.ogg из 80-CC0-creature-SFX_0.zip)
+  goose_1.ogg, goose_2.ogg | CC-BY-SA 3.0 | Secretlondon |
+                https://opengameart.org/content/farm-animals
+                (Mudchute_duck_1.ogg, Mudchute_duck_2.ogg из mudchuteanimals.7z —
+                записи уток с Mudchute City Farm, приближение для гуся)
+                АТРИБУЦИЯ: «Farm animals» by Secretlondon (OpenGameArt.org/content/farm-animals),
+                из http://commons.wikimedia.org/wiki/Category:Mudchute_Park_and_Farm,
+                CC-BY-SA 3.0 (или GFDL 1.2+); изменения: файлы переименованы в goose_1/2.ogg.
+                ⚠ CC-BY-SA: производные сцены/сборки с этими файлами наследуют ту же лицензию;
+                  предпочтительно заменить на CC0-запись гуся, если найдётся.
+
+ЧЕГО НЕТ / ЗАМЕЧАНИЯ:
+  - CC0/CC-BY записи именно гуся (goose honk) на OpenGameArt не найдены (3 запроса: goose, duck,
+    waterfowl/swan/honk — только farm-animals и нерелевантное); стоят утиные записи выше.
+  - Настоящего рёва/фырка оленя и лая лисы не найдено; deer_* и fox_* — приближения (см. выше).
+  - Wikimedia Commons/upload.wikimedia.org недоступны из этой сети (DNS/HTTPS таймаут).
+
+================================================================================
+Эмбиент и музыка 29.12.2026 (сеть: OpenGameArt, все CC0 1.0)
+
+ЭМБИЕНТ (assets/audio/sfx/, петли; громкость −18 дБ):
+  amb_wind.wav  (60 с) | CC0 1.0 | qubodup | https://opengameart.org/content/wind1
+  amb_birds.ogg (31 с) | CC0 1.0 | FacadeGaikan | https://opengameart.org/content/ambient-bird-sounds
+  amb_night.wav (38 с) | CC0 1.0 | uzairali001 | https://opengameart.org/content/cricket-sounds
+  amb_rain.ogg  (69 с) | CC0 1.0 | неизвестный автор OGA | https://opengameart.org/content/amb-rain-loop-1
+
+МУЗЫКА (assets/audio/music/, петли; громкость −14 дБ):
+  music_day.ogg   (113 с) | CC0 1.0 | tsorthan-grove | https://opengameart.org/content/a-midnights-dream
+  music_night.ogg (64 с)  | CC0 1.0 | DraymaDev | https://opengameart.org/content/lonely-night
+
+Переключение: autoload/audio.gd `refresh_atmosphere()` по WorldClock (ночь/день) и Weather (rain):
+дождь → amb_rain; ночь → amb_night; иначе → amb_birds; музыка: день → music_day, ночь → music_night.
+Вызов: _ready, раз в 1 с в _process, по Events.night_began / Events.day_began.

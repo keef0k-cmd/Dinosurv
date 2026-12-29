@@ -239,9 +239,9 @@ func get_environment_speed_multiplier() -> float:
 	return lerpf(1.0, swim_speed_multiplier, shallow)
 
 
-## Гравитация с учётом воды. Плавание вверх — по кнопке прыжка.
+## Гравитация с учётом воды. Плавание вверх — по кнопке прыжка, вниз — по нырянию.
 ## Плавность: в воде скорость всплытия/погружения меняется постепенно.
-func apply_physics_vertical(delta: float, want_up: bool = false) -> void:
+func apply_physics_vertical(delta: float, want_up: bool = false, want_down: bool = false) -> void:
 	var water: Node3D = get_water_at(global_position)
 	if water == null:
 		apply_gravity(delta)
@@ -250,7 +250,9 @@ func apply_physics_vertical(delta: float, want_up: bool = false) -> void:
 
 	var depth: float = float(water.call("depth_at", global_position))
 	var target: float = 0.0
-	if want_up:
+	if want_down:
+		target = -swim_up_velocity
+	elif want_up:
 		target = swim_up_velocity
 	elif depth > float_depth:
 		target = sink_speed * 0.5

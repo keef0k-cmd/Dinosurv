@@ -40,6 +40,7 @@ func _ready() -> void:
 	Events.npc_died.connect(_on_npc_died)
 	Events.trade_completed.connect(_on_trade_completed)
 	Events.building_placed.connect(_on_building_placed)
+	Events.building_removed.connect(_on_building_removed)
 	Events.npc_talked.connect(_on_npc_talked)
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.player_slept.connect(_on_player_slept)
@@ -608,6 +609,23 @@ func _inc(quest_id: String, index: int, amount: int = 1) -> void:
 		Events.quest_progress.emit(quest_id)
 
 
+func _dec(quest_id: String, index: int, amount: int = 1) -> void:
+	if _is_peaceful_blocked(quest_id):
+		return
+	var q: Dictionary = get_quest(quest_id)
+	var objectives: Array = q.get("objectives", [])
+	if index < 0 or index >= objectives.size():
+		return
+	var prog: Array = _progress.get(quest_id, [])
+	while prog.size() < objectives.size():
+		prog.append(0)
+	var before: int = int(prog[index])
+	prog[index] = maxi(0, before - amount)
+	_progress[quest_id] = prog
+	if int(prog[index]) != before:
+		Events.quest_progress.emit(quest_id)
+
+
 func _advance_matching(otype: String, key_name: String, key_value: String) -> void:
 	for qid in _active:
 		var q: Dictionary = get_quest(qid)
@@ -746,13 +764,24 @@ func _on_trade_completed(_npc: Node, _item_id: StringName, _count: int, _bought:
 				_inc(qid, i, 1)
 
 
+func _building_item_id(building: Node) -> String:
+	if building == null or not is_instance_valid(building):
+		return ""
+	var scene_path: String = ""
+	if building.has_meta("origin_scene_path"):
+		scene_path = String(building.get_meta("origin_scene_path"))
+	var item_id: String = String(_scene_to_item.get(scene_path, ""))
+	if item_id == "" and "piece_id" in building:
+		var raw: Variant = building.get("piece_id")
+		if raw != null and String(raw) != "":
+			item_id = String(raw)
+	return item_id
+
+
 func _on_building_placed(node: Node) -> void:
 	if node == null or not is_instance_valid(node):
 		return
-	var scene_path: String = ""
-	if node.has_meta("origin_scene_path"):
-		scene_path = String(node.get_meta("origin_scene_path"))
-	var item_id: String = String(_scene_to_item.get(scene_path, ""))
+	var item_id: String = _building_item_id(node)
 	if item_id == "":
 		return
 	_advance_matching("build", "item", item_id)
@@ -770,6 +799,28 @@ func _on_building_placed(node: Node) -> void:
 			if bool(obj.get("at_night", false)) and not night:
 				continue
 			_inc(qid, i, 1)
+
+
+func _on_building_removed(node: Node) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	var item_id: String = _building_item_id(node)
+	if item_id == "":
+		return
+	var night: bool = _is_night_now()
+	for qid in _active:
+		var q: Dictionary = get_quest(qid)
+		var objectives: Array = q.get("objectives", [])
+		for i in range(objectives.size()):
+			var obj: Dictionary = objectives[i]
+			var otype: String = String(obj.get("type", ""))
+			if otype != "build" and otype != "place":
+				continue
+			if String(obj.get("item", "")) != item_id:
+				continue
+			if otype == "place" and bool(obj.get("at_night", false)) and not night:
+				continue
+			_dec(qid, i, 1)
 
 
 func _on_npc_talked(npc: Node, _player: Node) -> void:

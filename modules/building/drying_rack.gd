@@ -9,12 +9,20 @@ extends Interactable
 
 @export var station_id: String = "drying_rack"
 
+const BuildData := preload("res://data/build/build_data.gd")
+const RepairHelper = preload("res://core/scripts/repair_helper.gd")
+
+var hp: float = 0.0
+var max_hp: float = 0.0
+
 
 func _ready() -> void:
 	if display_name == "Объект" or display_name == "":
 		display_name = "Сушилка"
 	super._ready()
 	add_to_group("station")
+	max_hp = maxf(1.0, BuildData.get_item_hp(&"drying_rack"))
+	hp = max_hp
 	_build_visual()
 	SurfaceTextures.apply_auto(self, 1.4, 0.6)
 
@@ -24,11 +32,54 @@ func get_station_id() -> String:
 
 
 func can_interact() -> bool:
-	return true
+	return is_alive()
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
+
+
+func repair(actor: Node = null) -> void:
+	var cost: Dictionary = _cost()
+	var new_hp: float = RepairHelper.try_repair(actor, cost, hp, max_hp)
+	if new_hp >= 0.0:
+		set_hp(new_hp)
+		Events.interact_target_changed.emit(self)
+
+
+func _cost() -> Dictionary:
+	var recipe: Variant = RecipeDB.get_recipe(&"drying_rack")
+	var cost_raw: Variant = recipe.get("inputs", {}) if recipe is Dictionary else {}
+	return cost_raw if cost_raw is Dictionary else {}
 
 
 func get_interaction_prompt(_actor: Node = null) -> String:
-	return "ПКМ — сушить: %s" % display_name
+	return "ПКМ — сушить: %s%s" % [display_name, RepairHelper.hint(hp, max_hp, _cost())]
 
 
 func _on_interact(_actor: Node) -> void:
@@ -110,9 +161,11 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"station": station_id}
+	return {"station": station_id, "hp": hp}
 
 
 func load_save_data(data: Dictionary) -> void:
 	if data.has("station"):
 		station_id = String(data["station"])
+	if data.has("hp") and (data["hp"] is float or data["hp"] is int):
+		set_hp(float(data["hp"]))

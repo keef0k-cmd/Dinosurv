@@ -46,7 +46,9 @@ var _camera: Camera3D = null
 var _sky_bodies: Node3D = null
 var _stars: MultiMeshInstance3D = null
 var _moon: MeshInstance3D = null
+var _moon_shade: MeshInstance3D = null
 const MOON_DISTANCE: float = 190.0
+const MOON_PHASE_DAYS: float = 8.0
 const STARS_COUNT: int = 160
 
 ## Цвета неба и света по времени суток. Ключ — время 0..1.
@@ -103,6 +105,11 @@ func _bind_scene() -> void:
 
 ## Звёзды и луна: узел-контейнер вешается на текущую камеру (локально у неё).
 func _bind_camera() -> void:
+	if _camera != null and not is_instance_valid(_camera):
+		if _sky_bodies != null and is_instance_valid(_sky_bodies):
+			_sky_bodies.queue_free()
+		_sky_bodies = null
+		_camera = null
 	if _sky_bodies != null and is_instance_valid(_sky_bodies):
 		return
 	var cam: Camera3D = get_viewport().get_camera_3d()
@@ -116,6 +123,9 @@ func _bind_camera() -> void:
 	_sky_bodies.name = "SkyBodies"
 	_sky_bodies.position = Vector3.ZERO
 	_camera.add_child(_sky_bodies)
+	_sky_bodies.top_level = true
+	_sky_bodies.global_position = _camera.global_position
+	_sky_bodies.global_rotation = Vector3.ZERO
 	_build_stars()
 	_build_moon()
 	_apply_sky_bodies(0.0, 0.0, get_hour_float())
@@ -178,6 +188,21 @@ func _build_moon() -> void:
 	_moon.mesh = sphere
 	_moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sky_bodies.add_child(_moon)
+	var shade_sphere: SphereMesh = SphereMesh.new()
+	shade_sphere.radius = 7.05
+	shade_sphere.height = 14.1
+	shade_sphere.radial_segments = 24
+	shade_sphere.rings = 12
+	var shade_mat: StandardMaterial3D = StandardMaterial3D.new()
+	shade_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	shade_mat.albedo_color = Color(0.02, 0.03, 0.06)
+	shade_mat.render_priority = 1
+	shade_sphere.material = shade_mat
+	_moon_shade = MeshInstance3D.new()
+	_moon_shade.name = "MoonShade"
+	_moon_shade.mesh = shade_sphere
+	_moon_shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_moon.add_child(_moon_shade)
 
 
 func _apply_sky_bodies(day_factor: float, _dusk_factor: float, h: float) -> void:
@@ -185,21 +210,29 @@ func _apply_sky_bodies(day_factor: float, _dusk_factor: float, h: float) -> void
 		_sky_bodies = null
 		_stars = null
 		_moon = null
+		_moon_shade = null
 		_camera = null
 	if _sky_bodies == null:
 		_bind_camera()
 	if _sky_bodies == null or not is_instance_valid(_sky_bodies):
 		return
+	if _camera != null and is_instance_valid(_camera):
+		_sky_bodies.global_position = _camera.global_position
+		_sky_bodies.global_rotation = Vector3.ZERO
 	var night_k: float = clampf(1.0 - day_factor * 2.0, 0.0, 1.0)
 	if _stars != null and is_instance_valid(_stars):
 		_stars.visible = night_k > 0.15
-		_stars.rotation.z = deg_to_rad(h * 1.5)
+		_stars.rotation = Vector3(0.0, deg_to_rad(h * 1.5 + float(_day) * 0.6), 0.0)
 	if _moon != null and is_instance_valid(_moon):
 		_moon.visible = night_k > 0.1
 		var hour_moon: float = (h + 6.0) if h < 6.0 else h - 18.0
 		var elev: float = deg_to_rad(maxf(hour_moon * 9.0, 5.0))
 		var az: float = deg_to_rad(35.0 + (h - 6.0) * 11.0) + PI
 		_moon.position = Vector3(cos(elev) * sin(az), sin(elev), cos(elev) * cos(az)) * MOON_DISTANCE
+		if _moon_shade != null and is_instance_valid(_moon_shade):
+			var phase: float = fposmod(float(_day), MOON_PHASE_DAYS) / MOON_PHASE_DAYS
+			var angle: float = phase * TAU
+			_moon_shade.position = Vector3(cos(angle) * 7.0 * 2.6, 0.0, 0.0)
 
 
 # ---------------------------------------------------------------- Время
@@ -406,6 +439,7 @@ func reset_for_new_world() -> void:
 	_sky_bodies = null
 	_stars = null
 	_moon = null
+	_moon_shade = null
 	_camera = null
 
 

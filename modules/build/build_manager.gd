@@ -11,6 +11,7 @@ const BUILD_ID_META: String = "origin_build_id"
 const BUILD_MANAGED_META: String = "origin_build_managed"
 const DYNAMIC_META: String = "origin_dynamic"
 const SCENE_META: String = "origin_scene_path"
+const ITEM_META: String = "origin_item_id"
 
 var _active_id: StringName = &""
 var _rot_steps: int = 0
@@ -231,7 +232,16 @@ func get_save_data() -> Array:
 			rot = posmod(int(round(n3.rotation.y / (PI * 0.5))), 4)
 		if id == &"":
 			continue
-		var entry: Dictionary = {"id": String(id), "cell": [cell.x, cell.y], "level": 1, "rot": rot}
+		var entry: Dictionary = {"id": String(id), "cell": [cell.x, cell.y], "rot": rot}
+		if node is BuildPiece:
+			var piece: BuildPiece = node as BuildPiece
+			entry["hp"] = maxf(0.1, snappedf(piece.hp, 0.1)) if piece.hp > 0.0 else 0.0
+			var extra: Dictionary = piece.get_extra_state()
+			for key in extra.keys():
+				entry[key] = extra[key]
+		elif (node as Node).has_method("get_hp"):
+			var hp_cur: float = float(node.call("get_hp"))
+			entry["hp"] = maxf(0.1, snappedf(hp_cur, 0.1)) if hp_cur > 0.0 else 0.0
 		if _is_ground_piece(id) and node is Node3D:
 			var n3g: Node3D = node as Node3D
 			entry["pos"] = [n3g.global_position.x, n3g.global_position.z]
@@ -245,6 +255,15 @@ func restore(builds: Array) -> void:
 		if typeof(entry_raw) != TYPE_DICTIONARY:
 			continue
 		var entry: Dictionary = entry_raw
+		var saved_hp: float = -1.0
+		if entry.has("hp"):
+			var hp_raw: Variant = entry.get("hp")
+			if hp_raw != null:
+				if not (hp_raw is float or hp_raw is int):
+					continue
+				saved_hp = float(hp_raw)
+				if saved_hp <= 0.0:
+					continue
 		var id: StringName = StringName(String(entry.get("id", "")))
 		if not BuildData.has_element(id):
 			continue
@@ -292,6 +311,8 @@ func restore(builds: Array) -> void:
 					spawn_pos = Vector3(float(px), Terrain.height_at(float(px), float(pz)), float(pz))
 			build_node.global_position = spawn_pos
 			build_node.rotation.y = float(rot) * PI * 0.5
+			if saved_hp > 0.0 and build_node.has_method("set_hp"):
+				build_node.call("set_hp", saved_hp)
 			_occupied[cell] = id
 			_pieces_by_cell[cell] = build_node
 			_pieces.append(build_node)
@@ -300,6 +321,9 @@ func restore(builds: Array) -> void:
 			piece.setup(id, cell, rot)
 			add_child(piece)
 			piece.global_position = BuildGridScript.cell_center(cell)
+			if saved_hp > 0.0:
+				piece.set_hp(saved_hp)
+			piece.apply_extra_state(entry)
 			for c in dup_cells:
 				_occupied[c] = id
 				_pieces_by_cell[c] = piece
@@ -319,6 +343,105 @@ func remove_piece(cell: Vector2i) -> bool:
 	var node: Node = _pieces_by_cell.get(cell, null) as Node
 	if node == null or not is_instance_valid(node):
 		return false
+	return _detach_node(node, true)
+
+
+func remove_dynamic_near(point: Vector3, radius: float = 2.0) -> bool:
+	var best: Node = null
+	var best_id: String = ""
+	var best_dist: float = radius
+	var ground_y: float = Terrain.height_at(point.x, point.z)
+	for raw_node in get_tree().get_nodes_in_group("saveable"):
+		if not (raw_node is Node3D):
+			continue
+		var candidate: Node3D = raw_node as Node3D
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if not candidate.has_meta(DYNAMIC_META) or not bool(candidate.get_meta(DYNAMIC_META)):
+			continue
+		if candidate.has_meta(BUILD_MANAGED_META) and bool(candidate.get_meta(BUILD_MANAGED_META)):
+			continue
+		if not candidate.has_meta(SCENE_META):
+			continue
+		var dist: float = Vector2(candidate.global_position.x - point.x, candidate.global_position.z - point.z).length()
+		if dist > best_dist:
+			continue
+		if absf(candidate.global_position.y - ground_y) > 2.5:
+			continue
+		var scene_path: String = String(candidate.get_meta(SCENE_META))
+		var item_id: String = String(candidate.get_meta(ITEM_META, ""))
+		if item_id == "":
+			if _is_ground_scene(scene_path):
+				continue
+			for raw_id in ItemDB.get_all_ids():
+				if ItemDB.get_place_scene(StringName(String(raw_id))) == scene_path:
+					item_id = String(raw_id)
+					break
+		if item_id == "":
+			continue
+		best_dist = dist
+		best = candidate
+		best_id = item_id
+	if best == null:
+		Events.action_failed.emit("Нечего сносить")
+		return false
+	var player: Node = _player()
+	if player == null:
+		Events.action_failed.emit("Нужен инвентарь для сноса")
+		return false
+	var inventory: Variant = player.get("inventory")
+	if inventory == null:
+		Events.action_failed.emit("Нужен инвентарь для сноса")
+		return false
+	var storage: Variant = null
+	if best.has_method("get_storage"):
+		storage = best.call("get_storage")
+	if storage != null:
+		var total: int = 0
+		if storage.has_method("get_total_count"):
+			total = int(storage.call("get_total_count"))
+		elif storage.has_method("get_all"):
+			var data: Variant = storage.call("get_all")
+			total = (data as Dictionary).size() if data is Dictionary else 0
+		if total > 0:
+			Events.action_failed.emit("В сундуке есть предметы")
+			return false
+	if not bool(inventory.call("add_item", StringName(best_id), 1)):
+		Events.action_failed.emit("В инвентаре нет места для сноса")
+		return false
+	Events.building_removed.emit(best)
+	best.queue_free()
+	return true
+
+
+func _is_ground_scene(scene_path: String) -> bool:
+	for raw_id in GROUND_SCENES.values():
+		if ItemDB.get_place_scene(StringName(String(raw_id))) == scene_path:
+			return true
+	return false
+
+
+func destroy_piece(node: Node) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	if not _pieces.has(node):
+		if node.get_parent() != null:
+			node.get_parent().remove_child(node)
+		node.queue_free()
+		return false
+	return _detach_node(node, false)
+
+
+func _detach_node(node: Node, refund: bool) -> bool:
+	if node == null or not is_instance_valid(node):
+		return false
+	var node_max: float = 0.0
+	var node_hp: float = 0.0
+	var raw_max: Variant = node.get("max_hp")
+	var raw_hp: Variant = node.get("hp")
+	if (raw_max is float or raw_max is int) and (raw_hp is float or raw_hp is int):
+		node_max = float(raw_max)
+		node_hp = float(raw_hp)
 	var element_id: StringName = &""
 	var cells: Array[Vector2i] = []
 	if node is BuildPiece:
@@ -335,7 +458,9 @@ func remove_piece(cell: Vector2i) -> bool:
 				if ItemDB.get_place_scene(GROUND_SCENES[raw_id]) == scene_path:
 					element_id = raw_id
 					break
-		cells.append(cell)
+		for c in _pieces_by_cell.keys():
+			if _pieces_by_cell[c] == node:
+				cells.append(c)
 	Events.building_removed.emit(node)
 	for c in cells:
 		_occupied.erase(c)
@@ -371,14 +496,20 @@ func remove_piece(cell: Vector2i) -> bool:
 	if node.get_parent() != null:
 		node.get_parent().remove_child(node)
 	node.queue_free()
-	if element_id != &"" and BuildData.has_element(element_id):
+	if refund and element_id != &"" and BuildData.has_element(element_id):
 		var player: Node = _player()
 		var inventory: Variant = player.get("inventory") if player != null else null
 		if inventory != null:
-			var refund: Dictionary = BuildData.refund_of(BuildData.get_element(element_id))
-			for raw_id in refund.keys():
-				if not bool(inventory.call("add_item", StringName(String(raw_id)), int(refund[raw_id]))):
-					push_warning("BuildManager: не удалось вернуть %s x%d" % [String(raw_id), int(refund[raw_id])])
+			var refund_map: Dictionary = BuildData.refund_of(BuildData.get_element(element_id))
+			var ratio: float = 1.0
+			if node_max > 0.0:
+				ratio = clampf(node_hp / node_max, 0.0, 1.0)
+			for raw_id in refund_map.keys():
+				var n: int = int(floor(float(refund_map[raw_id]) * ratio))
+				if n <= 0:
+					continue
+				if not bool(inventory.call("add_item", StringName(String(raw_id)), n)):
+					push_warning("BuildManager: не удалось вернуть %s x%d" % [String(raw_id), n])
 	_preview_valid = false
 	_last_reason = ""
 	_last_valid = false

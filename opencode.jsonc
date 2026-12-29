@@ -4,7 +4,8 @@
   "default_agent": "pilot",
   "agents": {
     "title": { "model": "smartapi/deepseek-v4-flash" },
-    "compaction": { "model": "smartapi/deepseek-v4-pro" }
+    "compaction": { "model": "smartapi/deepseek-v4-pro" },
+    "brain": { "model": "claude-sonnet-5-6" }
   },
   "instructions": ["docs/invariants.md"],
   "references": {

@@ -1,0 +1,30 @@
+﻿ambientCG CC0 1K-JPG texture sets for stage 38 (trees: foliage/needles)
+Source: https://ambientcg.com  License: CC0 1.0 (public domain, https://docs.ambientcg.com/license/)
+Download pattern: https://ambientcg.com/get?file=<Id>_1K-JPG.zip
+All maps 1024x1024 JPG. NormalGL (OpenGL, Godot) kept, NormalDX removed. Displacement/3D files removed.
+
+[1] LeafSet016 - leaf atlas with alpha (oak, green, spring) - cards for broadleaf crowns
+    page: https://ambientcg.com/view?id=LeafSet016
+    url : https://ambientcg.com/get?file=LeafSet016_1K-JPG.zip
+    files: LeafSet016_1K-JPG_Color.jpg, LeafSet016_1K-JPG_NormalGL.jpg, LeafSet016_1K-JPG_Roughness.jpg, LeafSet016_1K-JPG_Opacity.jpg
+
+[2] LeafSet029 - leaf atlas with alpha (ivy, green) - bush/shrub cards
+    page: https://ambientcg.com/view?id=LeafSet029
+    url : https://ambientcg.com/get?file=LeafSet029_1K-JPG.zip
+    files: LeafSet029_1K-JPG_Color.jpg, LeafSet029_1K-JPG_NormalGL.jpg, LeafSet029_1K-JPG_Roughness.jpg, LeafSet029_1K-JPG_Opacity.jpg
+
+[3] PineNeedles001 - needles atlas with alpha (pine, forest) - conifer crowns
+    page: https://ambientcg.com/view?id=PineNeedles001
+    url : https://ambientcg.com/get?file=PineNeedles001_1K-JPG.zip
+    files: PineNeedles001_1K-JPG_Color.jpg, PineNeedles001_1K-JPG_NormalGL.jpg, PineNeedles001_1K-JPG_Roughness.jpg, PineNeedles001_1K-JPG_Opacity.jpg
+
+[4] Leaf001 - single green leaf with alpha + AO (tree leaf)
+    page: https://ambientcg.com/view?id=Leaf001
+    url : https://ambientcg.com/get?file=Leaf001_1K-JPG.zip
+    files: Leaf001_1K-JPG_Color.jpg, Leaf001_1K-JPG_NormalGL.jpg, Leaf001_1K-JPG_Roughness.jpg, Leaf001_1K-JPG_AmbientOcclusion.jpg, Leaf001_1K-JPG_Opacity.jpg
+
+Notes:
+- ambientCG has no seamless tiling green crown foliage material: queries leaf/leaves/foliage/needles/pine/ivy/bush/fern/plant returned LeafSet*/Foliage* atlases (grass), Leaf001-003, ScatteredLeaves (ground), Bark*, Ground*.
+- LeafSet/Leaf/PineNeedles are Atlas type -> use as alpha cards (Opacity map; ~60-93% transparent pixels).
+- For denser canopy: Foliage001..008 (Atlas, grass strands) exist if needed, not downloaded.
+- LeafSet016/029/PineNeedles have no AmbientOcclusion map in 1K-JPG pack; Leaf001 has AO.

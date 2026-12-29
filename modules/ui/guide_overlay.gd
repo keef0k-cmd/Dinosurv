@@ -26,7 +26,7 @@ var _intro_shown: bool = false
 var _intro_active: bool = false
 var _intro_index: int = 0
 var _hint_mode: bool = false
-var _hint_timer: float = 0.0
+var _hint_token: int = 0
 
 
 func _enter_tree() -> void:
@@ -35,6 +35,18 @@ func _enter_tree() -> void:
 	Events.building_placed.connect(_on_building_placed)
 	Events.campfire_lit.connect(_on_campfire_lit)
 	Events.epoch_changed.connect(_on_epoch_changed)
+	Events.game_loaded.connect(_on_game_loaded)
+	Events.player_respawned.connect(_on_player_respawned)
+
+
+func _exit_tree() -> void:
+	Events.item_added.disconnect(_on_item_added)
+	Events.recipe_crafted.disconnect(_on_recipe_crafted)
+	Events.building_placed.disconnect(_on_building_placed)
+	Events.campfire_lit.disconnect(_on_campfire_lit)
+	Events.epoch_changed.disconnect(_on_epoch_changed)
+	Events.game_loaded.disconnect(_on_game_loaded)
+	Events.player_respawned.disconnect(_on_player_respawned)
 
 
 func _ready() -> void:
@@ -74,18 +86,40 @@ func _ready() -> void:
 	if UiTheme != null:
 		UiTheme.apply_window(_root)
 
-	set_process(true)
-
-
-func _process(delta: float) -> void:
-	if _is_menu_visible():
+	set_process(false)
+	await get_tree().process_frame
+	if not is_inside_tree():
 		return
-	if not _intro_shown and _has_player():
-		_try_show_intro()
-	if _hint_mode:
-		_hint_timer -= delta
-		if _hint_timer <= 0.0:
-			_hide_card()
+	_try_show_intro_if_ready()
+
+
+func _on_player_respawned() -> void:
+	_try_show_intro_if_ready()
+
+
+func _on_game_loaded(_slot: int) -> void:
+	_try_show_intro_if_ready.call_deferred()
+
+
+func _try_show_intro_if_ready() -> void:
+	if _is_menu_visible() or not _has_player():
+		return
+	_try_show_intro()
+
+
+func _start_hint_timeout(seconds: float) -> void:
+	var token: int = _hint_token
+	var timer: SceneTreeTimer = get_tree().create_timer(seconds)
+	timer.timeout.connect(_on_hint_timeout.bind(token))
+
+
+func _on_hint_timeout(token: int) -> void:
+	if not is_inside_tree() or token != _hint_token or not _hint_mode:
+		return
+	if _is_menu_visible():
+		_start_hint_timeout(0.2)
+		return
+	_hide_card()
 
 
 func _try_show_intro() -> void:
@@ -128,9 +162,9 @@ func _finish_intro() -> void:
 
 
 func _hide_card() -> void:
+	_hint_token += 1
 	_panel.visible = false
 	_hint_mode = false
-	_hint_timer = 0.0
 
 
 func _show_hint(key: String, title: String, body: String, seconds: float = 5.0) -> void:
@@ -143,11 +177,12 @@ func _show_hint(key: String, title: String, body: String, seconds: float = 5.0) 
 		return
 	_cfg_set_bool(key, true)
 	_hint_mode = true
-	_hint_timer = seconds
+	_hint_token += 1
 	_title_label.text = title
 	_body_label.text = body
 	_footer_label.text = ""
 	_panel.visible = true
+	_start_hint_timeout(seconds)
 
 
 func _on_item_added(_id: StringName, _amount: int) -> void:
@@ -173,11 +208,12 @@ func _on_epoch_changed(_epoch_id: String, epoch_index: int, epoch_name: String) 
 	if _intro_active or _is_menu_visible():
 		return
 	_hint_mode = true
-	_hint_timer = 4.0
+	_hint_token += 1
 	_title_label.text = "Новая эпоха: %s" % epoch_name
 	_body_label.text = "Эпоха %d" % (epoch_index + 1)
 	_footer_label.text = ""
 	_panel.visible = true
+	_start_hint_timeout(4.0)
 
 
 func _cfg_get_bool(key: String) -> bool:

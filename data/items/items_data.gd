@@ -36,6 +36,10 @@ func get_items() -> Dictionary:
 		"berry": {"name": "Ягоды", "type": "resource", "stack": 50, "price": 2,
 			"food": {"hunger": 8.0, "thirst": 4.0, "health": 2.0},
 			"desc": "Лесные ягоды. Немного утоляют голод и жажду."},
+		"leaf": {"name": "Листья", "type": "resource", "stack": 50, "price": 1,
+			"desc": "Собранные листья. Пригодятся для подстилки, настоев и укрытий."},
+		"fiber": {"name": "Волокно", "type": "resource", "stack": 50, "price": 2,
+			"desc": "Растительные волокна. Из них вьют верёвку и ткут ткань."},
 		"meat": {"name": "Мясо", "type": "resource", "stack": 20, "price": 4,
 			"food": {"hunger": 22.0, "thirst": 0.0, "health": 4.0},
 			"desc": "Сырое мясо с охоты. Можно съесть и так, но на огне лучше."},
@@ -72,6 +76,8 @@ func get_items() -> Dictionary:
 			"desc": "Нужен топор. Топливо для костра и печи."},
 		"plank": {"name": "Доска", "type": "resource", "stack": 40, "price": 4,
 			"desc": "Распиленная древесина. Из доски строгают палочки, мебель и детали."},
+		"brick": {"name": "Кирпич", "type": "resource", "stack": 50, "price": 5,
+			"desc": "Обожжённый кирпич. Крепкий строительный материал."},
 		"stone": {"name": "Камень", "type": "resource", "stack": 50, "price": 3,
 			"desc": "Нужна кирка. Строительный материал."},
 		"iron_ore": {"name": "Железная руда", "type": "resource", "stack": 50, "price": 8,
@@ -295,6 +301,10 @@ func get_items() -> Dictionary:
 			"tier": 3, "durability": 200, "stack": 1, "price": 92,
 			"desc": "Для руды и твёрдых пород."},
 
+		"fishing_rod": {"name": "Удочка", "type": "tool", "tool_class": "rod",
+			"tier": 1, "durability": 60, "stack": 1, "price": 14,
+			"desc": "Гибкая жердь с лиановой леской. Ловит рыбу у берега."},
+
 		# --- Еда и напитки (Кулинария, Алхимия) ---
 		"cooked_meat": {"name": "Жареное мясо", "type": "resource", "stack": 20, "price": 6,
 			"food": {"hunger": 40.0, "thirst": 0.0, "health": 10.0},
@@ -319,6 +329,18 @@ func get_items() -> Dictionary:
 		"egg": {"name": "Яйцо", "type": "resource", "stack": 20, "price": 3,
 			"food": {"hunger": 6.0, "thirst": 0.0, "health": 2.0},
 			"desc": "Яйцо курицы из курятника."},
+		"fish_perch": {"name": "Окунь", "type": "resource", "stack": 20, "price": 3,
+			"food": {"hunger": 12.0, "thirst": 0.0, "health": 2.0},
+			"desc": "Мелкая речная рыба. Сырой есть можно, но на огне лучше."},
+		"fish_pike": {"name": "Щука", "type": "resource", "stack": 20, "price": 5,
+			"food": {"hunger": 18.0, "thirst": 0.0, "health": 3.0},
+			"desc": "Хищная рыба с острыми зубами. Сытная добыча с реки."},
+		"fish_carp": {"name": "Карп", "type": "resource", "stack": 20, "price": 4,
+			"food": {"hunger": 15.0, "thirst": 0.0, "health": 2.0},
+			"desc": "Крупный неторопливый карп. Хорош и в ухе, и на углях."},
+		"cooked_fish": {"name": "Жареная рыба", "type": "resource", "stack": 10, "price": 8,
+			"food": {"hunger": 26.0, "thirst": 0.0, "health": 6.0},
+			"desc": "Рыба с углей. Сытнее и полезнее сырой."},
 
 		# --- Броня (снижает урон от ударов) ---
 		# Старая система: поле "armor" — доля снижения урона. Новая: equip_slot + stats.

@@ -22,6 +22,7 @@ const SLOT_COUNT: int = 3
 const AUTOSAVE_INTERVAL: float = 300.0
 const DYNAMIC_META: String = "origin_dynamic"
 const SCENE_META: String = "origin_scene_path"
+const ITEM_META: String = "origin_item_id"
 const COMPONENT_NAMES: Array = ["inventory", "skills", "needs", "effects"]
 
 ## Последний загруженный раздел «колония» — из него ColonyManager восстанавливает этап.
@@ -41,6 +42,13 @@ func get_last_foreign_data() -> Dictionary:
 
 func get_current_slot() -> int:
 	return _current_slot
+
+
+func reset_for_new_world() -> void:
+	_last_colony_data = {}
+	_last_foreign_data = {}
+	_current_slot = DEFAULT_SLOT
+	_autosave_elapsed = 0.0
 
 
 func _ready() -> void:
@@ -121,16 +129,26 @@ func get_save_path(slot: int = DEFAULT_SLOT) -> String:
 	return "%s/slot_%d.json" % [SAVE_DIR, slot]
 
 
+func get_backup_path(slot: int = DEFAULT_SLOT) -> String:
+	return get_save_path(slot) + ".bak"
+
+
 func has_save(slot: int = DEFAULT_SLOT) -> bool:
 	return FileAccess.file_exists(get_save_path(slot))
 
 
 func delete_save(slot: int = DEFAULT_SLOT) -> bool:
 	var path: String = get_save_path(slot)
-	if not FileAccess.file_exists(path):
-		return false
-	var err: int = DirAccess.remove_absolute(path)
-	return err == OK
+	var removed: bool = false
+	if FileAccess.file_exists(path):
+		removed = DirAccess.remove_absolute(path) == OK
+	var backup_path: String = get_backup_path(slot)
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(backup_path)
+	var tmp_path: String = backup_path + ".tmp"
+	if FileAccess.file_exists(tmp_path):
+		DirAccess.remove_absolute(tmp_path)
+	return removed
 
 
 ## Краткая информация о сохранении (для будущего меню загрузки).
@@ -139,25 +157,43 @@ func get_slot_info(slot: int = DEFAULT_SLOT) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		return {"exists": false}
 
-	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return {"exists": false}
-	var text: String = file.get_as_text()
-	file.close()
+	var parsed: Variant = _read_json(path)
+	if typeof(parsed) == TYPE_DICTIONARY:
+		var main_payload: Dictionary = parsed
+		var main_version: Variant = _version_value(main_payload)
+		if main_version == null:
+			return {"exists": true, "valid": false, "backup": false}
+		return _slot_info_dict(main_payload, int(main_version), false)
 
-	var parsed: Variant = JSON.parse_string(text)
-	if typeof(parsed) != TYPE_DICTIONARY:
-		return {"exists": true, "valid": false}
+	var backup_payload: Variant = _read_backup(slot)
+	if typeof(backup_payload) == TYPE_DICTIONARY:
+		var backup_dict: Dictionary = backup_payload
+		var backup_version: Variant = _version_value(backup_dict)
+		if backup_version != null:
+			return _slot_info_dict(backup_dict, int(backup_version), true)
+	return {"exists": true, "valid": false, "backup": false}
 
-	var payload: Dictionary = parsed
-	var version: int = int(payload.get("version", 0))
+
+func _slot_info_dict(payload: Dictionary, version: int, backup: bool) -> Dictionary:
 	return {
 		"exists": true,
 		"valid": version <= SAVE_VERSION,
+		"backup": backup,
 		"version": version,
 		"saved_at": String(payload.get("saved_at", "")),
 		"unix": float(payload.get("unix", 0.0)),
 	}
+
+
+func _version_value(payload: Dictionary) -> Variant:
+	if not payload.has("version"):
+		return 0
+	var raw: Variant = payload.get("version")
+	if raw == null:
+		return 0
+	if not (raw is float or raw is int):
+		return null
+	return int(raw)
 
 
 # ---------------------------------------------------------------- Сохранение
@@ -266,6 +302,7 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 				rot_y = (node as Node3D).global_rotation.y
 			dynamic_nodes.append({
 				"scene_path": scene_path,
+				"item_id": String(node.get_meta(ITEM_META, "")),
 				"position": _vec3_to_array(pos),
 				"rotation_y": rot_y,
 				"data": safe_data,
@@ -280,6 +317,7 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	payload["dynamic_nodes"] = dynamic_nodes
 
 	# --- Запись файла ---
+	_backup_slot(slot)
 	var text: String = JSON.stringify(payload, "\t")
 	var file: FileAccess = FileAccess.open(get_save_path(slot), FileAccess.WRITE)
 	if file == null:
@@ -315,15 +353,30 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 	var text: String = file.get_as_text()
 	file.close()
 
-	var parsed: Variant = JSON.parse_string(text)
+	var parsed: Variant = _parse_json(text)
+	var used_backup: bool = false
 	if typeof(parsed) != TYPE_DICTIONARY:
-		_fail_load(slot, "Файл сохранения повреждён")
-		return false
+		var backup_payload: Variant = _read_backup(slot)
+		if typeof(backup_payload) == TYPE_DICTIONARY:
+			parsed = backup_payload
+			path = get_backup_path(slot)
+			used_backup = true
+		else:
+			_fail_load(slot, "Файл сохранения повреждён")
+			return false
 
 	var payload: Dictionary = parsed
-	var version: int = int(payload.get("version", 0))
+	var version_raw: Variant = _version_value(payload)
+	if version_raw == null:
+		_fail_load(slot, "Файл сохранения повреждён")
+		return false
+	var version: int = int(version_raw)
 	if version > SAVE_VERSION:
 		_fail_load(slot, "Сохранение сделано более новой версией игры")
+		return false
+	payload = _migrate(payload)
+	if payload.is_empty():
+		_fail_load(slot, "Файл сохранения повреждён")
 		return false
 
 	var scene: Node = get_tree().current_scene
@@ -406,6 +459,9 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 
 		inst.set_meta(DYNAMIC_META, true)
 		inst.set_meta(SCENE_META, scene_path)
+		var saved_item_id: String = String(entry.get("item_id", ""))
+		if saved_item_id != "":
+			inst.set_meta(ITEM_META, saved_item_id)
 
 		if inst.has_method("load_save_data"):
 			var entry_data: Variant = entry.get("data", {})
@@ -488,6 +544,8 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 	Events.notice.emit("Игра загружена (слот %d) — объектов восстановлено: %d" % [
 		slot, restored_static + restored_dynamic
 	])
+	if used_backup:
+		Events.notice.emit("Загружена резервная копия (слот %d)" % slot)
 	print("SaveManager: загружено из %s" % path)
 	return true
 
@@ -513,6 +571,72 @@ func _relative_path(root: Node, node: Node) -> String:
 
 func _vec3_to_array(v: Vector3) -> Array:
 	return [v.x, v.y, v.z]
+
+
+func _backup_slot(slot: int) -> void:
+	var path: String = get_save_path(slot)
+	if not FileAccess.file_exists(path):
+		return
+	if typeof(_read_json(path)) != TYPE_DICTIONARY:
+		return
+	var backup_path: String = get_backup_path(slot)
+	var tmp_path: String = backup_path + ".tmp"
+	if FileAccess.file_exists(tmp_path):
+		DirAccess.remove_absolute(tmp_path)
+	if DirAccess.copy_absolute(path, tmp_path) != OK:
+		if FileAccess.file_exists(tmp_path):
+			DirAccess.remove_absolute(tmp_path)
+		return
+	if FileAccess.file_exists(backup_path):
+		DirAccess.remove_absolute(backup_path)
+	if DirAccess.rename_absolute(tmp_path, backup_path) != OK:
+		DirAccess.copy_absolute(tmp_path, backup_path)
+		if FileAccess.file_exists(tmp_path):
+			DirAccess.remove_absolute(tmp_path)
+
+
+func _read_json(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return null
+	var text: String = file.get_as_text()
+	file.close()
+	return _parse_json(text)
+
+
+func _parse_json(text: String) -> Variant:
+	var trimmed: String = text.strip_edges()
+	if trimmed == "" or not trimmed.begins_with("{"):
+		return null
+	var parser: JSON = JSON.new()
+	if parser.parse(text) != OK:
+		return null
+	return parser.data
+
+
+func _read_backup(slot: int) -> Variant:
+	return _read_json(get_backup_path(slot))
+
+
+func _migrate(payload: Variant) -> Dictionary:
+	if typeof(payload) != TYPE_DICTIONARY:
+		return {}
+	var data: Dictionary = payload
+	if data.is_empty():
+		return {}
+	var version_raw: Variant = _version_value(data)
+	if version_raw == null:
+		return {}
+	var version: int = int(version_raw)
+	if version > SAVE_VERSION:
+		return {}
+	if version < SAVE_VERSION:
+		var migrated: Dictionary = data.duplicate(true)
+		migrated["version"] = SAVE_VERSION
+		return migrated
+	return data
 
 
 func _fail_save(slot: int, reason: String) -> void:

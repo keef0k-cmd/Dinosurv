@@ -2,7 +2,7 @@ class_name Creature
 extends Actor
 ## Зверь. Может быть мирным (олень, мамонт) или враждебным (кабан, волк).
 ##
-## Мирные убегают от игрока и от удара. Враждебные подходят и бьют.
+## Мирные спокойно бродят. Враждебные подходят и бьют.
 ## Всё поведение задано данными вида, поэтому новый зверь — это строка
 ## в creatures_data.gd плюс сцена с этим скриптом.
 
@@ -41,7 +41,23 @@ var _wander_target: Vector3 = Vector3.ZERO
 var _wander_timer: float = 0.0
 var _attack_timer: float = 0.0
 var _target: Actor = null
-var _hurt_timer: float = 0.0
+var _player_ref: Actor = null
+var _anim: AnimationPlayer = null
+var _anim_state: String = ""
+var _anim_attack_left: float = 0.0
+var _walk_phase: float = 0.0
+var _proc_anim: bool = false
+var _animal: Node3D = null
+var _body_rest_y: float = 0.0
+var _body_rest_z: float = 0.0
+var _body_rest_rot: Vector3 = Vector3.ZERO
+var _legs: Array = []
+var _anim_map: Dictionary = {}
+var _attack_tween: Tween = null
+var _roar_timer: float = 8.0
+var _step_timer: float = 0.0
+var _sound_player: AudioStreamPlayer3D = null
+var _step_player: AudioStreamPlayer3D = null
 
 
 func _ready() -> void:
@@ -51,10 +67,13 @@ func _ready() -> void:
 		add_to_group("hostile_creature")
 	else:
 		add_to_group("friendly_creature")
+	if is_inside_tree():
+		global_position.y = Terrain.height_at(global_position.x, global_position.z)
 	_home = global_position
 	health = max_health
 	_build_visual()
 	_setup_creature_fx()
+	_init_anim()
 	_pick_wander_target()
 
 
@@ -67,7 +86,10 @@ func _is_hostile_now() -> bool:
 
 ## Полоска здоровья над зверем и ссылка на модель (для выпада при укусе).
 func _setup_creature_fx() -> void:
-	var bar_height: float = maxf(beast_height, 0.6) + 0.9
+	var h: float = BeastVisual.model_height(String(species))
+	if h <= 0.0:
+		h = beast_height
+	var bar_height: float = maxf(h, 0.6) + 0.9
 	if _health_bar == null or not is_instance_valid(_health_bar):
 		_health_bar = HealthBar3D.new()
 		_health_bar.name = "HealthBar"
@@ -76,6 +98,60 @@ func _setup_creature_fx() -> void:
 	refresh_health_bar()
 	if visual != null:
 		_model_root = visual.find_child("Model", true, false) as Node3D
+	if _sound_player == null or not is_instance_valid(_sound_player):
+		_sound_player = AudioStreamPlayer3D.new()
+		_sound_player.name = "BeastSound"
+		_sound_player.bus = &"SFX"
+		_sound_player.unit_size = 4.0
+		_sound_player.max_distance = 35.0
+		_sound_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_sound_player.autoplay = false
+		add_child(_sound_player)
+	if _step_player == null or not is_instance_valid(_step_player):
+		_step_player = AudioStreamPlayer3D.new()
+		_step_player.name = "BeastStep"
+		_step_player.bus = &"SFX"
+		_step_player.unit_size = 2.5
+		_step_player.max_distance = 24.0
+		_step_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+		_step_player.autoplay = false
+		add_child(_step_player)
+
+
+func _exit_tree() -> void:
+	for p in [_sound_player, _step_player]:
+		var ap: AudioStreamPlayer3D = p as AudioStreamPlayer3D
+		if ap != null and is_instance_valid(ap):
+			ap.stop()
+			ap.stream = null
+
+
+func _init_anim() -> void:
+	_anim = BeastVisual.find_anim(_model_root) if _model_root != null else null
+	_anim_map = _model_root.get_meta("anim_map", {}) if _model_root != null else {}
+	if _anim != null:
+		_proc_anim = false
+	else:
+		_proc_anim = true
+		if _model_root != null:
+			_animal = _model_root.find_child("Animal", true, false) as Node3D
+		if _animal != null:
+			_body_rest_y = _animal.position.y
+			_body_rest_z = _animal.position.z
+			_body_rest_rot = _animal.rotation
+		_legs.clear()
+		if _model_root != null:
+			for item in _model_root.get_meta("legs", []):
+				var d: Dictionary = item as Dictionary
+				var node: Node3D = d.get("node") as Node3D
+				if node == null or not is_instance_valid(node):
+					continue
+				d["rest_rot"] = node.rotation
+				d["axis_z"] = String(d.get("axis", "x")) == "z"
+				_legs.append(d)
+	_anim_state = "Idle"
+	_apply_state_anim()
+	_roar_timer = randf_range(6.0, 14.0)
 
 
 func get_health_current() -> float:
@@ -91,7 +167,7 @@ func _build_visual() -> void:
 		return
 	for child in visual.get_children():
 		child.queue_free()
-	BeastVisual.build(visual, body_color, beast_length, beast_height, beast_width)
+	BeastVisual.build(visual, body_color, String(species), beast_length, beast_height, beast_width)
 
 
 # ---------------------------------------------------------------- Состояние
@@ -110,17 +186,13 @@ func take_damage(amount: float, from: Node = null) -> void:
 	if not _alive or amount <= 0.0:
 		return
 	health = maxf(0.0, health - amount)
-	_hurt_timer = 2.0
 	damaged.emit(self, amount)
 	refresh_health_bar()
 	flash_damage()
 	if from is Node3D:
 		push_from((from as Node3D).global_position, 2.5)
 
-	# Мирный зверь после удара убегает, враждебный — бросается в ответ.
-	if not _is_hostile_now() and is_instance_valid(from) and from is Actor:
-		_target = from as Actor
-	elif _is_hostile_now() and _target == null and is_instance_valid(from) and from is Actor:
+	if _is_hostile_now() and _target == null and is_instance_valid(from) and from is Actor:
 		_target = from as Actor
 
 	if health <= 0.0:
@@ -129,6 +201,10 @@ func take_damage(amount: float, from: Node = null) -> void:
 
 func _die(killer: Node = null) -> void:
 	_alive = false
+	if is_inside_tree():
+		_play_death_sound()
+	if _attack_tween != null and is_instance_valid(_attack_tween):
+		_attack_tween.kill()
 	if killer != null:
 		_grant_rewards(killer)
 	died.emit(self)
@@ -168,8 +244,6 @@ func _grant_rewards(killer: Node) -> void:
 func _physics_process(delta: float) -> void:
 	if not _alive:
 		return
-	if _hurt_timer > 0.0:
-		_hurt_timer -= delta
 	if _attack_timer > 0.0:
 		_attack_timer -= delta
 
@@ -181,6 +255,8 @@ func _physics_process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		_wander(delta)
 		move_and_slide()
+		_settle_ground()
+		_update_creature_anim(delta)
 		return
 
 	if _is_hostile_now():
@@ -192,6 +268,246 @@ func _physics_process(delta: float) -> void:
 	apply_gravity(delta)
 	move_and_slide()
 	update_movement_feel(delta)
+	_settle_ground()
+	_update_creature_anim(delta)
+
+
+func _retrieve_ground() -> void:
+	if velocity.y > 0.0:
+		return
+	var ground: float = Terrain.height_at(global_position.x, global_position.z)
+	if global_position.y < ground - 0.5:
+		global_position.y = ground
+		velocity.y = 0.0
+
+
+func _settle_ground() -> void:
+	if is_on_floor():
+		return
+	_retrieve_ground()
+
+
+func _update_creature_anim(delta: float) -> void:
+	var v: float = Vector2(velocity.x, velocity.z).length()
+	var state: String = "Idle"
+	if v >= 0.15:
+		state = "Walk" if v < move_speed * 0.6 else "Gallop"
+	if state != _anim_state:
+		_anim_state = state
+		if _anim_attack_left <= 0.0:
+			_apply_state_anim()
+	if _anim_attack_left > 0.0:
+		_anim_attack_left -= delta
+		if _anim_attack_left <= 0.0:
+			_apply_state_anim()
+	elif _anim != null and is_instance_valid(_anim) and not _anim.is_playing():
+		_apply_state_anim()
+	if _proc_anim:
+		_update_proc_anim(delta, v, state)
+	_update_creature_sounds(delta, v, state)
+
+
+func _anim_name(base: String) -> String:
+	if _anim == null or not is_instance_valid(_anim):
+		return ""
+	for a in _anim.get_animation_list():
+		var nm: String = String(a)
+		if nm == "RESET":
+			continue
+		if nm == base or nm.get_slice("|", nm.get_slice_count("|") - 1) == base:
+			return nm
+	return ""
+
+
+func _play_attack_anim_ext() -> void:
+	if _anim_attack_left > 0.0:
+		return
+	for n in ["Attack_Headbutt", "Attack_Kick", "Attack"]:
+		var clip: String = _anim_name(String(n))
+		if clip == "":
+			continue
+		_anim.play(clip)
+		_anim_attack_left = maxf(0.2, _anim.get_animation(clip).length)
+		return
+	if _proc_anim and _animal != null and is_instance_valid(_animal):
+		_anim_attack_left = 0.35
+		if _attack_tween != null and is_instance_valid(_attack_tween):
+			_attack_tween.kill()
+		_attack_tween = create_tween()
+		_attack_tween.tween_property(_animal, "position:z", _body_rest_z + 0.22, 0.09)
+		_attack_tween.tween_property(_animal, "position:z", _body_rest_z, 0.18)
+
+
+func _apply_state_anim() -> void:
+	var an: String = _anim_name(_anim_state)
+	if an == "" and _anim_map.has(_anim_state):
+		an = _anim_name(String(_anim_map[_anim_state]))
+	if an == "" and _anim_state == "Idle":
+		an = _anim_name("Idle_2")
+	if an == "" and _anim_state == "Idle":
+		an = _anim_name("Idle_2_HeadLow")
+	if an == "" and _anim_state == "Gallop":
+		an = _anim_name("Run")
+	if an == "":
+		an = _anim_name("Walk")
+	if an == "" and _anim_state == "Idle":
+		an = _anim_name("Run")
+	if an == "":
+		return
+	if _anim.is_playing() and _anim.current_animation == an:
+		return
+	var a: Animation = _anim.get_animation(an)
+	if a != null and a.loop_mode != Animation.LOOP_LINEAR:
+		a.loop_mode = Animation.LOOP_LINEAR
+	_anim.play(an)
+
+
+func _update_proc_anim(delta: float, v: float, state: String) -> void:
+	if _animal == null or not is_instance_valid(_animal):
+		return
+	var attacking: bool = _anim_attack_left > 0.0
+	if state == "Idle" or v < 0.15:
+		_walk_phase = 0.0
+		var k: float = clampf(delta * 8.0, 0.0, 1.0)
+		if not attacking:
+			_animal.position.y = lerpf(_animal.position.y, _body_rest_y, k)
+			_animal.rotation = _animal.rotation.lerp(_body_rest_rot, k)
+		for item in _legs:
+			var d0: Dictionary = item as Dictionary
+			var n0: Node3D = d0.get("node") as Node3D
+			if n0 == null or not is_instance_valid(n0):
+				continue
+			var rr0: Vector3 = d0.get("rest_rot", Vector3.ZERO)
+			if bool(d0.get("axis_z", false)):
+				n0.rotation.z = lerpf(n0.rotation.z, rr0.z, k)
+			else:
+				n0.rotation.x = lerpf(n0.rotation.x, rr0.x, k)
+		return
+	var freq: float = 2.8 / maxf(beast_height, 0.3)
+	var amp: float = 0.02
+	var roll: float = 0.04
+	var amp_leg: float = clampf(0.4 * v / maxf(move_speed, 0.1), 0.0, 0.6)
+	if state == "Gallop":
+		freq *= 1.6
+		amp = 0.04
+		roll = 0.07
+		amp_leg = 0.85
+	_walk_phase += delta * maxf(v, 0.5) * freq
+	var bob: float = absf(sin(_walk_phase)) * amp * maxf(beast_height, 0.3)
+	if not attacking:
+		_animal.position.y = _body_rest_y + bob
+		_animal.rotation.z = _body_rest_rot.z + sin(_walk_phase) * roll
+		_animal.rotation.x = _body_rest_rot.x + sin(_walk_phase * 2.0) * 0.03
+	for item in _legs:
+		var d1: Dictionary = item as Dictionary
+		var n1: Node3D = d1.get("node") as Node3D
+		if n1 == null or not is_instance_valid(n1):
+			continue
+		var rr1: Vector3 = d1.get("rest_rot", Vector3.ZERO)
+		var off: float = 0.0 if bool(d1.get("front", false)) == bool(d1.get("left", false)) else PI
+		var ang: float = sin(_walk_phase + off) * amp_leg
+		if bool(d1.get("axis_z", false)):
+			n1.rotation.z = rr1.z + ang
+		else:
+			n1.rotation.x = rr1.x + ang
+
+
+func _sound_key() -> StringName:
+	match String(species):
+		"boar_angry":
+			return &"boar"
+		"cave_bear":
+			return &"bear"
+	return StringName(species)
+
+
+func _stream_for(key: StringName) -> AudioStream:
+	if not Audio.has_sound(key):
+		return null
+	var n: int = Audio.variant_count(key)
+	var cands: Array = []
+	for i in range(1, n + 1):
+		var vk: StringName = StringName("%s_%d" % [String(key), i])
+		if Audio.has_sound(vk):
+			cands.append(vk)
+	if cands.size() > 0:
+		return Audio.get_stream(cands[randi() % cands.size()])
+	return Audio.get_stream(key)
+
+
+func _play_sound(key: StringName, volume_db: float = 0.0, pitch_lo: float = 0.92, pitch_hi: float = 1.08) -> void:
+	if _sound_player == null or not is_instance_valid(_sound_player):
+		return
+	var stream: AudioStream = _stream_for(key)
+	if stream == null:
+		return
+	_sound_player.stream = stream
+	_sound_player.volume_db = volume_db
+	_sound_player.pitch_scale = randf_range(pitch_lo, pitch_hi)
+	_sound_player.play()
+
+
+func _update_creature_sounds(delta: float, v: float, state: String) -> void:
+	_roar_timer -= delta
+	if _roar_timer <= 0.0:
+		_roar_timer = randf_range(6.0, 14.0)
+		if _alive and not is_queued_for_deletion():
+			_play_sound(_sound_key(), -4.0, 0.95, 1.05)
+	if v > 0.5 and is_on_floor():
+		_step_timer -= delta
+		if _step_timer <= 0.0:
+			var interval: float = clampf(1.2 - v * 0.1, 0.25, 0.6)
+			if state == "Gallop":
+				interval *= 0.6
+			_step_timer = interval
+			_play_step_sound()
+	else:
+		_step_timer = 0.0
+
+
+func _play_step_sound() -> void:
+	if _step_player == null or not is_instance_valid(_step_player):
+		return
+	var stream: AudioStream = null
+	if _anim_state == "Gallop":
+		var rk: StringName = StringName("footstep_run_%d" % randi_range(1, 4))
+		if Audio.has_sound(rk):
+			stream = Audio.get_stream(rk)
+	if stream == null:
+		var gk: StringName = StringName("footstep_grass_%d" % randi_range(1, 10))
+		if Audio.has_sound(gk):
+			stream = Audio.get_stream(gk)
+	if stream == null:
+		stream = Audio.get_stream(&"footstep_grass")
+	if stream == null:
+		return
+	_step_player.stream = stream
+	_step_player.volume_db = -10.0
+	_step_player.pitch_scale = randf_range(0.85, 1.1)
+	_step_player.play()
+
+
+func _play_death_sound() -> void:
+	var key: StringName = _sound_key()
+	if not Audio.has_sound(key):
+		key = &"hit_flesh"
+	var stream: AudioStream = _stream_for(key)
+	if stream == null:
+		return
+	var host: Node = get_parent()
+	if host == null or not is_inside_tree():
+		return
+	var p: AudioStreamPlayer3D = AudioStreamPlayer3D.new()
+	p.stream = stream
+	p.bus = &"SFX"
+	p.unit_size = 4.0
+	p.max_distance = 35.0
+	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
+	p.pitch_scale = randf_range(0.85, 1.0)
+	host.add_child(p)
+	p.global_position = global_position + Vector3(0.0, 0.5, 0.0)
+	p.play()
+	p.finished.connect(p.queue_free)
 
 
 func _act_hostile(player: Actor, dist: float, delta: float) -> void:
@@ -213,15 +529,7 @@ func _act_hostile(player: Actor, dist: float, delta: float) -> void:
 	_wander(delta)
 
 
-func _act_peaceful(player: Actor, dist: float, delta: float) -> void:
-	var scared: bool = dist <= sight_radius * 0.3 or _hurt_timer > 0.0
-	if scared:
-		var away: Vector3 = global_position - player.global_position
-		away.y = 0.0
-		if away.length_squared() < 0.01:
-			away = Vector3.RIGHT
-		move_horizontal(away.normalized(), delta, flee_speed_multiplier)
-		return
+func _act_peaceful(_player: Actor, _dist: float, delta: float) -> void:
 	_wander(delta)
 
 
@@ -254,6 +562,8 @@ func _attack(player: Actor) -> void:
 		return
 	_attack_timer = attack_interval
 	play_attack_anim()
+	_play_attack_anim_ext()
+	_play_sound(_sound_key(), -4.0)
 	if player.needs != null:
 		var dealt: float = damage
 		if player.has_method("take_hit"):
@@ -275,10 +585,13 @@ func _face(point: Vector3, delta: float) -> void:
 
 
 func _find_player() -> Actor:
+	if _player_ref != null and is_instance_valid(_player_ref):
+		return _player_ref
+	_player_ref = null
 	var node: Node = get_tree().get_first_node_in_group("player")
 	if node is Actor:
-		return node as Actor
-	return null
+		_player_ref = node as Actor
+	return _player_ref
 
 
 # ---------------------------------------------------------------- Сохранение

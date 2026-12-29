@@ -2,7 +2,6 @@
 
 [ext_resource type="PackedScene" uid="uid://cw6hr6mfecade" path="res://modules/player/player.tscn" id="1_player"]
 [ext_resource type="PackedScene" uid="uid://dpedoep8yshvi" path="res://modules/ui/hud.tscn" id="2_hud"]
-[ext_resource type="PackedScene" uid="uid://bnio118wefltv" path="res://modules/world/water_source.tscn" id="3_water"]
 [ext_resource type="PackedScene" uid="uid://1dl1dewdfuil" path="res://modules/crafting/crafting_menu.tscn" id="4_craft"]
 [ext_resource type="PackedScene" uid="uid://bsq7h6fghtvp1" path="res://modules/ui/hotbar.tscn" id="5_hotbar"]
 [ext_resource type="PackedScene" uid="uid://kxms75dx5xog" path="res://modules/ui/inventory_panel.tscn" id="6_inv"]
@@ -24,6 +23,12 @@
 [ext_resource type="Script" path="res://modules/world/sea_follower.gd" id="22_sea"]
 [ext_resource type="Script" path="res://modules/ui/main_menu.gd" id="30_main_menu"]
 [ext_resource type="Script" path="res://modules/ui/guide_overlay.gd" id="31_guide"]
+[ext_resource type="PackedScene" path="res://modules/ui/help_panel.tscn" id="32_help"]
+[ext_resource type="Script" path="res://modules/world/lod_manager.gd" id="33_lod"]
+[ext_resource type="Shader" path="res://core/shaders/sea.gdshader" id="34_sea_shader"]
+[ext_resource type="Script" path="res://modules/world/underwater_population.gd" id="35_underwater"]
+[ext_resource type="Script" path="res://modules/world/ground_decor.gd" id="36_decor"]
+[ext_resource type="Script" path="res://modules/world/fishing_manager.gd" id="37_fishing"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -40,7 +45,13 @@ sky = SubResource("Sky_main")
 ambient_light_source = 2
 ambient_light_color = Color(0.8, 0.85, 0.8, 1)
 ambient_light_energy = 0.4
-reflected_light_source = 1
+glow_enabled = true
+glow_intensity = 0.7
+glow_strength = 1.0
+glow_bloom = 0.05
+glow_blend_mode = 1
+glow_hdr_threshold = 1.0
+glow_hdr_scale = 2.0
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.8117647, 0.9019608, 1, 1)
@@ -48,13 +59,24 @@ fog_density = 0.0008
 fog_sky_affect = 0.0
 fog_depth_begin = 260.0
 fog_depth_end = 850.0
+volumetric_fog_enabled = true
+volumetric_fog_density = 0.008
+volumetric_fog_albedo = Color(0.9, 0.93, 1, 1)
+volumetric_fog_emission = Color(0, 0, 0, 1)
+volumetric_fog_emission_energy = 1.0
+volumetric_fog_gi_inject = 0.0
+volumetric_fog_anisotropy = 0.35
+volumetric_fog_length = 64.0
+volumetric_fog_detail_spread = 2.0
+volumetric_fog_ambient_inject = 0.2
+volumetric_fog_sky_affect = 0.0
+adjustment_enabled = true
+adjustment_brightness = 1.0
+adjustment_contrast = 1.06
+adjustment_saturation = 1.08
 
-[sub_resource type="StandardMaterial3D" id="Mat_sea"]
-transparency = 1
-cull_mode = 2
-specular_mode = 2
-albedo_color = Color(0.16, 0.42, 0.62, 0.82)
-metallic_specular = 0.0
+[sub_resource type="ShaderMaterial" id="Mat_sea"]
+shader = ExtResource("34_sea_shader")
 
 [sub_resource type="PlaneMesh" id="Mesh_sea"]
 material = SubResource("Mat_sea")
@@ -74,6 +96,7 @@ light_energy = 1.25
 shadow_enabled = true
 shadow_normal_bias = 10.0
 directional_shadow_max_distance = 420.0
+light_volumetric_fog_energy = 1.0
 
 [node name="World" type="Node3D" parent="." unique_id=1566668124]
 
@@ -138,12 +161,6 @@ display_name = "Зубр"
 
 [node name="Resources" type="Node3D" parent="World" unique_id=1803280809]
 script = ExtResource("10_spawn")
-
-[node name="Water1" parent="World" unique_id=455982756 instance=ExtResource("3_water")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -16, 0, 12)
-
-[node name="Water2" parent="World" unique_id=718094892 instance=ExtResource("3_water")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15, 0, -14)
 
 [node name="Creatures" type="Node3D" parent="World" unique_id=430759610]
 
@@ -288,6 +305,18 @@ beast_height = 0.95
 beast_width = 0.62
 body_color = Color(0.243, 0.212, 0.188, 1)
 
+[node name="LodManager" type="Node" parent="World"]
+script = ExtResource("33_lod")
+
+[node name="Underwater" type="Node3D" parent="World"]
+script = ExtResource("35_underwater")
+
+[node name="GroundDecor" type="Node3D" parent="World"]
+script = ExtResource("36_decor")
+
+[node name="Fishing" type="Node3D" parent="World"]
+script = ExtResource("37_fishing")
+
 [node name="BuildManager" type="Node3D" parent="."]
 script = ExtResource("21_build")
 
@@ -314,6 +343,8 @@ script = ExtResource("21_build")
 [node name="QuestPanel" parent="." unique_id=1702660431 instance=ExtResource("18_quest")]
 
 [node name="PauseMenu" parent="." instance=ExtResource("19_pause")]
+
+[node name="HelpPanel" parent="." instance=ExtResource("32_help")]
 
 [node name="MainMenu" type="CanvasLayer" parent="."]
 script = ExtResource("30_main_menu")

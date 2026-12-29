@@ -6,16 +6,24 @@ const WeatherData = preload("res://data/weather/weather_data.gd")
 const TYPES: Array[String] = WeatherData.TYPES
 const NAMES: Dictionary = WeatherData.NAMES
 
+const FOG_BASE_END: float = 850.0
+const FOG_BASE_BEGIN: float = 260.0
+const WET_RAIN_RATE: float = 1.0 / 20.0
+const WET_DRY_RATE: float = 1.0 / 75.0
+
 var current: String = "clear"
 var wind: float = 0.0
+var wetness: float = 0.0
+var _wet_applied: float = -1.0
 var _timer: float = 45.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _rain: GPUParticles3D = null
 var _snow: GPUParticles3D = null
 var _host: Node3D = null
 var _env: Environment = null
-var _fog_base_end: float = 850.0
-var _fog_base_begin: float = 260.0
+
+var _fog_base_end: float = FOG_BASE_END
+var _fog_base_begin: float = FOG_BASE_BEGIN
 var _fog_base_ready: bool = false
 var _applied_wind: float = NAN
 
@@ -27,6 +35,13 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	if current == "rain":
+		wetness = minf(1.0, wetness + WET_RAIN_RATE * delta)
+	else:
+		wetness = maxf(0.0, wetness - WET_DRY_RATE * delta)
+	if absf(wetness - _wet_applied) > 0.02:
+		_wet_applied = wetness
+		Terrain.set_wetness(wetness)
 	if _host == null or not is_instance_valid(_host):
 		_host = null
 		_rain = null
@@ -96,7 +111,7 @@ func _make_particles(amount: int, life: float, speed: float, size: float, fallin
 	pm.spread = 8.0
 	pm.initial_velocity_min = speed
 	pm.initial_velocity_max = speed * 1.2
-	pm.gravity = Vector3(0.0, -8.0 if billboard == false else -1.5, 0.0)
+	pm.gravity = Vector3(0.0, -1.5 if billboard else -8.0, 0.0)
 	node.process_material = pm
 	var quad: QuadMesh = QuadMesh.new()
 	quad.size = Vector2(size, size if billboard else size * 8.0)
@@ -177,6 +192,32 @@ func get_text() -> String:
 
 func get_full_text() -> String:
 	return get_text()
+
+
+func reset_for_new_world() -> void:
+	if _env != null and is_instance_valid(_env) and _fog_base_ready:
+		_env.fog_depth_begin = _fog_base_begin
+		_env.fog_depth_end = _fog_base_end
+	for node in [_rain, _snow]:
+		if node != null and is_instance_valid(node):
+			var parent: Node = node.get_parent()
+			if parent != null:
+				parent.remove_child(node)
+			node.queue_free()
+	_rain = null
+	_snow = null
+	_host = null
+	_env = null
+	_fog_base_ready = false
+	_fog_base_end = FOG_BASE_END
+	_fog_base_begin = FOG_BASE_BEGIN
+	_applied_wind = NAN
+	wetness = 0.0
+	_wet_applied = -1.0
+	Terrain.set_wetness(0.0)
+	current = "clear"
+	wind = 0.0
+	_timer = _rng.randf_range(35.0, 90.0)
 
 
 func set_weather(weather_type: String) -> void:

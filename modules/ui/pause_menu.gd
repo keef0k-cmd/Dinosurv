@@ -11,7 +11,7 @@ extends CanvasLayer
 const OTHER_GROUPS: Array[String] = [
 	"crafting_menu", "skills_panel", "quest_panel",
 	"dialog_panel", "trade_panel", "storage_panel",
-	"main_menu",
+	"main_menu", "help_panel",
 ]
 
 const SETTINGS_PATH: String = UiTheme.SETTINGS_PATH
@@ -24,7 +24,6 @@ const FOV_MIN: float = 55.0
 const FOV_MAX: float = 100.0
 const VOLUME_DEFAULT: float = 80.0
 const FPS_LIMITS: Array[int] = [30, 60, 90, 120, 144, 0]
-const HELP_TEXT: String = "ПКМ — взаимодействие · Tab — инвентарь и крафт · B — строительство · ЛКМ — удар/использование · Shift — бег · ESC — пауза · F6 — сохранить · F9 — загрузить"
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -215,7 +214,7 @@ func _build_ui() -> void:
 	fps_row.add_child(_fps_option)
 
 	_help_label = Label.new()
-	_help_label.text = HELP_TEXT
+	_help_label.text = HelpPanel.single_line()
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_help_label.custom_minimum_size = Vector2(640, 0)
 	_help_label.add_theme_font_size_override("font_size", 14)
@@ -611,11 +610,16 @@ func _refresh_slot_buttons() -> void:
 		var info: Dictionary = {}
 		if SaveManager != null:
 			info = SaveManager.get_slot_info(slot)
-		var ok: bool = bool(info.get("exists", false)) and bool(info.get("valid", false))
+		var exists: bool = bool(info.get("exists", false))
+		var backup: bool = bool(info.get("backup", false))
+		var ok: bool = exists and (bool(info.get("valid", false)) or backup)
 		if ok:
 			has_valid = true
-			btn.text = "Загрузить: слот %d — %s" % [slot, str(info.get("saved_at", ""))]
+			btn.text = "Загрузить: слот %d — %s%s" % [slot, str(info.get("saved_at", "")), " (резерв)" if backup else ""]
 			btn.disabled = false
+		elif exists:
+			btn.text = "Слот %d — повреждён" % slot
+			btn.disabled = true
 		else:
 			btn.text = "Слот %d — пусто" % slot
 			btn.disabled = true
@@ -631,7 +635,7 @@ func _best_slot() -> int:
 	var best_unix: float = -1.0
 	for s in range(1, SaveManager.SLOT_COUNT + 1):
 		var info: Dictionary = SaveManager.get_slot_info(s)
-		if not (bool(info.get("exists", false)) and bool(info.get("valid", false))):
+		if not (bool(info.get("exists", false)) and (bool(info.get("valid", false)) or bool(info.get("backup", false)))):
 			continue
 		var u: float = float(info.get("unix", 0.0))
 		if u > best_unix:
@@ -681,6 +685,10 @@ func _on_exit_world_pressed() -> void:
 		WorldClock.reset_for_new_world()
 	if ForeignVillages != null:
 		ForeignVillages.reset_for_new_world()
+	if Weather != null:
+		Weather.reset_for_new_world()
+	if SaveManager != null:
+		SaveManager.reset_for_new_world()
 	if QuestManager != null:
 		QuestManager.reset_for_new_world()
 	if RaidManager != null:

@@ -106,6 +106,13 @@ func _build_ui() -> void:
 	take_all.pressed.connect(_on_take_all_pressed)
 	header.add_child(take_all)
 
+	var sort_btn: Button = Button.new()
+	sort_btn.text = "Сортировать"
+	sort_btn.custom_minimum_size = Vector2(150, 42)
+	sort_btn.focus_mode = Control.FOCUS_NONE
+	sort_btn.pressed.connect(_on_sort_pressed)
+	header.add_child(sort_btn)
+
 	var close_btn: Button = Button.new()
 	close_btn.text = "Закрыть (Tab)"
 	close_btn.custom_minimum_size = Vector2(150, 42)
@@ -292,7 +299,7 @@ func _build_slot_button(inv: InventoryComponent, index: int, from_chest: bool) -
 		info = "×%d" % int(slot.get("count", 1))
 
 	button.text = "%s\n%s" % [item_name, info]
-	button.tooltip_text = String(ItemDB.get_item(id).get("desc", ""))
+	button.tooltip_text = UiTheme.item_tooltip(String(id), ItemDB.get_stats_text(String(id)))
 	if from_chest:
 		button.pressed.connect(_on_chest_slot_pressed.bind(index))
 	else:
@@ -308,7 +315,14 @@ func _on_chest_slot_pressed(index: int) -> void:
 	var chest_inv: InventoryComponent = _chest.call("get_storage") as InventoryComponent
 	if chest_inv == null:
 		return
-	chest_inv.transfer_slot_to(_player.inventory, index)
+	if Input.is_key_pressed(KEY_SHIFT):
+		var slot: Dictionary = chest_inv.get_slot(index)
+		if slot.is_empty() or int(slot.get("count", 0)) <= 1:
+			chest_inv.transfer_slot_to(_player.inventory, index)
+		elif not chest_inv.call("split_transfer_to", _player.inventory, index):
+			Events.action_failed.emit("Инвентарь полон")
+	else:
+		chest_inv.transfer_slot_to(_player.inventory, index)
 	_request_refresh()
 
 
@@ -320,7 +334,26 @@ func _on_player_slot_pressed(index: int) -> void:
 	var chest_inv: InventoryComponent = _chest.call("get_storage") as InventoryComponent
 	if chest_inv == null:
 		return
-	_player.inventory.transfer_slot_to(chest_inv, index)
+	if Input.is_key_pressed(KEY_SHIFT):
+		var slot: Dictionary = _player.inventory.get_slot(index)
+		if slot.is_empty() or int(slot.get("count", 0)) <= 1:
+			_player.inventory.transfer_slot_to(chest_inv, index)
+		elif not _player.inventory.call("split_transfer_to", chest_inv, index):
+			Events.action_failed.emit("В сундуке нет места")
+	else:
+		_player.inventory.transfer_slot_to(chest_inv, index)
+	_request_refresh()
+
+
+func _on_sort_pressed() -> void:
+	if _chest == null or not is_instance_valid(_chest):
+		return
+	if not _chest.has_method("get_storage"):
+		return
+	var chest_inv: InventoryComponent = _chest.call("get_storage") as InventoryComponent
+	if chest_inv == null:
+		return
+	chest_inv.call("sort_slots")
 	_request_refresh()
 
 

@@ -1,0 +1,28 @@
+[gd_scene format=3 uid="uid://b1p1ne7ree0k"]
+
+[ext_resource type="Script" uid="uid://bqbd34w80tob8" path="res://modules/resources/resource_node.gd" id="1_383ju"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_f6a36"]
+radius = 0.3
+height = 2.4
+
+[node name="TreePine" type="StaticBody3D" unique_id=1817028711]
+script = ExtResource("1_383ju")
+resource_id = &"wood"
+amount = 5
+respawn_time = 120.0
+depleted_scale = 0.35
+required_tool_class = &"axe"
+required_tool_tier = 1
+tool_durability_cost = 1
+action_verb = "срубить"
+xp_skill = &"woodcutting"
+xp_amount = 2.0
+display_name = "Дерево"
+foliage_key = "needles"
+
+[node name="Visual" type="Node3D" parent="." unique_id=146501067]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=105566026]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)
+shape = SubResource("CylinderShape3D_f6a36")

@@ -29,6 +29,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 0)
 shape = SubResource("CapsuleShape3D_f6a36")
 
 [node name="InteractArea" type="Area3D" parent="." unique_id=569758295]
+collision_mask = 3
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="InteractArea" unique_id=121147505]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2, 0)

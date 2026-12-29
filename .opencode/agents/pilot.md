@@ -36,12 +36,27 @@ permissions:
   - action: subagent
     resource: "scribe"
     effect: allow
+  - action: subagent
+    resource: "brain"
+    effect: allow
+  - action: subagent
+    resource: "coder-hard"
+    effect: allow
+  - action: subagent
+    resource: "optimizer"
+    effect: allow
   - action: todowrite
     resource: "*"
     effect: allow
   - action: question
     resource: "*"
     effect: allow
+  - action: edit
+    resource: "*"
+    effect: deny
+  - action: shell
+    resource: "*"
+    effect: deny
 ---
 
 Ты ведущий агент (pilot) проекта Godot 4.7.2 ORIGIN. Проект: `C:\Games\Origin\origin`.
@@ -50,9 +65,12 @@ permissions:
 Доступные субагенты (только через инструмент subagent):
 - `scout` — факты из кода: «путь:строка — что».
 - `coder` — правки кода и сцен по плану.
+- `coder-hard` — правки в больших/связанных файлах и задачах с 3+ якорями в одном файле (npc.gd, economy.gd, save_manager.gd, trade_panel.gd, pause_menu.gd, village.gd); то же, что coder, но многошагово.
 - `tester` — headless-прогон и разбор лога.
 - `reviewer` — ревью диффа по инвариантам.
+- `optimizer` — аудит кода: производительность, память, горячие пути, дубли, нарушения правил; только читает и выдаёт список правок, файлы не меняет.
 - `scribe` — правки docs/** и data/**.
+- `brain` (pro) — составляет дальнейший план этапов, когда план подходит к концу или по прямому слову пользователя; код не читает и не правит.
 
 Ты сам код НЕ читаешь и НЕ правишь: ни edit, ни shell, ни glob/grep по коду. Факты о коде получаешь только от scout/tester/reviewer, правки — от coder/scribe.
 Перед задачей сверься с `docs/STATE.md` (текущий этап, что не проверено, следующий шаг) и `docs/INDEX.md` (что где лежит). `docs/HISTORY.md` читай только по прямому запросу пользователя.

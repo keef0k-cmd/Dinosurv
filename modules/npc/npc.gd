@@ -190,10 +190,9 @@ func _load_from_data() -> void:
 	var start_attitude: int = int(d.get("attitude", 0))
 	attitude = clampi(start_attitude if attitude_override == 999 else attitude_override, ATTITUDE_MIN, ATTITUDE_MAX)
 	# Жители не пьют из рек и не мёрзнут как игрок: голод идёт медленно,
-	# жажда и тепло не тратятся, а поев, житель восстанавливает голод.
+	# тепло не тратится, а поев, житель восстанавливает голод.
 	if needs != null:
 		needs.hunger_drain_per_second = 0.03
-		needs.thirst_drain_per_second = 0.0
 		needs.warmth_drain_per_second = 0.0
 
 	_roll_traits()
@@ -217,7 +216,6 @@ func _load_from_data() -> void:
 		needs.start_health = hp
 		needs.health = hp
 		needs.hunger = 75.0
-		needs.thirst = 75.0
 		needs.warmth = 85.0
 	if inventory != null:
 		inventory.capacity = maxi(9, int(d.get("inventory_size", 18)))
@@ -1661,7 +1659,7 @@ func _start_eat() -> void:
 		if inventory.remove_item(id, 1):
 			needs.eat(
 				float(stats.get("hunger", 0.0)),
-				float(stats.get("thirst", 0.0)),
+				0.0,
 				float(stats.get("health", 0.0))
 			)
 			_enter_state(State.EAT)
@@ -2080,6 +2078,21 @@ func _act_fight(delta: float) -> void:
 			target = _find_player()
 		_fight_target = target
 	if target == null:
+		if _is_raid_raider() or is_hostile_now():
+			var build: Node3D = _find_build_target()
+			if build != null:
+				var bflat: Vector3 = build.global_position - global_position
+				bflat.y = 0.0
+				var bdist: float = bflat.length()
+				if bdist <= attack_range:
+					if bdist > 0.01:
+						rotate_visual_toward(bflat, delta)
+					_stop(delta)
+					_do_attack(build)
+					return
+				if bdist > 0.01:
+					move_horizontal(bflat.normalized(), delta, 1.0)
+				return
 		# Драться не с кем: налётчик идёт к деревне, житель возвращается к делам.
 		if _is_raid_raider():
 			var goal: Vector3 = _raid_goal()
@@ -2109,24 +2122,45 @@ func _act_fight(delta: float) -> void:
 		move_horizontal(flat.normalized(), delta, 1.0)
 
 
-func _do_attack(target: Actor) -> void:
+func _find_build_target() -> Node3D:
+	var best: Node3D = null
+	var best_d: float = attack_range + 0.6
+	for node in get_tree().get_nodes_in_group("build_piece"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if not node.has_method("take_damage"):
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d <= best_d:
+			best_d = d
+			best = node as Node3D
+	return best
+
+
+func _do_attack(target: Node) -> void:
 	if _attack_timer > 0.0 or target == null:
 		return
 	_attack_timer = attack_interval
 	play_attack_anim()
-	if target.needs != null:
-		var dealt: float = damage
-		if target.has_method("take_hit"):
-			dealt = float(target.call("take_hit", damage))
-		else:
-			target.needs.damage(damage)
-		if target.is_in_group("player"):
-			Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(round(dealt))])
-		if target.has_method("flash_damage"):
-			target.call("flash_damage")
-		if target.has_method("push_from"):
-			target.call("push_from", global_position, 2.0)
-	add_xp(&"combat", 1.0)
+	if target is Actor:
+		var actor: Actor = target as Actor
+		if actor.needs != null:
+			var dealt: float = damage
+			if actor.has_method("take_hit"):
+				dealt = float(actor.call("take_hit", damage))
+			else:
+				actor.needs.damage(damage)
+			if actor.is_in_group("player"):
+				Events.action_failed.emit("%s бьёт вас на %d" % [display_name, int(round(dealt))])
+			if actor.has_method("flash_damage"):
+				actor.call("flash_damage")
+			if actor.has_method("push_from"):
+				actor.call("push_from", global_position, 2.0)
+		add_xp(&"combat", 1.0)
+	elif target.has_method("take_damage"):
+		target.call("take_damage", damage, self)
 
 
 # ---------------------------------------------------------------- Окно диалога закрыли принудительно

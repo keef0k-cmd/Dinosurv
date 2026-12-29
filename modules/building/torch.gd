@@ -8,8 +8,13 @@ extends Interactable
 @export var light_energy: float = 1.8
 @export var light_range: float = 7.0
 
+const BuildData := preload("res://data/build/build_data.gd")
+const RepairHelper = preload("res://core/scripts/repair_helper.gd")
+
 var lit: bool = true
 var time_left: float = 600.0
+var hp: float = 0.0
+var max_hp: float = 0.0
 
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
@@ -22,6 +27,8 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("torch")
 	time_left = burn_time
+	max_hp = maxf(1.0, BuildData.get_item_hp(&"torch"))
+	hp = max_hp
 	_build_visual()
 	_update_visual()
 
@@ -36,7 +43,57 @@ func _process(delta: float) -> void:
 
 
 func can_interact() -> bool:
-	return false
+	return is_alive() and hp < max_hp - 0.01
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
+
+
+func repair(actor: Node = null) -> void:
+	var cost: Dictionary = _cost()
+	var new_hp: float = RepairHelper.try_repair(actor, cost, hp, max_hp)
+	if new_hp >= 0.0:
+		set_hp(new_hp)
+		if can_interact():
+			Events.interact_target_changed.emit(self)
+
+
+func get_interaction_prompt(_actor: Node = null) -> String:
+	if hp >= max_hp - 0.01:
+		return ""
+	return "Факел · R — починить (%s)" % RepairHelper.cost_text(RepairHelper.step_cost(_cost(), hp, max_hp))
+
+
+func _cost() -> Dictionary:
+	var recipe: Variant = RecipeDB.get_recipe(&"torch")
+	var cost_raw: Variant = recipe.get("inputs", {}) if recipe is Dictionary else {}
+	return cost_raw if cost_raw is Dictionary else {}
 
 
 func is_lit() -> bool:
@@ -133,10 +190,12 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"lit": lit, "time_left": time_left}
+	return {"lit": lit, "time_left": time_left, "hp": hp}
 
 
 func load_save_data(data: Dictionary) -> void:
 	lit = bool(data.get("lit", true))
 	time_left = float(data.get("time_left", burn_time))
+	if data.has("hp") and (data["hp"] is float or data["hp"] is int):
+		set_hp(float(data["hp"]))
 	_update_visual()

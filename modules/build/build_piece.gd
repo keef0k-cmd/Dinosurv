@@ -4,16 +4,25 @@ extends StaticBody3D
 
 const BuildData := preload("res://data/build/build_data.gd")
 const BuildGridScript := preload("res://modules/build/build_grid.gd")
+const REPAIR_STEP: float = 0.25
 
 var piece_id: StringName = &""
 var cell: Vector2i = Vector2i.ZERO
 var rot_steps: int = 0
 var hp: float = 0.0
+var max_hp: float = 0.0
 var sockets: Array[Dictionary] = []
+
+var is_open: bool = false
 
 var _visual: Node3D = null
 var _base_size: Vector3 = Vector3.ONE
 var _conn: Dictionary = {}
+var _mat: StandardMaterial3D = null
+var _base_color: Color = Color.WHITE
+var _door_pivot: Node3D = null
+var _door_shape: CollisionShape3D = null
+var _door_tween: Tween = null
 
 
 func setup(id: StringName, cell_pos: Vector2i, steps: int) -> void:
@@ -27,61 +36,266 @@ func _ready() -> void:
 	var element: Dictionary = BuildData.get_element(piece_id)
 	_base_size = element.get("size", Vector3.ONE)
 	hp = float(element.get("hp", 0.0))
+	max_hp = hp
 	var footprint: Vector2i = element.get("footprint", Vector2i.ONE)
 	sockets = BuildGridScript.sockets_of(footprint, cell, rot_steps, String(element.get("socket", "")))
 	var color: Color = element.get("color", Color(0.6, 0.5, 0.4, 1.0))
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_color = color
-	SurfaceTextures.make_matte(mat)
+	_base_color = color
+	_mat = StandardMaterial3D.new()
+	_mat.albedo_color = color
+	SurfaceTextures.make_matte(_mat)
 
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	_visual.rotation.y = float(rot_steps) * PI * 0.5
 	add_child(_visual)
 
-	_build_visual(piece_id, mat)
+	_build_visual(piece_id, _mat)
 	_build_collision(piece_id)
+	_apply_damage_visual()
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if amount <= 0.0 or hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	_apply_damage_visual()
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp) if max_hp > 0.0 else maxf(0.0, value)
+	_apply_damage_visual()
+
+
+func can_interact() -> bool:
+	return is_alive() and (piece_id == &"door" or hp < max_hp - 0.01)
+
+
+func get_interaction_prompt(_actor: Node = null) -> String:
+	var damaged: bool = hp < max_hp - 0.01
+	var repair_suffix: String = ""
+	if damaged:
+		repair_suffix = " · Shift+ПКМ — починить (%s)" % _repair_cost_text(_repair_cost())
+	if piece_id == &"door":
+		return "ПКМ — %s дверь%s" % ["закрыть" if is_open else "открыть", repair_suffix]
+	if damaged:
+		return "ПКМ — починить (%s)" % _repair_cost_text(_repair_cost())
+	return ""
+
+
+func interact(actor: Node = null) -> void:
+	if not can_interact():
+		return
+	if piece_id == &"door" and not Input.is_key_pressed(KEY_SHIFT):
+		if actor != null and not Input.is_action_just_pressed("interact"):
+			return
+		_toggle_door()
+		return
+	_try_repair(actor)
+
+
+func _repair_cost() -> Dictionary:
+	var need: Dictionary = {}
+	if max_hp <= 0.0:
+		return need
+	var heal: float = minf(max_hp * REPAIR_STEP, max_hp - hp)
+	if heal <= 0.0:
+		return need
+	var frac: float = heal / max_hp
+	var element: Dictionary = BuildData.get_element(piece_id)
+	var cost: Dictionary = element.get("cost", {})
+	for raw_id in cost:
+		var count: int = int(ceil(float(cost[raw_id]) * frac))
+		if count > 0:
+			need[raw_id] = count
+	return need
+
+
+func _repair_cost_text(need: Dictionary) -> String:
+	if need.is_empty():
+		return ""
+	return BuildData.cost_text({"cost": need})
+
+
+func _inventory(actor: Node) -> Node:
+	var inv: Node = null
+	if actor != null and is_instance_valid(actor):
+		inv = actor.get("inventory") as Node
+	if inv == null and is_inside_tree():
+		var player: Node = get_tree().get_first_node_in_group("player")
+		if player != null and is_instance_valid(player):
+			inv = player.get("inventory") as Node
+	if inv != null and is_instance_valid(inv) and inv.has_method("has_item"):
+		return inv
+	return null
+
+
+func _try_repair(actor: Node) -> void:
+	var inv: Node = _inventory(actor)
+	if inv == null:
+		Events.action_failed.emit("Нужен инвентарь для ремонта")
+		return
+	if max_hp - hp <= 0.01:
+		Events.action_failed.emit("Постройка цела")
+		return
+	var need: Dictionary = _repair_cost()
+	if need.is_empty():
+		return
+	for raw_id in need:
+		if not bool(inv.call("has_item", StringName(String(raw_id)), int(need[raw_id]))):
+			Events.action_failed.emit("Нужны материалы для ремонта: " + _repair_cost_text(need))
+			return
+	var spent: Array = []
+	for raw_id in need:
+		var item_id: StringName = StringName(String(raw_id))
+		var count: int = int(need[raw_id])
+		if not bool(inv.call("remove_item", item_id, count)):
+			for done in spent:
+				inv.call("add_item", done["id"], done["n"])
+			Events.action_failed.emit("Нужны материалы для ремонта: " + _repair_cost_text(need))
+			return
+		spent.append({"id": item_id, "n": count})
+	set_hp(minf(max_hp, hp + max_hp * REPAIR_STEP))
+
+
+func set_door_open(open: bool, instant: bool = false) -> void:
+	if piece_id != &"door":
+		return
+	is_open = open
+	var target: float = deg_to_rad(-95.0) if open else 0.0
+	if _door_tween != null and _door_tween.is_valid():
+		_door_tween.kill()
+	_door_tween = null
+	if _door_pivot != null and is_instance_valid(_door_pivot):
+		if instant:
+			_door_pivot.rotation.y = target
+		else:
+			_door_tween = create_tween()
+			_door_tween.tween_property(_door_pivot, "rotation:y", target, 0.25)
+	if _door_shape != null and is_instance_valid(_door_shape):
+		if instant:
+			_door_shape.disabled = open
+		else:
+			_door_shape.set_deferred("disabled", open)
+
+
+func get_extra_state() -> Dictionary:
+	if piece_id != &"door":
+		return {}
+	return {"open": is_open}
+
+
+func apply_extra_state(d: Dictionary) -> void:
+	if piece_id == &"door":
+		set_door_open(bool(d.get("open", false)), true)
+
+
+func _toggle_door() -> void:
+	Audio.play(&"door_close" if is_open else &"door_open", -6.0, 0.05)
+	set_door_open(not is_open)
+
+
+func _apply_damage_visual() -> void:
+	if _mat == null:
+		return
+	var ratio: float = clampf(hp / max_hp, 0.0, 1.0) if max_hp > 0.0 else 1.0
+	var k: float = 0.64 + 0.36 * ratio
+	_mat.albedo_color = Color(_base_color.r * k, _base_color.g * k, _base_color.b * k, _base_color.a)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
 
 
 func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 	match id:
 		&"foundation":
-			_add_part(mat, _base_size, Vector3.ZERO)
+			var base_y: float = _base_size.y * 0.5
+			_add_part(mat, _base_size, Vector3(0.0, base_y, 0.0))
 			var rim_len: float = 4.0
 			var rim_h: float = 0.15
 			var rim_t: float = 0.15
 			var off: float = rim_len * 0.5 - rim_t * 0.5
-			_add_part(mat, Vector3(rim_len, rim_h, rim_t), Vector3(0.0, 0.2, off))
-			_add_part(mat, Vector3(rim_len, rim_h, rim_t), Vector3(0.0, 0.2, -off))
-			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(off, 0.2, 0.0))
-			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(-off, 0.2, 0.0))
-		&"door_wall":
+			_add_part(mat, Vector3(rim_len, rim_h, rim_t), Vector3(0.0, 0.2 + base_y, off))
+			_add_part(mat, Vector3(rim_len, rim_h, rim_t), Vector3(0.0, 0.2 + base_y, -off))
+			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(off, 0.2 + base_y, 0.0))
+			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(-off, 0.2 + base_y, 0.0))
+		&"door_wall", &"plank_door_wall", &"brick_door_wall":
+			var post_y: float = _base_size.y * 0.5
 			var post: Vector3 = Vector3(0.4, 2.5, 0.3)
-			_add_part(mat, post, Vector3(1.8, 0.0, 0.0))
-			_add_part(mat, post, Vector3(-1.8, 0.0, 0.0))
-			_add_part(mat, Vector3(4.0, 0.4, 0.3), Vector3(0.0, 1.05, 0.0))
+			_add_part(mat, post, Vector3(1.8, post_y, 0.0))
+			_add_part(mat, post, Vector3(-1.8, post_y, 0.0))
+			_add_part(mat, Vector3(4.0, 0.4, 0.3), Vector3(0.0, 1.05 + post_y, 0.0))
+		&"door":
+			_add_part(mat, Vector3(0.08, 2.2, 0.15), Vector3(0.46, 1.1, 0.0))
+			_add_part(mat, Vector3(0.08, 2.2, 0.15), Vector3(-0.46, 1.1, 0.0))
+			_add_part(mat, Vector3(1.0, 0.08, 0.15), Vector3(0.0, 2.24, 0.0))
+			_door_pivot = Node3D.new()
+			_door_pivot.name = "DoorPivot"
+			_door_pivot.position = Vector3(-0.46, 0.0, 0.0)
+			_visual.add_child(_door_pivot)
+			_add_part_to(_door_pivot, mat, Vector3(0.92, 2.05, 0.08), Vector3(0.46, 1.025, 0.0))
+			for i in 3:
+				var plank_y: float = 0.45 + float(i) * 0.575
+				_add_part_to(_door_pivot, mat, Vector3(0.86, 0.12, 0.1), Vector3(0.46, plank_y, 0.06))
+			_add_part_to(_door_pivot, mat, Vector3(0.06, 0.24, 0.08), Vector3(0.84, 1.0, 0.07))
 		&"stairs":
+			var step_base: float = _base_size.y * 0.5
 			for i in 5:
-				var step_y: float = -1.25 + 0.25 + 0.5 * float(i)
+				var step_y: float = -1.25 + 0.25 + 0.5 * float(i) + step_base
 				var step_z: float = -2.0 + 0.4 + 0.8 * float(i)
 				_add_part(mat, Vector3(2.0, 0.5, 0.8), Vector3(0.0, step_y, step_z))
 		&"roof":
+			var slope_half: float = (0.2 * cos(PI / 6.0) + 2.2 * sin(PI / 6.0)) * 0.5
 			var slope: Vector3 = Vector3(4.0, 0.2, 2.2)
-			_add_part(mat, slope, Vector3(0.0, 0.15, -0.9), Vector3(-PI / 6.0, 0.0, 0.0))
-			_add_part(mat, slope, Vector3(0.0, 0.15, 0.9), Vector3(PI / 6.0, 0.0, 0.0))
+			_add_part(mat, slope, Vector3(0.0, slope_half, -0.9), Vector3(-PI / 6.0, 0.0, 0.0))
+			_add_part(mat, slope, Vector3(0.0, slope_half, 0.9), Vector3(PI / 6.0, 0.0, 0.0))
 		_:
-			_add_part(mat, _base_size, Vector3.ZERO)
+			_add_part(mat, _base_size, Vector3(0.0, _base_size.y * 0.5, 0.0))
 
 
 func _build_collision(id: StringName) -> void:
 	var parts: Array = []
 	match id:
-		&"door_wall":
-			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(1.8, 0.0, 0.0)})
-			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(-1.8, 0.0, 0.0)})
-			parts.append({"size": Vector3(4.0, 0.4, 0.3), "pos": Vector3(0.0, 1.05, 0.0)})
+		&"door_wall", &"plank_door_wall", &"brick_door_wall":
+			var post_y: float = _base_size.y * 0.5
+			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(1.8, post_y, 0.0)})
+			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(-1.8, post_y, 0.0)})
+			parts.append({"size": Vector3(4.0, 0.4, 0.3), "pos": Vector3(0.0, 1.05 + post_y, 0.0)})
+		&"stairs":
+			var step_base_c: float = _base_size.y * 0.5
+			for i in 5:
+				var step_y_c: float = -1.25 + 0.25 + 0.5 * float(i) + step_base_c
+				var step_z_c: float = -2.0 + 0.4 + 0.8 * float(i)
+				parts.append({"size": Vector3(2.0, 0.5, 0.8), "pos": Vector3(0.0, step_y_c, step_z_c)})
+		&"door":
+			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(0.46, 1.1, 0.0)})
+			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(-0.46, 1.1, 0.0)})
+			_door_shape = CollisionShape3D.new()
+			_door_shape.name = "DoorShape"
+			var leaf: BoxShape3D = BoxShape3D.new()
+			leaf.size = Vector3(0.92, 2.05, 0.16)
+			_door_shape.shape = leaf
+			_door_shape.position = _rotate_local(Vector3(0.0, 1.025, 0.0), rot_steps)
+			_door_shape.rotation.y = float(rot_steps) * PI * 0.5
+			add_child(_door_shape)
 		_:
-			parts.append({"size": _base_size, "pos": Vector3.ZERO})
+			parts.append({"size": _base_size, "pos": Vector3(0.0, _base_size.y * 0.5, 0.0)})
 	var index: int = 0
 	for part in parts:
 		var shape: CollisionShape3D = CollisionShape3D.new()
@@ -96,6 +310,10 @@ func _build_collision(id: StringName) -> void:
 
 
 func _add_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
+	_add_part_to(_visual, mat, size, pos, rot)
+
+
+func _add_part_to(parent: Node3D, mat: StandardMaterial3D, size: Vector3, pos: Vector3, rot: Vector3 = Vector3.ZERO) -> void:
 	var part: MeshInstance3D = MeshInstance3D.new()
 	var box: BoxMesh = BoxMesh.new()
 	box.size = size
@@ -103,7 +321,7 @@ func _add_part(mat: StandardMaterial3D, size: Vector3, pos: Vector3, rot: Vector
 	part.material_override = mat
 	part.position = pos
 	part.rotation = rot
-	_visual.add_child(part)
+	parent.add_child(part)
 
 
 func _rotate_local(pos: Vector3, steps: int) -> Vector3:

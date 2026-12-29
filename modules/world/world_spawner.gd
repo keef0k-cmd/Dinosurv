@@ -21,6 +21,7 @@ extends Node3D
 ## вокруг spawn_center, своим зерном (world_seed + 7).
 
 const TREE_SCENE: String = "res://modules/resources/tree.tscn"
+const TREE_PINE_SCENE: String = "res://modules/resources/tree_pine.tscn"
 const ROCK_SCENE: String = "res://modules/resources/rock.tscn"
 const GATHER_SCENE: String = "res://modules/resources/gatherable.tscn"
 const IRON_SCENE: String = "res://modules/resources/iron_rock.tscn"
@@ -29,6 +30,7 @@ const STARTER_POINT_BASE: int = 100000
 const DRY_CELLS: int = 16
 const DRY_STEP: float = CHUNK_SIZE / float(DRY_CELLS)
 const CHUNK_MARGIN: float = 0.5
+const SPAWN_BUDGET_US: int = 9000
 
 ## Простая сетка-«корзина» для быстрой проверки расстояний между объектами.
 class _Grid:
@@ -103,6 +105,11 @@ class _Grid:
 @export var starter_flints: int = 3
 ## Сколько «кремешковых» камней поставить по континенту (добываются киркой или руками).
 @export var flint_count: int = 110
+@export_group("Подлесок и кусты")
+@export var undergrowth_count: int = 1200
+@export var undergrowth_spacing: float = 1.5
+@export var bush_count: int = 700
+@export var flower_count: int = 2400
 
 @export_group("Мир")
 ## Зерно генерации. Одно и то же зерно — один и тот же континент.
@@ -115,6 +122,10 @@ var _overrides: Dictionary = {}
 var _seed_seen: int = 0
 var _suppress_capture: bool = false
 var _announced: bool = false
+var _spawn_queue: Array[Vector2i] = []
+var _spawn_active: Dictionary = {}
+var _spawn_job: Dictionary = {}
+var _announce_pending: bool = false
 
 
 func _ready() -> void:
@@ -132,6 +143,52 @@ func _ready() -> void:
 				spawn_chunk(raw_coord as Vector2i, self)
 	if not _loaded_chunks.is_empty():
 		_announce_loaded()
+	set_process(false)
+
+
+func _process(_delta: float) -> void:
+	if _announce_pending:
+		_announce_pending = false
+		if _spawn_job.is_empty() and _spawn_queue.is_empty():
+			set_process(false)
+			var full: int = (2 * WorldGenConfig.LOAD_RADIUS + 1) * (2 * WorldGenConfig.LOAD_RADIUS + 1)
+			if _loaded_chunks.size() == full:
+				_announce_loaded()
+			return
+	var t0: int = Time.get_ticks_usec()
+	while true:
+		if _spawn_job.is_empty():
+			if _spawn_queue.is_empty():
+				break
+			var coord: Vector2i = _spawn_queue.pop_front()
+			if _loaded_chunks.has(coord):
+				_spawn_active.erase(coord)
+				continue
+			_spawn_job = _spawn_prepare(coord, self)
+			if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
+				break
+		_spawn_place(_spawn_job)
+		if int(_spawn_job["index"]) >= (_spawn_job["pts"] as Array).size():
+			var done: Vector2i = _spawn_job["coord"] as Vector2i
+			_loaded_chunks[done] = _spawn_job["nodes"]
+			_spawn_active.erase(done)
+			_spawn_job = {}
+		if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
+			break
+	if _spawn_job.is_empty() and _spawn_queue.is_empty():
+		_announce_pending = true
+
+
+func _spawn_cancel() -> void:
+	if _spawn_job.is_empty():
+		return
+	for raw in (_spawn_job["nodes"] as Array):
+		if raw != null and is_instance_valid(raw):
+			var node: Node = raw as Node
+			if node.get_parent() != null:
+				node.get_parent().remove_child(node)
+			node.queue_free()
+	_spawn_job = {}
 
 
 ## Печатает сводку по загруженным чанкам один раз за запуск.
@@ -145,15 +202,26 @@ func _announce_loaded() -> void:
 
 
 func _exit_tree() -> void:
+	_spawn_cancel()
 	_loaded_chunks.clear()
 	_overrides.clear()
+	_clear_zones = []
+	_spawn_queue.clear()
+	_spawn_active.clear()
+	_spawn_job = {}
+	_announced = false
+	_announce_pending = false
+	_seed_seen = 0
+	_suppress_capture = false
+	set_process(false)
 
 
 func _on_chunk_loaded(coord: Vector2i) -> void:
-	spawn_chunk(coord, self)
-	var full: int = (2 * WorldGenConfig.LOAD_RADIUS + 1) * (2 * WorldGenConfig.LOAD_RADIUS + 1)
-	if _loaded_chunks.size() == full:
-		_announce_loaded()
+	if _loaded_chunks.has(coord) or _spawn_active.has(coord):
+		return
+	_spawn_active[coord] = true
+	_spawn_queue.append(coord)
+	set_process(true)
 
 
 func _on_chunk_unloaded(coord: Vector2i) -> void:
@@ -205,7 +273,10 @@ func _per_chunk(count: int, rng: RandomNumberGenerator, dry: float) -> int:
 
 ## Сухая ли точка (вода — h <= 0.05 вне ровного центра у стоянки).
 func _is_dry(x: float, z: float) -> bool:
-	var h: float = Terrain.height_at(x, z)
+	var mask: float = Terrain.river_mask_at(x, z)
+	if mask > 0.1:
+		return false
+	var h: float = Terrain.height_with_mask(x, z, mask)
 	if h > 0.05:
 		return true
 	var sc: Vector3 = Terrain.spawn_center
@@ -233,6 +304,12 @@ func _dry_cells(coord: Vector2i) -> PackedInt32Array:
 func spawn_chunk(coord: Vector2i, parent: Node = null) -> void:
 	if _loaded_chunks.has(coord):
 		return
+	var job: Dictionary = _spawn_prepare(coord, parent)
+	_spawn_place_all(job)
+	_loaded_chunks[coord] = job["nodes"]
+
+
+func _spawn_prepare(coord: Vector2i, parent: Node = null) -> Dictionary:
 	_clear_zones = _collect_clear_zones()
 	var seed_value: int = _seed_value()
 	if _seed_seen != seed_value:
@@ -254,6 +331,9 @@ func spawn_chunk(coord: Vector2i, parent: Node = null) -> void:
 		_collect_group(_chunk_rng(coord, 6), GATHER_SCENE, "Flint", flint_count, 2.4, &"flint", null, pts, coord, start_chunk, dry_cells, dry)
 		_collect_group(_chunk_rng(coord, 7), GATHER_SCENE, "Vine", vine_count, 2.0, &"vine", null, pts, coord, start_chunk, dry_cells, dry)
 		_collect_group(_chunk_rng(coord, 8), GATHER_SCENE, "Herb", herb_count, 1.6, &"herb", null, pts, coord, start_chunk, dry_cells, dry)
+		_collect_group(_chunk_rng(coord, 10), GATHER_SCENE, "Grass", int(undergrowth_count * 0.5), 0.8, &"vine", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "grass")
+		_collect_group(_chunk_rng(coord, 12), GATHER_SCENE, "Bush", bush_count, 1.5, &"berry", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "bush")
+		_collect_group(_chunk_rng(coord, 13), GATHER_SCENE, "Flower", flower_count, 1.5, &"herb", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "flower")
 	_collect_starter(pts, coord)
 
 	var place_rng: RandomNumberGenerator = _chunk_rng(coord, 9)
@@ -261,33 +341,61 @@ func spawn_chunk(coord: Vector2i, parent: Node = null) -> void:
 	var chunk_ov: Dictionary = {}
 	if _overrides.has(key) and typeof(_overrides[key]) == TYPE_DICTIONARY:
 		chunk_ov = _overrides[key] as Dictionary
-	var nodes: Array = []
-	var next_id: int = 0
-	for raw in pts:
-		var info: Dictionary = raw as Dictionary
-		var pid: int = next_id
-		if info.has("point_id"):
-			pid = int(info["point_id"])
-		else:
-			next_id += 1
-		var node: Node3D = _place_node(
-			String(info["scene"]), String(info["prefix"]), coord, pid,
-			info["pos"] as Vector3, info["res"] as StringName, place_rng, host
-		)
-		if node == null:
-			continue
-		var pid_key: String = str(pid)
-		if chunk_ov.has(pid_key):
-			var st: Variant = chunk_ov[pid_key]
-			if typeof(st) == TYPE_DICTIONARY and node.has_method("load_save_data"):
-				node.call("load_save_data", st as Dictionary)
-		nodes.append(node)
-	_loaded_chunks[coord] = nodes
+	return {
+		"coord": coord,
+		"host": host,
+		"pts": pts,
+		"rng": place_rng,
+		"chunk_ov": chunk_ov,
+		"nodes": [],
+		"index": 0,
+		"next_id": 0,
+	}
+
+
+func _spawn_place(job: Dictionary) -> void:
+	var pts: Array = job["pts"] as Array
+	var i: int = int(job["index"])
+	if i >= pts.size():
+		return
+	var info: Dictionary = pts[i] as Dictionary
+	job["index"] = i + 1
+	var coord: Vector2i = job["coord"] as Vector2i
+	var pid: int = int(job["next_id"])
+	if info.has("point_id"):
+		pid = int(info["point_id"])
+	else:
+		job["next_id"] = pid + 1
+	var node: Node3D = _place_node(
+		String(info["scene"]), String(info["prefix"]), coord, pid,
+		info["pos"] as Vector3, info["res"] as StringName,
+		job["rng"] as RandomNumberGenerator, job["host"] as Node,
+		String(info.get("flora", ""))
+	)
+	if node == null:
+		return
+	var chunk_ov: Dictionary = job["chunk_ov"] as Dictionary
+	var pid_key: String = str(pid)
+	if chunk_ov.has(pid_key):
+		var st: Variant = chunk_ov[pid_key]
+		if typeof(st) == TYPE_DICTIONARY and node.has_method("load_save_data"):
+			node.call("load_save_data", st as Dictionary)
+	(job["nodes"] as Array).append(node)
+
+
+func _spawn_place_all(job: Dictionary) -> void:
+	var pts: Array = job["pts"] as Array
+	while int(job["index"]) < pts.size():
+		_spawn_place(job)
 
 
 ## Выгрузка чанка: состояние узлов с get_save_data сохраняется в _overrides
 ## (только не дефолтное), узлы удаляются.
 func despawn_chunk(coord: Vector2i) -> void:
+	_spawn_queue.erase(coord)
+	_spawn_active.erase(coord)
+	if not _spawn_job.is_empty() and (_spawn_job["coord"] as Vector2i) == coord:
+		_spawn_cancel()
 	if not _loaded_chunks.has(coord):
 		return
 	var key: String = _chunk_key(coord)
@@ -338,7 +446,7 @@ func _collect_forests(
 	dry: float
 ) -> void:
 	var tree_grid: _Grid = _Grid.new(1.6)
-	if forest_count > 0 and trees_per_forest > 0 and ResourceLoader.exists(TREE_SCENE):
+	if forest_count > 0 and trees_per_forest > 0 and ResourceLoader.exists(TREE_SCENE) and _chunk_has_forest(coord):
 		var n_forests: int = _per_chunk(forest_count, rng, dry)
 		var centers: _Grid = _Grid.new(forest_radius * 1.5)
 		var made_forests: int = 0
@@ -377,13 +485,19 @@ func _collect_forests(
 					continue
 				if _is_in_clear_zone(pos):
 					continue
+				var b: String = Terrain.biome_at_height(pos.x, pos.z, pos.y)
+				if b != "forest" and b != "grass":
+					continue
 				if not tree_grid.is_free(pos, forest_tree_spacing):
 					continue
 				tree_grid.add(pos)
 				planted += 1
-				pts.append({"scene": TREE_SCENE, "prefix": "Tree", "pos": pos, "res": &""})
+				if b == "forest" and rng.randf() < 0.5 and ResourceLoader.exists(TREE_PINE_SCENE):
+					pts.append({"scene": TREE_PINE_SCENE, "prefix": "Pine", "pos": pos, "res": &""})
+				else:
+					pts.append({"scene": TREE_SCENE, "prefix": "Tree", "pos": pos, "res": &""})
 	# Одиночные деревья — в ту же сетку, что и чащи.
-	_collect_group(_chunk_rng(coord, 1), TREE_SCENE, "Tree", tree_count, 3.0, &"", tree_grid, pts, coord, start_chunk, dry_cells, dry)
+	_collect_group(_chunk_rng(coord, 1), TREE_SCENE, "Tree", tree_count, 3.0, &"", tree_grid, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"])
 
 
 ## Точки группы по чанку: count на континент → per_chunk на чанк, разнос на min_distance.
@@ -399,7 +513,9 @@ func _collect_group(
 	coord: Vector2i,
 	start_chunk: bool,
 	dry_cells: PackedInt32Array,
-	dry: float
+	dry: float,
+	biomes: Array = [],
+	flora_prefix: String = ""
 ) -> void:
 	if count <= 0 or dry <= 0.0:
 		return
@@ -417,13 +533,15 @@ func _collect_group(
 		var pos: Vector3 = _chunk_point(rng, coord, start_chunk, dry_cells)
 		if pos == Vector3.ZERO:
 			continue
+		if not biomes.is_empty() and not (Terrain.biome_at_height(pos.x, pos.z, pos.y) in biomes):
+			continue
 		if _is_in_clear_zone(pos):
 			continue
 		if not own_grid.is_free(pos, min_distance):
 			continue
 		own_grid.add(pos)
 		placed_count += 1
-		pts.append({"scene": scene_path, "prefix": prefix, "pos": pos, "res": resource_id})
+		pts.append({"scene": scene_path, "prefix": prefix, "pos": pos, "res": resource_id, "flora": flora_prefix})
 
 
 ## Стартовая группа: кольцо вокруг spawn_center (своё зерно world_seed + 7).
@@ -482,6 +600,7 @@ func _collect_starter(pts: Array, coord: Vector2i) -> void:
 					"prefix": prefix,
 					"pos": pos,
 					"res": resource_id,
+					"flora": "",
 					"point_id": STARTER_POINT_BASE + group_idx * 1000 + placed_count,
 				})
 
@@ -495,7 +614,8 @@ func _place_node(
 	pos: Vector3,
 	resource_id: StringName,
 	rng: RandomNumberGenerator,
-	parent: Node
+	parent: Node,
+	flora_prefix: String = ""
 ) -> Node3D:
 	if not ResourceLoader.exists(scene_path):
 		return null
@@ -513,9 +633,27 @@ func _place_node(
 	# успевали стать «палочками» по умолчанию.
 	if resource_id != &"" and node.get("resource_id") != null:
 		node.set("resource_id", resource_id)
+	if flora_prefix != "" and node.get("flora_key") != null:
+		var keys: Array = FloraModels.by_category(flora_prefix)
+		if not keys.is_empty():
+			node.set("flora_key", String(keys[rng.randi_range(0, keys.size() - 1)]))
+		node.set("soft", true)
+		var bonus_id: StringName = &"fiber" if flora_prefix == "grass" else &"leaf"
+		node.set("bonus_resource_id", bonus_id)
+		node.set("bonus_amount", 1)
+		var chance: float = 0.35
+		if flora_prefix == "bush":
+			chance = 0.6
+		elif flora_prefix == "grass":
+			chance = 0.5
+		node.set("bonus_chance", chance)
+		var base_amount: int = 2 if flora_prefix == "bush" else 1
+		node.set("amount", base_amount)
+		node.set("max_amount", base_amount)
 	node.set_meta("origin_generated", true)
 	node.set_meta("origin_point_id", point_id)
 	node.set_meta("origin_chunk", [coord.x, coord.y])
+	node.position = pos
 	parent.add_child(node)
 	node.global_position = pos
 	node.rotation.y = rng.randf() * TAU
@@ -524,10 +662,16 @@ func _place_node(
 	var rid: String = String(node.get("resource_id")) if node.get("resource_id") != null else ""
 	if rid == "wood" or rid == "stone":
 		var s: float = rng.randf_range(0.85, 1.35)
-		node.scale = Vector3(s, s, s)
+		if node.has_method("apply_scale"):
+			node.apply_scale(s)
+		else:
+			node.scale = Vector3(s, s, s)
 	elif rid == "iron_ore":
 		var s2: float = rng.randf_range(0.9, 1.25)
-		node.scale = Vector3(s2, s2, s2)
+		if node.has_method("apply_scale"):
+			node.apply_scale(s2)
+		else:
+			node.scale = Vector3(s2, s2, s2)
 	return node
 
 
@@ -558,7 +702,10 @@ func _is_in_clear_zone(pos: Vector3) -> bool:
 ## Точка на высоте рельефа. Vector3.ZERO — под водой или вплотную к воде.
 ## Ровный центр (r ≤ Terrain.FLAT_RADIUS) считается сушей: там высота ровно 0.
 func _ground_point(x: float, z: float) -> Vector3:
-	var h: float = Terrain.height_at(x, z)
+	var mask: float = Terrain.river_mask_at(x, z)
+	if mask > 0.1:
+		return Vector3.ZERO
+	var h: float = Terrain.height_with_mask(x, z, mask)
 	if h <= 0.05:
 		var sc: Vector3 = Terrain.spawn_center
 		var dx: float = x - sc.x
@@ -595,6 +742,19 @@ func _chunk_point(rng: RandomNumberGenerator, coord: Vector2i, start_chunk: bool
 	return Vector3.ZERO
 
 
+func _chunk_has_forest(coord: Vector2i) -> bool:
+	var ox: float = float(coord.x) * CHUNK_SIZE
+	var oz: float = float(coord.y) * CHUNK_SIZE
+	var step: float = CHUNK_SIZE / 4.0
+	for iz in 5:
+		for ix in 5:
+			var x: float = ox + float(ix) * step
+			var z: float = oz + float(iz) * step
+			if Terrain.biome_at(x, z) == "forest":
+				return true
+	return false
+
+
 ## Центр чащи: случайная сухая точка чанка с отступом forest_radius от границ,
 ## чтобы все деревья чащи остались в своём чанке.
 func _forest_center(rng: RandomNumberGenerator, coord: Vector2i, start_chunk: bool, dry_cells: PackedInt32Array) -> Vector3:
@@ -610,12 +770,14 @@ func _forest_center(rng: RandomNumberGenerator, coord: Vector2i, start_chunk: bo
 	var z0: float = oz + inset
 	var z1: float = oz + CHUNK_SIZE - inset
 	var tries: int = 0
-	while tries < 24:
+	while tries < 48:
 		tries += 1
 		var x: float = rng.randf_range(x0, x1)
 		var z: float = rng.randf_range(z0, z1)
 		var pos: Vector3 = _ground_point(x, z)
 		if pos == Vector3.ZERO:
+			continue
+		if Terrain.biome_at_height(pos.x, pos.z, pos.y) != "forest":
 			continue
 		if start_chunk and _dist_to_spawn(pos) > island_radius:
 			continue
@@ -682,6 +844,11 @@ func load_save_data(data: Dictionary) -> void:
 
 ## Удаляет узлы загруженных чанков и строит их заново с тем же зерном.
 func _respawn_loaded() -> void:
+	_spawn_queue.clear()
+	_spawn_active.clear()
+	_spawn_cancel()
+	_announce_pending = false
+	set_process(false)
 	var coords: Array = _loaded_chunks.keys()
 	for raw_coord in coords:
 		var coord: Vector2i = raw_coord

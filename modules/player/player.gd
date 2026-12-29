@@ -9,8 +9,6 @@ extends Actor
 @export var interact_interval: float = 0.45
 @export var attack_damage: float = 12.0
 @export var attack_interval: float = 0.5
-## Монеты на старте новой игры: чтобы можно было сразу что-то купить у торговца.
-@export var starting_coins: int = 25
 @export var bow_speed: float = 24.0
 @export var bow_lifetime: float = 1.6
 @export var bow_interval: float = 0.9
@@ -60,20 +58,9 @@ func _ready() -> void:
 	if needs != null:
 		needs.died.connect(_on_died)
 		needs.changed.connect(refresh_health_bar)
-	_give_starting_coins()
 	setup_combat_fx(2.0)
 	refresh_stats()
 	_refresh_held_weapon()
-
-
-## Новый герой приходит в прошлое с горстью ракушек-монет: торговля должна работать
-## с первых минут. Если монеты уже есть (загрузка сохранения) — ничего не добавляем.
-func _give_starting_coins() -> void:
-	if inventory == null or starting_coins <= 0:
-		return
-	if inventory.get_count(&"coin") > 0:
-		return
-	inventory.add_item(&"coin", starting_coins)
 
 
 ## Капсулу заменяем человечком. Модель собирается кодом, чтобы её же
@@ -139,6 +126,7 @@ func _physics_process(delta: float) -> void:
 		speed_mult *= effects.get_speed_multiplier()
 
 	var want_up: bool = not ui_mode and Input.is_action_pressed("jump")
+	var want_down: bool = not ui_mode and Input.is_action_pressed("dive")
 	var in_water: bool = is_in_water()
 
 	# Плавный разгон: направление ввода сглаживается, резкие повороты не дёргают скорость.
@@ -152,7 +140,7 @@ func _physics_process(delta: float) -> void:
 	move_horizontal(_smoothed_input, delta, speed_mult, false)
 	# Вода и бой: толчок от удара (в воде — тоже), гравитация и прыжок.
 	if in_water:
-		apply_physics_vertical(delta, want_up)
+		apply_physics_vertical(delta, want_up, want_down)
 		_jump_rise_left = 0.0
 	else:
 		apply_gravity(delta)
@@ -471,6 +459,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_enter_build_mode()
 		get_viewport().set_input_as_handled()
 		return
+	if event.is_action_pressed(&"repair") and not _build_mode and not _placing:
+		_try_repair_target()
+		get_viewport().set_input_as_handled()
+		return
 	if _build_mode:
 		if event.is_action_pressed("ui_cancel"):
 			_exit_build_mode()
@@ -487,6 +479,8 @@ func _unhandled_input(event: InputEvent) -> void:
 					if dem_aim.is_finite():
 						var dem_cell: Vector2i = BuildGrid.cell_of(dem_aim.x, dem_aim.z)
 						if _build_manager.remove_piece(dem_cell):
+							_build_manager.update_preview(dem_aim)
+						elif _build_manager.remove_dynamic_near(dem_aim):
 							_build_manager.update_preview(dem_aim)
 						get_viewport().set_input_as_handled()
 						return
@@ -526,6 +520,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				_try_place()
 				get_viewport().set_input_as_handled()
 				return
+
+
+func _try_repair_target() -> void:
+	if _build_mode or _placing:
+		return
+	if _camera_rig != null and _camera_rig.is_ui_mode():
+		return
+	var t: Node = current_target
+	if t == null or not is_instance_valid(t):
+		return
+	if t.has_method("repair"):
+		t.call("repair", self)
 
 
 func _update_target() -> void:
@@ -1045,6 +1051,7 @@ func _try_place() -> void:
 	# Метка для SaveManager: объект поставлен игроком, его надо сохранять отдельно.
 	node.set_meta("origin_dynamic", true)
 	node.set_meta("origin_scene_path", scene_path)
+	node.set_meta("origin_item_id", String(item_id))
 	Events.building_placed.emit(node)
 	Events.notice.emit("Установлено: %s" % ItemDB.get_item_name(item_id))
 	# Постройки и блоки учат строить: навык «Строительство» растёт с каждой установкой.

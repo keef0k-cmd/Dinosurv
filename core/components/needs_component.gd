@@ -44,7 +44,7 @@ var _accum: float = 0.0
 func _ready() -> void:
 	health = start_health
 	hunger = start_hunger
-	thirst = start_thirst
+	thirst = max_thirst
 	warmth = start_warmth
 	_emit_all()
 
@@ -74,7 +74,7 @@ func _simulate(dt: float) -> void:
 			hunger_mult *= float(fx.call("get_hunger_drain_multiplier"))
 
 	hunger = clampf(hunger - hunger_drain_per_second * hunger_mult * dt, 0.0, max_hunger)
-	thirst = clampf(thirst - thirst_drain_per_second * dt, 0.0, max_thirst)
+	thirst = max_thirst
 
 	if _is_near_heat_source():
 		warmth = clampf(warmth + campfire_warmth_gain * dt, 0.0, max_warmth)
@@ -82,16 +82,12 @@ func _simulate(dt: float) -> void:
 		warmth = clampf(warmth - warmth_drain_per_second * dt, 0.0, max_warmth)
 
 	var empty_count: int = 0
-	if hunger <= 0.0:
-		empty_count += 1
-	if thirst <= 0.0:
-		empty_count += 1
 	if warmth <= 0.0:
 		empty_count += 1
 
 	if empty_count > 0:
 		health -= damage_per_second_when_empty * float(empty_count) * dt
-	elif health < max_health and hunger >= regen_minimum_need and thirst >= regen_minimum_need and warmth >= regen_minimum_need:
+	elif health < max_health and warmth >= regen_minimum_need:
 		health += regen_per_second * dt
 
 	health = clampf(health, 0.0, max_health)
@@ -132,7 +128,6 @@ func eat(hunger_gain: float, thirst_gain: float = 0.0, health_gain: float = 0.0)
 	if _dead:
 		return
 	hunger = clampf(hunger + hunger_gain, 0.0, max_hunger)
-	thirst = clampf(thirst + thirst_gain, 0.0, max_thirst)
 	health = clampf(health + health_gain, 0.0, max_health)
 	_emit_all()
 
@@ -144,7 +139,7 @@ func drink(thirst_gain: float) -> void:
 	_emit_all()
 
 
-## Урон от монстров, голода и всего остального.
+## Урон от монстров и всего остального.
 func damage(amount: float) -> void:
 	if _dead or amount <= 0.0:
 		return
@@ -177,7 +172,7 @@ func respawn() -> void:
 	_dead = false
 	health = max_health * 0.5
 	hunger = max_hunger * 0.5
-	thirst = max_thirst * 0.5
+	thirst = max_thirst
 	warmth = max_warmth * 0.6
 	_emit_all()
 
@@ -195,6 +190,6 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	health = float(data.get("health", health))
 	hunger = float(data.get("hunger", hunger))
-	thirst = float(data.get("thirst", thirst))
+	thirst = max_thirst
 	warmth = float(data.get("warmth", warmth))
 	_emit_all()

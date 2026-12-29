@@ -9,8 +9,13 @@ extends Interactable
 @export var light_energy: float = 1.6
 @export var light_range: float = 6.0
 
+const BuildData := preload("res://data/build/build_data.gd")
+const RepairHelper = preload("res://core/scripts/repair_helper.gd")
+
 var lit: bool = true
 var fuel_left: float = 900.0
+var hp: float = 0.0
+var max_hp: float = 0.0
 
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
@@ -23,6 +28,8 @@ func _ready() -> void:
 	super._ready()
 	add_to_group("lamp")
 	fuel_left = burn_time
+	max_hp = maxf(1.0, BuildData.get_item_hp(&"stone_lamp"))
+	hp = max_hp
 	_build_visual()
 	_update_visual()
 
@@ -38,15 +45,59 @@ func _process(delta: float) -> void:
 
 
 func can_interact() -> bool:
-	return true
+	return is_alive()
+
+
+func take_damage(amount: float, _source: Node = null) -> void:
+	if hp <= 0.0:
+		return
+	hp = maxf(0.0, hp - amount)
+	if hp <= 0.0:
+		_break()
+
+
+func is_alive() -> bool:
+	return hp > 0.0
+
+
+func get_hp() -> float:
+	return hp
+
+
+func set_hp(value: float) -> void:
+	hp = clampf(value, 0.0, max_hp)
+
+
+func _break() -> void:
+	var manager: Node = get_tree().get_first_node_in_group("build_manager") if is_inside_tree() else null
+	if manager != null and is_instance_valid(manager) and manager.has_method("destroy_piece"):
+		manager.call("destroy_piece", self)
+		return
+	Events.building_removed.emit(self)
+	queue_free()
+
+
+func repair(actor: Node = null) -> void:
+	var cost: Dictionary = _cost()
+	var new_hp: float = RepairHelper.try_repair(actor, cost, hp, max_hp)
+	if new_hp >= 0.0:
+		set_hp(new_hp)
+		Events.interact_target_changed.emit(self)
+
+
+func _cost() -> Dictionary:
+	var recipe: Variant = RecipeDB.get_recipe(&"stone_lamp")
+	var cost_raw: Variant = recipe.get("inputs", {}) if recipe is Dictionary else {}
+	return cost_raw if cost_raw is Dictionary else {}
 
 
 func get_interaction_prompt(_actor: Node = null) -> String:
+	var hint: String = RepairHelper.hint(hp, max_hp, _cost())
 	if lit:
-		return "ПКМ — погасить лампу (осталось %d с)" % int(ceil(fuel_left))
+		return "ПКМ — погасить лампу (осталось %d с)%s" % [int(ceil(fuel_left)), hint]
 	if _has_fat(_actor):
-		return "ПКМ — заправить и зажечь лампу (жир есть)"
-	return "Нужен жир, чтобы зажечь лампу"
+		return "ПКМ — заправить и зажечь лампу (жир есть)%s" % hint
+	return "Нужен жир, чтобы зажечь лампу%s" % hint
 
 
 func _has_fat(actor: Node) -> bool:
@@ -188,10 +239,12 @@ func _build_visual() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"lit": lit, "fuel_left": fuel_left}
+	return {"lit": lit, "fuel_left": fuel_left, "hp": hp}
 
 
 func load_save_data(data: Dictionary) -> void:
 	lit = bool(data.get("lit", true))
 	fuel_left = float(data.get("fuel_left", burn_time))
+	if data.has("hp") and (data["hp"] is float or data["hp"] is int):
+		set_hp(float(data["hp"]))
 	_update_visual()

@@ -1,0 +1,194 @@
+extends Node3D
+
+const GRASS_PER_CHUNK: int = 48
+const FLOWER_PER_CHUNK: int = 10
+const MIN_HEIGHT: float = 1.2
+const MAX_HEIGHT: float = 11.0
+const MIN_MOISTURE: float = -0.08
+const MAX_SLOPE: float = 0.55
+const SEED_SALT: int = 71
+
+const FloraVisual := preload("res://core/scripts/flora_visual.gd")
+
+var _terrain: Node = null
+var _assets: Dictionary = {}
+var _grass_keys: Array = []
+var _flower_keys: Array = []
+var _chunks: Dictionary = {}
+
+
+func _enter_tree() -> void:
+	_unbind_terrain()
+	_bind_terrain()
+	_terrain = get_tree().get_first_node_in_group("terrain")
+	_reset_world()
+
+
+func _exit_tree() -> void:
+	_unbind_terrain()
+
+
+func _ready() -> void:
+	if _terrain == null:
+		_bind_terrain()
+	_refresh_loaded()
+
+
+func _bind_terrain() -> void:
+	var t: Node = get_tree().get_first_node_in_group("terrain")
+	if t == null:
+		return
+	_terrain = t
+	if not t.is_connected("chunk_loaded", Callable(self, "_on_chunk_loaded")):
+		t.connect("chunk_loaded", Callable(self, "_on_chunk_loaded"))
+	if not t.is_connected("chunk_unloaded", Callable(self, "_on_chunk_unloaded")):
+		t.connect("chunk_unloaded", Callable(self, "_on_chunk_unloaded"))
+
+
+func _unbind_terrain() -> void:
+	if _terrain == null or not is_instance_valid(_terrain):
+		_terrain = null
+		return
+	if _terrain.is_connected("chunk_loaded", Callable(self, "_on_chunk_loaded")):
+		_terrain.disconnect("chunk_loaded", Callable(self, "_on_chunk_loaded"))
+	if _terrain.is_connected("chunk_unloaded", Callable(self, "_on_chunk_unloaded")):
+		_terrain.disconnect("chunk_unloaded", Callable(self, "_on_chunk_unloaded"))
+	_terrain = null
+
+
+func _reset_world() -> void:
+	for key in _chunks.keys():
+		var item: Variant = _chunks[key]
+		_chunks.erase(key)
+		if item is Array:
+			for n in item as Array:
+				if n != null and is_instance_valid(n):
+					(n as Node).queue_free()
+	_chunks.clear()
+	_refresh_loaded()
+
+
+func _refresh_loaded() -> void:
+	if _terrain == null or not is_instance_valid(_terrain):
+		return
+	var coords: Array = _terrain.call("loaded_coords")
+	for c in coords:
+		if c is Vector2i:
+			_on_chunk_loaded(c as Vector2i)
+
+
+func _ensure_assets() -> void:
+	if not _assets.is_empty():
+		return
+	var groups: Dictionary = {"grass": [], "flower": []}
+	for cat in groups.keys():
+		for key in FloraModels.by_category(String(cat)):
+			if cat == "flower" and not String(key).contains("_clump"):
+				continue
+			var rec: Variant = FloraModels.get_model(key)
+			if not (rec is Dictionary):
+				continue
+			var info: Dictionary = FloraVisual.mesh_for(String((rec as Dictionary)["file"]), String((rec as Dictionary)["node"]), float((rec as Dictionary)["height"]))
+			if info.is_empty():
+				continue
+			var mesh: Mesh = (info["mesh"] as Mesh).duplicate() as Mesh
+			var mats: Array = info["materials"] as Array
+			for i in range(mats.size()):
+				if mats[i] != null:
+					mesh.surface_set_material(i, mats[i] as Material)
+			info["mesh"] = mesh
+			_assets[String(key)] = info
+			(groups[cat] as Array).append(String(key))
+	_grass_keys = groups["grass"] as Array
+	_flower_keys = groups["flower"] as Array
+
+
+func _pick_keys(keys: Array, rng: RandomNumberGenerator) -> String:
+	if keys.is_empty():
+		return ""
+	return String(keys[rng.randi_range(0, keys.size() - 1)])
+
+
+func _on_chunk_loaded(coord: Vector2i) -> void:
+	if _chunks.has(coord):
+		return
+	_ensure_assets()
+	if _assets.is_empty():
+		return
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = hash([coord.x, coord.y, Terrain.world_seed, SEED_SALT])
+	var chunk_size: float = float(WorldGenConfig.CHUNK_CELLS) * WorldGenConfig.CELL
+	var origin_x: float = float(coord.x) * chunk_size
+	var origin_z: float = float(coord.y) * chunk_size
+	var batches: Array = [
+		[_grass_keys, GRASS_PER_CHUNK],
+		[_flower_keys, FLOWER_PER_CHUNK],
+	]
+	var nodes: Array = []
+	for batch in batches:
+		var keys: Array = batch[0] as Array
+		var want: int = int(batch[1])
+		var picked: Dictionary = {}
+		var placed: int = 0
+		var attempts: int = 0
+		while placed < want and attempts < want * 3:
+			attempts += 1
+			var x: float = origin_x + rng.randf_range(0.5, chunk_size - 0.5)
+			var z: float = origin_z + rng.randf_range(0.5, chunk_size - 0.5)
+			var h: float = Terrain.height_at(x, z)
+			if h < MIN_HEIGHT or h > MAX_HEIGHT:
+				continue
+			if Terrain.river_mask_at(x, z) > 0.1:
+				continue
+			if Terrain.moisture_at(x, z) < MIN_MOISTURE:
+				continue
+			var hx: float = Terrain.height_at(x + 2.0, z)
+			var hz: float = Terrain.height_at(x, z + 2.0)
+			if absf(hx - h) > MAX_SLOPE or absf(hz - h) > MAX_SLOPE:
+				continue
+			var key: String = _pick_keys(keys, rng)
+			if key == "":
+				continue
+			var yaw: float = rng.randf_range(0.0, TAU)
+			var s: float = rng.randf_range(0.7, 1.3)
+			var b: Basis = Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s)
+			if not picked.has(key):
+				picked[key] = []
+			(picked[key] as Array).append(Transform3D(b, Vector3(x, h, z)))
+			placed += 1
+		for key in picked.keys():
+			var arr: Array = picked[key] as Array
+			if arr.is_empty():
+				continue
+			var info: Dictionary = _assets[key] as Dictionary
+			var mm: MultiMesh = MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = info["mesh"] as Mesh
+			mm.instance_count = arr.size()
+			var base_xf: Transform3D = info["xform"] as Transform3D
+			for i in arr.size():
+				mm.set_instance_transform(i, (arr[i] as Transform3D) * base_xf)
+			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mmi.name = "Decor_%s_%d_%d" % [String(key), coord.x, coord.y]
+			add_child(mmi)
+			nodes.append(mmi)
+	if not nodes.is_empty():
+		_chunks[coord] = nodes
+
+
+func _on_chunk_unloaded(coord: Vector2i) -> void:
+	if not _chunks.has(coord):
+		return
+	var nodes: Array = _chunks[coord] as Array
+	_chunks.erase(coord)
+	for n in nodes:
+		if n != null and is_instance_valid(n):
+			(n as Node).queue_free()
+
+
+func _process(_delta: float) -> void:
+	if _terrain != null and not is_instance_valid(_terrain):
+		_unbind_terrain()
+		_bind_terrain()

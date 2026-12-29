@@ -521,15 +521,21 @@ func apply_epoch_animals() -> int:
 			node.queue_free()
 	var parent: Node3D = _find_animal_parent()
 	var spawned: int = 0
+	var no_place: int = 0
 	var count: int = _epoch_animal_count()
 	# Звери появляются на удалённых лугах континента, чтобы не толпиться у стоянки.
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = int(EpochManager.get_current_index()) * 7919 + 13 if EpochManager != null else 13
 	for i in range(count):
 		var species: String = String(species_list[i % species_list.size()])
-		if CreatureDB.get_creature(species).is_empty():
+		var data: Dictionary = CreatureDB.get_creature(species)
+		if data.is_empty():
 			continue
-		var pos: Vector3 = _random_meadow(rng)
+		var biomes: Array = data.get("biomes", ["grass", "forest"])
+		var pos: Vector3 = _random_meadow(rng, biomes)
+		if pos == Vector3.ZERO:
+			no_place += 1
+			continue
 		var node: Node3D = _spawn_animal(CREATURE_SCENE, species, pos, parent)
 		if node != null:
 			node.name = "EpochAnimal_%s_%d" % [species, spawned + 1]
@@ -537,6 +543,7 @@ func apply_epoch_animals() -> int:
 			node.set_meta("origin_epoch_animal", current_epoch)
 			spawned += 1
 	_sync_scene_creatures(species_list)
+	print("RaidManager: зверей эпохи %d/%d, без места %d" % [spawned, count, no_place])
 	return spawned
 
 
@@ -600,18 +607,38 @@ func _epoch_animal_count() -> int:
 	return 10 + EpochManager.get_current_index() * 4
 
 
-func _random_meadow(rng: RandomNumberGenerator) -> Vector3:
-	for attempt in range(40):
+func _random_meadow(rng: RandomNumberGenerator, biomes: Array = []) -> Vector3:
+	var cx: float = 13.0
+	var cz: float = 13.0
+	if Terrain.spawn_center != Vector3.ZERO:
+		cx = Terrain.spawn_center.x
+		cz = Terrain.spawn_center.z
+	for attempt in range(200):
 		var ang: float = rng.randf() * TAU
 		var r: float = sqrt(rng.randf_range(24.0 * 24.0, 330.0 * 330.0))
-		var p: Vector3 = Vector3(cos(ang) * r, 0.0, sin(ang) * r)
-		if Vector2(p.x - 13.0, p.z - 13.0).length() > 24.0:
-			return p
-	return Vector3(0.0, 0.0, 0.0)
+		var x: float = cx + cos(ang) * r
+		var z: float = cz + sin(ang) * r
+		if Vector2(x - cx, z - cz).length() <= 24.0:
+			continue
+		var mask: float = Terrain.river_mask_at(x, z)
+		if mask > 0.1:
+			continue
+		var h: float = Terrain.height_with_mask(x, z, mask)
+		if h <= 0.05:
+			continue
+		var b: String = Terrain.biome_at_moisture(x, z, h, Terrain.moisture_at(x, z))
+		if b == "water" or b == "river" or b == "sand":
+			continue
+		if not biomes.is_empty() and not (b in biomes):
+			continue
+		return Vector3(x, h, z)
+	return Vector3.ZERO
 
 
 ## Спавн одного зверя по species (данные — в creatures_data.gd).
 func _spawn_animal(scene_path: String, species: String, pos: Vector3, parent: Node3D = null) -> Node3D:
+	if pos == Vector3.ZERO:
+		return null
 	if not ResourceLoader.exists(scene_path):
 		return null
 	var packed: PackedScene = load(scene_path) as PackedScene
@@ -638,13 +665,20 @@ func _spawn_animal(scene_path: String, species: String, pos: Vector3, parent: No
 	node.set("beast_height", 0.5 * sz)
 	node.set("beast_width", 0.45 * sz)
 	node.set("wander_radius", 18.0)
+	var sp: float = float(d.get("speed", 0.0))
+	if sp > 0.0:
+		node.set("move_speed", sp)
 	var target_parent: Node = parent
 	if target_parent == null:
 		target_parent = get_tree().current_scene
 		if target_parent == null:
 			target_parent = get_tree().root
-	target_parent.add_child(node)
-	node.global_position = pos
+	if target_parent is Node3D:
+		node.position = (target_parent as Node3D).global_transform.affine_inverse() * pos
+		target_parent.add_child(node)
+	else:
+		node.position = pos
+		target_parent.add_child(node)
 	return node
 
 
