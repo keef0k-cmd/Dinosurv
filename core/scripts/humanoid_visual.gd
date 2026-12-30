@@ -98,7 +98,8 @@ static func build_caveman(
 	parent: Node3D,
 	scale_factor: float = 1.0,
 	skin_tint: Color = Color.WHITE,
-	clothes_tint: Color = Color.WHITE
+	clothes_tint: Color = Color.WHITE,
+	accessory: String = ""
 ) -> Node3D:
 	if parent == null or not ResourceLoader.exists(CAVEMAN_MODEL_PATH):
 		return null
@@ -126,6 +127,7 @@ static func build_caveman(
 			if not is_equal_approx(scale_factor, 1.0):
 				root.scale = Vector3.ONE * scale_factor
 			root.position.y = FEET_Y
+			_build_accessory(root, accessory)
 			parent.add_child(root)
 			return root
 	# Запасной вариант без скрипта: матовый материал с той же текстурой.
@@ -140,6 +142,7 @@ static func build_caveman(
 		if mi != null:
 			mi.material_override = mat
 	root.add_child(inst)
+	_build_accessory(root, accessory)
 	parent.add_child(root)
 	if not is_equal_approx(scale_factor, 1.0):
 		root.scale = Vector3.ONE * scale_factor
@@ -159,6 +162,70 @@ static func find_hand(visual: Node3D) -> Node3D:
 	if visual == null:
 		return null
 	return visual.find_child("HandRight", true, false) as Node3D
+
+
+static func _build_accessory(root: Node3D, accessory: String) -> void:
+	if root == null or not (accessory in ["reeds", "horns", "leaves", "shells", "bones", "skull"]):
+		return
+	var holder: Node3D = Node3D.new()
+	holder.name = "Accessory_" + accessory
+	holder.set_meta("accessory", accessory)
+	root.add_child(holder)
+	match accessory:
+		"reeds":
+			var reed_mat: StandardMaterial3D = _material(Color("#6E7A3C"))
+			var reed_dark: StandardMaterial3D = _material(Color("#4C5A2A"))
+			var r1: MeshInstance3D = _add_box(holder, Vector3(0.03, 0.36, 0.03), Vector3(-0.21, 1.80, 0.02), reed_mat)
+			r1.rotation = Vector3(0.08, 0.0, 0.14)
+			var r2: MeshInstance3D = _add_box(holder, Vector3(0.03, 0.40, 0.03), Vector3(-0.15, 1.82, 0.00), reed_dark)
+			r2.rotation = Vector3(-0.06, 0.0, 0.02)
+			var r3: MeshInstance3D = _add_box(holder, Vector3(0.03, 0.34, 0.03), Vector3(-0.09, 1.79, 0.03), reed_mat)
+			r3.rotation = Vector3(0.06, 0.0, -0.10)
+			_add_sphere(holder, 0.035, Vector3(-0.315, 1.93, 0.04), reed_dark)
+		"horns":
+			var horn_mat: StandardMaterial3D = _material(Color("#7A6A58"))
+			var h1: MeshInstance3D = _add_box(holder, Vector3(0.07, 0.26, 0.07), Vector3(-0.27, 1.66, 0.08), horn_mat)
+			h1.rotation = Vector3(0.0, 0.0, 0.52)
+			var h2: MeshInstance3D = _add_box(holder, Vector3(0.07, 0.26, 0.07), Vector3(0.13, 1.66, 0.08), horn_mat)
+			h2.rotation = Vector3(0.0, 0.0, -0.52)
+			_add_sphere(holder, 0.045, Vector3(-0.35, 1.72, 0.08), horn_mat)
+			_add_sphere(holder, 0.045, Vector3(0.21, 1.72, 0.08), horn_mat)
+		"leaves":
+			var leaf_mat: StandardMaterial3D = _material(Color("#4FA03C"))
+			var leaf_dark: StandardMaterial3D = _material(Color("#347A2C"))
+			var l1: MeshInstance3D = _add_box(holder, Vector3(0.22, 0.03, 0.14), Vector3(-0.17, 1.70, 0.04), leaf_mat)
+			l1.rotation = Vector3(0.35, 0.4, 0.2)
+			var l2: MeshInstance3D = _add_box(holder, Vector3(0.20, 0.03, 0.12), Vector3(-0.04, 1.73, 0.13), leaf_dark)
+			l2.rotation = Vector3(-0.25, -0.5, -0.15)
+			var l3: MeshInstance3D = _add_box(holder, Vector3(0.18, 0.03, 0.12), Vector3(0.03, 1.69, 0.00), leaf_mat)
+			l3.rotation = Vector3(0.2, 1.1, -0.3)
+		"shells":
+			var shell_mat: StandardMaterial3D = _material(Color("#EFE3CB"))
+			var shell_pink: StandardMaterial3D = _material(Color("#E2B79A"))
+			var s1: MeshInstance3D = _add_sphere(holder, 0.075, Vector3(-0.16, 1.14, 0.23), shell_mat)
+			s1.scale = Vector3(1.0, 0.9, 0.45)
+			var s2: MeshInstance3D = _add_sphere(holder, 0.065, Vector3(0.02, 1.08, 0.22), shell_pink)
+			s2.scale = Vector3(1.0, 0.85, 0.45)
+			var s3: MeshInstance3D = _add_sphere(holder, 0.06, Vector3(-0.08, 0.98, 0.22), shell_mat)
+			s3.scale = Vector3(1.0, 0.9, 0.45)
+		"bones":
+			var bone_mat: StandardMaterial3D = _material(Color("#E8DFC4"))
+			var b1: MeshInstance3D = _add_box(holder, Vector3(0.05, 0.30, 0.05), Vector3(-0.07, 1.12, 0.23), bone_mat)
+			b1.rotation = Vector3(0.0, 0.0, 0.72)
+			var b2: MeshInstance3D = _add_box(holder, Vector3(0.05, 0.30, 0.05), Vector3(-0.07, 1.12, 0.24), bone_mat)
+			b2.rotation = Vector3(0.0, 0.0, -0.72)
+			_add_sphere(holder, 0.035, Vector3(-0.169, 1.007, 0.235), bone_mat)
+			_add_sphere(holder, 0.035, Vector3(-0.169, 1.233, 0.235), bone_mat)
+			_add_sphere(holder, 0.035, Vector3(0.029, 1.007, 0.235), bone_mat)
+			_add_sphere(holder, 0.035, Vector3(0.029, 1.233, 0.235), bone_mat)
+		"skull":
+			var skull_mat: StandardMaterial3D = _material(Color("#D8D2C2"))
+			var jaw_mat: StandardMaterial3D = _material(Color("#B8B0A0"))
+			var sk: MeshInstance3D = _add_sphere(holder, 0.10, Vector3(-0.07, 1.80, 0.12), skull_mat)
+			sk.scale = Vector3(1.0, 1.05, 1.0)
+			var jaw: MeshInstance3D = _add_box(holder, Vector3(0.12, 0.06, 0.10), Vector3(-0.07, 1.71, 0.17), jaw_mat)
+			jaw.rotation = Vector3(0.15, 0.0, 0.0)
+			_add_box(holder, Vector3(0.06, 0.10, 0.08), Vector3(-0.07, 1.86, 0.02), skull_mat)
 
 
 static func _material(color: Color) -> StandardMaterial3D:

@@ -52,6 +52,11 @@ func get_clothes_tint(race_id) -> Color:
 	return _parse_color(String(get_race(race_id).get("clothes_tint", "FFFFFF")), Color.WHITE)
 
 
+## Аксессуар расы для модели ("" — без аксессуара).
+func get_accessory(race_id) -> String:
+	return String(get_race(race_id).get("accessory", ""))
+
+
 ## Во сколько раз чужие продают дороже (свои — 1.0).
 func get_buy_mult(race_id) -> float:
 	return float(get_race(race_id).get("buy_mult", 1.0))

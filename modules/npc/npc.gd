@@ -368,12 +368,16 @@ func _race_clothes_tint() -> Color:
 	return RacesDB.get_clothes_tint(race_id) if RacesDB != null else Color.WHITE
 
 
+func _race_accessory() -> String:
+	return RacesDB.get_accessory(race_id) if RacesDB != null else ""
+
+
 func _build_visual() -> void:
 	if not build_custom_visual or visual == null:
 		return
 	for child in visual.get_children():
 		child.queue_free()
-	if HumanoidVisual.build_caveman(visual, body_scale, _race_skin_tint(), _race_clothes_tint()) == null:
+	if HumanoidVisual.build_caveman(visual, body_scale, _race_skin_tint(), _race_clothes_tint(), _race_accessory()) == null:
 		HumanoidVisual.build(visual, body_color, skin_color, body_scale, SurfaceTextures.get_caveman_skin())
 	_build_quest_marker()
 	# Полоска здоровья над головой и правая рука для анимации удара.
