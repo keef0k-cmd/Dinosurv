@@ -449,6 +449,12 @@ func _load_dino_data() -> Dictionary:
 	return d as Dictionary
 
 
+func get_species_desc(species: String) -> String:
+	var dinos: Dictionary = _load_dino_data()
+	var d: Dictionary = dinos.get(species, {}) as Dictionary
+	return String(d.get("desc", ""))
+
+
 func _species_by_type(dinos: Dictionary) -> Dictionary:
 	var groups: Dictionary = {}
 	for key in dinos.keys():

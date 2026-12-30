@@ -34,6 +34,10 @@ func get_race(race_id) -> Dictionary:
 	return _races.get(String(race_id), {})
 
 
+func get_desc(race_id) -> String:
+	return String(get_race(race_id).get("desc", ""))
+
+
 func has_race(race_id) -> bool:
 	return _races.has(String(race_id))
 

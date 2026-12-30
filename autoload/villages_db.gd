@@ -34,6 +34,10 @@ func get_village(village_id) -> Dictionary:
 	return _villages.get(String(village_id), {})
 
 
+func get_desc(village_id) -> String:
+	return String(get_village(village_id).get("desc", ""))
+
+
 func has_village(village_id) -> bool:
 	return _villages.has(String(village_id))
 

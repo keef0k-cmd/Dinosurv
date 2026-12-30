@@ -17,6 +17,20 @@ const LORE_QUESTS := {
 	"q32_make_peace": "lore_4",
 }
 
+
+static func is_lore_found(card_id: String) -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(CFG_PATH) != OK:
+		return false
+	for qid in LORE_QUESTS:
+		if String(LORE_QUESTS[qid]) == card_id:
+			if bool(cfg.get_value(CFG_SECTION, "lore_" + String(qid), false)):
+				return true
+	if bool(cfg.get_value(CFG_SECTION, "lore_" + card_id, false)):
+		return true
+	return false
+
+
 const INTRO_CARDS: Array[Dictionary] = [
 	{"title": "Добро пожаловать в ORIGIN", "body": "Собирайте ресурсы и стройте: B — строительство, ПКМ — взаимодействие."},
 	{"title": "Огонь и костёр", "body": "Разожгите костёр: ПКМ — готовить еду и подкинуть дров. Спать — в шалаше или кровати ночью."},
@@ -277,6 +291,7 @@ func show_lore_card(card_id: String) -> bool:
 	_body_label.text = body
 	_panel.visible = true
 	_start_hint_timeout(LORE_HINT_SECONDS)
+	_cfg_set_bool("lore_" + String(card_id), true)
 	return true
 
 

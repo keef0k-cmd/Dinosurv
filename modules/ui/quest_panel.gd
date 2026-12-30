@@ -10,9 +10,9 @@ extends CanvasLayer
 ## берут и сдают в диалоге с жителем (ПКМ по нему).
 ## Esc / J / Tab — закрыть.
 
-enum Filter { ACTIVE, AVAILABLE, DONE }
+enum Filter { ACTIVE, AVAILABLE, DONE, LORE }
 
-const FILTER_NAMES: Array[String] = ["Активные", "Доступные", "Выполненные"]
+const FILTER_NAMES: Array[String] = ["Активные", "Доступные", "Выполненные", "Лор"]
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -22,6 +22,7 @@ var _detail_title: Label = null
 var _detail_giver: Label = null
 var _detail_desc: Label = null
 var _detail_objectives: VBoxContainer = null
+var _objectives_title: Label = null
 var _detail_rewards: Label = null
 var _detail_status: Label = null
 var _take_btn: Button = null
@@ -33,6 +34,7 @@ var _filter: Filter = Filter.ACTIVE
 var _selected: String = ""
 var _player: Actor = null
 var _chapters: RefCounted = null
+var _lore_data: RefCounted = null
 
 
 func _ready() -> void:
@@ -176,6 +178,7 @@ func _build_ui() -> void:
 	obj_title.text = "Что сделать:"
 	obj_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	right.add_child(obj_title)
+	_objectives_title = obj_title
 
 	_detail_objectives = VBoxContainer.new()
 	_detail_objectives.add_theme_constant_override("separation", 2)
@@ -296,6 +299,14 @@ func _open_other_panel() -> bool:
 
 func _quests_for_filter() -> Array[String]:
 	var result: Array[String] = []
+	if _filter == Filter.LORE:
+		var lore: RefCounted = _get_lore_data()
+		if lore == null:
+			return result
+		var cards: Array = lore.get_cards()
+		for c in cards:
+			result.append(String(c.get("id", "")))
+		return result
 	if QuestManager == null:
 		return result
 	match _filter:
@@ -312,6 +323,22 @@ func _quests_for_filter() -> Array[String]:
 	return result
 
 
+func _get_lore_data() -> RefCounted:
+	if _lore_data == null:
+		var lore_script: GDScript = load("res://data/lore/lore_data.gd")
+		if lore_script == null:
+			return null
+		_lore_data = lore_script.new()
+	return _lore_data
+
+
+func _is_lore_found(card_id: String) -> bool:
+	var guide: GDScript = load("res://modules/ui/guide_overlay.gd")
+	if guide == null:
+		return false
+	return bool(guide.is_lore_found(card_id))
+
+
 func _repick_selection() -> void:
 	var ids: Array[String] = _quests_for_filter()
 	if ids.is_empty():
@@ -322,7 +349,9 @@ func _repick_selection() -> void:
 
 
 func _rebuild() -> void:
-	if _list_box == null or QuestManager == null:
+	if _list_box == null:
+		return
+	if QuestManager == null and _filter != Filter.LORE:
 		return
 	for child in _list_box.get_children():
 		_list_box.remove_child(child)
@@ -338,6 +367,8 @@ func _rebuild() -> void:
 				empty.text = "Новых заданий нет — растите навыки и общайтесь с жителями."
 			Filter.DONE:
 				empty.text = "Пока ничего не сдано."
+			Filter.LORE:
+				empty.text = "Записей пока нет."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		empty.add_theme_font_size_override("font_size", UiTheme.fs(15))
 		empty.modulate = Color(0.42, 0.34, 0.26)
@@ -354,6 +385,22 @@ func _rebuild() -> void:
 
 
 func _build_list_row(quest_id: String) -> Button:
+	if _filter == Filter.LORE:
+		var lore: RefCounted = _get_lore_data()
+		var card: Dictionary = lore.get_card(quest_id) if lore != null else {}
+		var lore_btn: Button = Button.new()
+		lore_btn.focus_mode = Control.FOCUS_NONE
+		lore_btn.custom_minimum_size = Vector2(UiTheme.px(340), UiTheme.px(48))
+		lore_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lore_btn.add_theme_font_size_override("font_size", UiTheme.fs(15))
+		if card.is_empty():
+			lore_btn.text = "…"
+		else:
+			var lore_mark: String = ("✓ " if _is_lore_found(quest_id) else "• ")
+			lore_btn.text = lore_mark + String(card.get("title", ""))
+		lore_btn.modulate = Color(1, 1, 1) if quest_id == _selected else Color(0.78, 0.78, 0.8)
+		lore_btn.pressed.connect(_select_quest.bind(quest_id))
+		return lore_btn
 	var q: Dictionary = QuestManager.get_quest(quest_id)
 	var btn: Button = Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
@@ -397,7 +444,7 @@ func _get_chapters() -> RefCounted:
 
 
 func _refresh_details() -> void:
-	if QuestManager == null:
+	if QuestManager == null and _filter != Filter.LORE:
 		return
 	if _detail_objectives != null:
 		for child in _detail_objectives.get_children():
@@ -414,6 +461,30 @@ func _refresh_details() -> void:
 		if _empty_label != null:
 			_empty_label.visible = false
 		return
+
+	if _filter == Filter.LORE:
+		var lore: RefCounted = _get_lore_data()
+		var card: Dictionary = lore.get_card(_selected) if lore != null else {}
+		_detail_title.text = String(card.get("title", ""))
+		_detail_giver.text = "Найдено" if _is_lore_found(_selected) else "Ещё не найдено"
+		_detail_desc.text = String(card.get("body", ""))
+		if _objectives_title != null:
+			_objectives_title.visible = false
+		if _detail_objectives != null:
+			_detail_objectives.visible = false
+		if _empty_label != null:
+			_empty_label.visible = false
+		_detail_rewards.visible = false
+		_detail_status.visible = false
+		_take_btn.visible = false
+		return
+
+	if _objectives_title != null:
+		_objectives_title.visible = true
+	if _detail_objectives != null:
+		_detail_objectives.visible = true
+	_detail_rewards.visible = true
+	_detail_status.visible = true
 
 	var q: Dictionary = QuestManager.get_quest(_selected)
 	_detail_title.text = String(q.get("name", _selected))

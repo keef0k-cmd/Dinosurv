@@ -33,6 +33,10 @@ func get_item(item_id: StringName) -> Dictionary:
 	return _items.get(String(item_id), {})
 
 
+func get_desc(item_id: StringName) -> String:
+	return String(get_item(item_id).get("desc", ""))
+
+
 func get_item_name(item_id: StringName) -> String:
 	var item: Dictionary = get_item(item_id)
 	return String(item.get("name", String(item_id)))

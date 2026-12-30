@@ -33,6 +33,10 @@ func get_creature(creature_id) -> Dictionary:
 	return _creatures.get(String(creature_id), {})
 
 
+func get_desc(creature_id) -> String:
+	return String(get_creature(creature_id).get("desc", ""))
+
+
 func get_creature_name(creature_id) -> String:
 	return String(get_creature(creature_id).get("name", String(creature_id)))
 
