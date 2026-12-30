@@ -58,9 +58,21 @@ func _collect_mats() -> void:
 	_mats.clear()
 	if _visual == null:
 		return
-	for node in _visual.get_children():
-		if node is MeshInstance3D:
-			var mat: StandardMaterial3D = (node as MeshInstance3D).material_override as StandardMaterial3D
+	var meshes: Array = []
+	if _visual is MeshInstance3D:
+		meshes.append(_visual)
+	for node in _visual.find_children("*", "MeshInstance3D", true, false):
+		meshes.append(node)
+	for node in meshes:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		var ov: StandardMaterial3D = mi.material_override as StandardMaterial3D
+		if ov != null:
+			_mats.append({"mat": ov, "color": ov.albedo_color})
+			continue
+		for i in range(mi.mesh.get_surface_count()):
+			var mat: StandardMaterial3D = mi.get_surface_override_material(i) as StandardMaterial3D
 			if mat != null:
 				_mats.append({"mat": mat, "color": mat.albedo_color})
 
@@ -143,11 +155,86 @@ func _add_cylinder(parent: Node3D, pos: Vector3, radius: float, height: float, c
 	return mi
 
 
+func _model_bounds(node: Node, xf: Transform3D, acc: AABB, has: bool) -> Array:
+	var out_aabb: AABB = acc
+	var out_has: bool = has
+	if node is Node3D:
+		xf = xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var box: AABB = xf * (node as MeshInstance3D).get_aabb()
+		out_aabb = out_aabb.merge(box) if out_has else box
+		out_has = true
+	for child in node.get_children():
+		var r: Array = _model_bounds(child, xf, out_aabb, out_has)
+		out_aabb = r[0]
+		out_has = r[1]
+	return [out_aabb, out_has]
+
+
+func _model_meshes(model: Node3D) -> Array:
+	var list: Array = []
+	if model is MeshInstance3D:
+		list.append(model)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		list.append(node)
+	return list
+
+
+func _add_model(visual: Node3D) -> bool:
+	var file: String = "workbench.glb"
+	var path: String = "res://assets/models/props/%s" % file
+	if not ResourceLoader.exists(path):
+		return false
+	var scene: PackedScene = load(path) as PackedScene
+	if scene == null:
+		return false
+	var raw: Node = scene.instantiate()
+	if not (raw is Node3D):
+		raw.free()
+		return false
+	var model: Node3D = raw as Node3D
+	for node in _model_meshes(model):
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		mi.set_meta("model_mesh", true)
+		for i in range(mi.mesh.get_surface_count()):
+			var src_mat: Material = mi.get_active_material(i)
+			if src_mat is StandardMaterial3D:
+				var mat: StandardMaterial3D = src_mat.duplicate() as StandardMaterial3D
+				SurfaceTextures.make_matte(mat)
+				mi.set_surface_override_material(i, mat)
+	var b: Array = _model_bounds(model, Transform3D.IDENTITY, AABB(), false)
+	if not bool(b[1]):
+		model.free()
+		return false
+	var box: AABB = b[0]
+	var k: float = 0.95 / maxf(box.size.y, 0.001)
+	var center: Vector3 = box.position + box.size * 0.5
+	var holder: Node3D = Node3D.new()
+	holder.name = "Model"
+	holder.scale = Vector3.ONE * k
+	holder.position = Vector3(-center.x * k, -box.position.y * k, -center.z * k)
+	holder.set_meta("model_source", file)
+	holder.add_child(model)
+	visual.add_child(holder)
+	return true
+
+
 func _build_visual() -> void:
 	var visual: Node3D = Node3D.new()
 	visual.name = "Visual"
 	add_child(visual)
 	_visual = visual
+	if _add_model(visual):
+		var col_m: CollisionShape3D = CollisionShape3D.new()
+		col_m.name = "CollisionShape3D"
+		var shape_m: BoxShape3D = BoxShape3D.new()
+		shape_m.size = Vector3(2.2, 1.9, 1.3)
+		col_m.shape = shape_m
+		col_m.position = Vector3(0.0, 0.95, 0.0)
+		add_child(col_m)
+		return
 
 	var wood: Color = Color("#8B5A2B")
 	var wood_dark: Color = Color("#6B4423")

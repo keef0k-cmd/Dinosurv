@@ -9,9 +9,18 @@ extends Interactable
 ##   chicken_coop — ПКМ даёт яйцо, если куры успели снестись (раз в 90 с);
 ##   snare — ловушка-самострел: бьёт вошедшего на 20 урона раз в 2 с; ПКМ взвести/снять.
 ##
-## Модель собирается кодом из примитивов; сохраняется как обычный динамический объект.
+## Модель — .glb из assets/models/props (loom и запасной вариант — примитивы); сохраняется как обычный динамический объект.
 
 const Smelting = preload("res://modules/building/smelting.gd")
+const MODEL_FILES: Dictionary = {
+	"tanning_rack": "tanning_rack.glb",
+	"kitchen": "kitchen.glb",
+	"alchemy_table": "alchemy_table.glb",
+	"jewel_bench": "jewel_bench.glb",
+	"smelter": "smelter.glb",
+	"chicken_coop": "chicken_coop.glb",
+	"snare": "snare.glb",
+}
 
 @export var prop_kind: String = "loom"
 @export var station_id: String = ""
@@ -32,6 +41,7 @@ var _string: MeshInstance3D = null
 var _flame: MeshInstance3D = null
 var _light: OmniLight3D = null
 var _smelt = null
+var _model_height: float = 0.0
 
 
 func _ready() -> void:
@@ -274,6 +284,9 @@ func _build_loom(visual: Node3D) -> void:
 
 
 func _build_rack(visual: Node3D) -> void:
+	if _add_model(visual, "tanning_rack", 1.1):
+		_add_collision_box(Vector3(0.0, 0.95, 0.0), Vector3(2.0, 1.9, 0.6))
+		return
 	var wood: Color = Color("#7A4B22")
 	var dark: Color = Color("#4E2E18")
 	# Две стойки и перекладина.
@@ -291,6 +304,17 @@ func _build_rack(visual: Node3D) -> void:
 
 
 func _build_kitchen(visual: Node3D) -> void:
+	if _add_model(visual, "kitchen", 1.0):
+		_flame = _add_fire_cone(visual, Vector3(0.0, 0.85, 0.0), 0.2, 0.45)
+		_light = OmniLight3D.new()
+		_light.position = Vector3(0.0, 0.9, 0.0)
+		_light.light_color = Color("#FFB066")
+		_light.light_energy = 1.4
+		_light.omni_range = 4.5
+		_light.shadow_enabled = false
+		visual.add_child(_light)
+		_add_collision_box(Vector3(0.0, 0.5, 0.0), Vector3(1.4, 1.0, 1.4))
+		return
 	var stone: Color = Color("#7E848C")
 	var stone_dark: Color = Color("#5F656C")
 	var wood: Color = Color("#6B4423")
@@ -342,6 +366,9 @@ func _build_kitchen(visual: Node3D) -> void:
 
 
 func _build_alchemy(visual: Node3D) -> void:
+	if _add_model(visual, "alchemy_table", 1.1):
+		_add_collision_box(Vector3(0.0, 0.55, 0.0), Vector3(1.9, 1.1, 1.0))
+		return
 	var wood: Color = Color("#8B5A2B")
 	var dark: Color = Color("#5E3B1E")
 	_add_box(visual, Vector3(0.0, 0.9, 0.0), Vector3(1.8, 0.14, 0.9), wood)
@@ -360,6 +387,9 @@ func _build_alchemy(visual: Node3D) -> void:
 
 
 func _build_jewel(visual: Node3D) -> void:
+	if _add_model(visual, "jewel_bench", 0.95):
+		_add_collision_box(Vector3(0.0, 0.5, 0.0), Vector3(1.6, 1.0, 0.9))
+		return
 	var wood: Color = Color("#8B5A2B")
 	var dark: Color = Color("#5E3B1E")
 	var metal: Color = Color("#B08A4A")
@@ -393,6 +423,17 @@ func _build_jewel(visual: Node3D) -> void:
 
 
 func _build_smelter(visual: Node3D) -> void:
+	if _add_model(visual, "smelter", 1.4):
+		_flame = _add_fire_cone(visual, Vector3(0.0, 0.75, 0.72), 0.2, 0.4)
+		_light = OmniLight3D.new()
+		_light.position = Vector3(0.0, 0.95, 0.7)
+		_light.light_color = Color("#FF9A4A")
+		_light.light_energy = 1.8
+		_light.omni_range = 6.0
+		_light.shadow_enabled = false
+		visual.add_child(_light)
+		_add_collision_box(Vector3(0.0, 0.7, 0.0), Vector3(2.0, 1.4, 2.0))
+		return
 	var stone: Color = Color("#8A8F97")
 	var stone_dark: Color = Color("#6E737A")
 	_add_box(visual, Vector3(0.0, 0.2, 0.0), Vector3(2.4, 0.4, 2.0), stone_dark)
@@ -428,6 +469,9 @@ func _build_smelter(visual: Node3D) -> void:
 
 
 func _build_coop(visual: Node3D) -> void:
+	if _add_model(visual, "chicken_coop", 1.25):
+		_add_collision_box(Vector3(0.0, 0.55, 0.0), Vector3(1.7, 1.1, 1.4))
+		return
 	var wood: Color = Color("#8B5A2B")
 	var dark: Color = Color("#5E3B1E")
 	var roof: Color = Color("#A9743F")
@@ -442,6 +486,18 @@ func _build_coop(visual: Node3D) -> void:
 
 
 func _build_snare(visual: Node3D) -> void:
+	if _add_model(visual, "snare", 1.0, true):
+		_flag = MeshInstance3D.new()
+		var fb: BoxMesh = BoxMesh.new()
+		fb.size = Vector3(0.24, 0.06, 0.24)
+		_flag.mesh = fb
+		_flag.material_override = _mat(Color("#B23A2E"))
+		_flag.position = Vector3(0.0, _model_height + 0.03, 0.28)
+		_flag.set_meta("model_mesh", true)
+		visual.add_child(_flag)
+		_add_collision_box(Vector3(0.0, 0.05, 0.0), Vector3(1.0, 0.1, 0.5))
+		_add_snare_area()
+		return
 	var wood: Color = Color("#7A4B22")
 	var dark: Color = Color("#4E2E18")
 	# Тренога и натянутая тетива с каменным ядром.
@@ -469,7 +525,10 @@ func _build_snare(visual: Node3D) -> void:
 	_flag.position = Vector3(0.0, 0.07, 0.55)
 	visual.add_child(_flag)
 	_add_collision_box(Vector3(0.0, 0.05, 0.0), Vector3(1.0, 0.1, 0.5))
+	_add_snare_area()
 
+
+func _add_snare_area() -> void:
 	_area = Area3D.new()
 	_area.name = "SnareArea"
 	var area_shape: CollisionShape3D = CollisionShape3D.new()
@@ -485,6 +544,100 @@ func _build_snare(visual: Node3D) -> void:
 
 
 # ---------------------------------------------------------------- Помощники
+
+func _add_fire_cone(parent: Node3D, pos: Vector3, radius: float, height: float) -> MeshInstance3D:
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	var cone: CylinderMesh = CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = radius
+	cone.height = height
+	cone.radial_segments = 8
+	cone.rings = 1
+	mi.mesh = cone
+	var fm: StandardMaterial3D = StandardMaterial3D.new()
+	fm.albedo_color = Color("#FFB055")
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.emission_enabled = true
+	fm.emission = Color("#FF7A1A")
+	fm.emission_energy_multiplier = 2.2
+	SurfaceTextures.make_matte(fm)
+	mi.material_override = fm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+func _model_bounds(node: Node, xf: Transform3D, acc: AABB, has: bool) -> Array:
+	var out_aabb: AABB = acc
+	var out_has: bool = has
+	if node is Node3D:
+		xf = xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var box: AABB = xf * (node as MeshInstance3D).get_aabb()
+		out_aabb = out_aabb.merge(box) if out_has else box
+		out_has = true
+	for child in node.get_children():
+		var r: Array = _model_bounds(child, xf, out_aabb, out_has)
+		out_aabb = r[0]
+		out_has = r[1]
+	return [out_aabb, out_has]
+
+
+func _model_meshes(model: Node3D) -> Array:
+	var list: Array = []
+	if model is MeshInstance3D:
+		list.append(model)
+	for node in model.find_children("*", "MeshInstance3D", true, false):
+		list.append(node)
+	return list
+
+
+func _add_model(visual: Node3D, kind: String, target_height: float, by_width: bool = false) -> bool:
+	if not MODEL_FILES.has(kind):
+		return false
+	var file: String = String(MODEL_FILES[kind])
+	var path: String = "res://assets/models/props/%s" % file
+	if not ResourceLoader.exists(path):
+		return false
+	var scene: PackedScene = load(path) as PackedScene
+	if scene == null:
+		return false
+	var raw: Node = scene.instantiate()
+	if not (raw is Node3D):
+		raw.free()
+		return false
+	var model: Node3D = raw as Node3D
+	for node in _model_meshes(model):
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi == null or mi.mesh == null:
+			continue
+		mi.set_meta("model_mesh", true)
+		for i in range(mi.mesh.get_surface_count()):
+			var src_mat: Material = mi.get_active_material(i)
+			if src_mat is StandardMaterial3D:
+				var mat: StandardMaterial3D = src_mat.duplicate() as StandardMaterial3D
+				SurfaceTextures.make_matte(mat)
+				mi.set_surface_override_material(i, mat)
+	var b: Array = _model_bounds(model, Transform3D.IDENTITY, AABB(), false)
+	if not bool(b[1]):
+		model.free()
+		return false
+	var box: AABB = b[0]
+	var k: float = target_height / maxf(box.size.y, 0.001)
+	if by_width:
+		k = target_height / maxf(maxf(box.size.x, box.size.z), 0.001)
+	var center: Vector3 = box.position + box.size * 0.5
+	var holder: Node3D = Node3D.new()
+	holder.name = "Model"
+	holder.scale = Vector3.ONE * k
+	holder.position = Vector3(-center.x * k, -box.position.y * k, -center.z * k)
+	holder.set_meta("model_source", file)
+	holder.add_child(model)
+	visual.add_child(holder)
+	_model_height = box.size.y * k
+	return true
+
 
 func _mat(color: Color) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()

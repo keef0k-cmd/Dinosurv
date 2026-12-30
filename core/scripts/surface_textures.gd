@@ -269,7 +269,7 @@ static func apply_auto(root: Node, tile: float = 2.0, normal_strength: float = 0
 
 
 static func _auto_one(mi: MeshInstance3D, tile: float, normal_strength: float) -> bool:
-	if mi == null or mi.mesh == null:
+	if mi == null or mi.mesh == null or mi.has_meta("model_mesh"):
 		return false
 	var source: Material = mi.material_override
 	if source == null:

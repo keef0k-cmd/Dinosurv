@@ -30,6 +30,17 @@ animals/wolf_PUSHILIN_wolf.png
 Не взяты: kenney_tool-axe.glb, kenney_tool-pickaxe.glb, kenney_survival_License.txt (Kenney Survival Kit, CC0 1.0, www.kenney.nl).
 
 assets/models/props/campfire.glb — poly.pizza/m/dxxHpVXHLZg — jeremy, CC-BY 3.0 — https://poly.pizza/m/dxxHpVXHLZg
+props/workbench.glb — Workbench — Kenney, CC0 1.0 — https://poly.pizza/m/pX3YnfKa6Q
+props/jewel_bench.glb — Workbench Anvil — Kenney, CC0 1.0 — https://poly.pizza/m/bY1pp3kAAb
+props/snare.glb — Bear Trap — Quaternius, CC0 1.0 — https://poly.pizza/m/UTau9hyAnm
+props/chicken_coop.glb — ChickenCoop — Quaternius, CC0 1.0 — https://poly.pizza/m/DM0F8siLam
+props/smelter.glb — Blacksmith — Quaternius, CC0 1.0 — https://poly.pizza/m/bV52eTG1Aj
+props/torch.glb — Torch — Quaternius, CC0 1.0 — https://poly.pizza/m/Gq38E7hFZw
+props/kitchen.glb — Cauldron — Quaternius, CC0 1.0 — https://poly.pizza/m/QaWJOPa6Gt
+props/alchemy_table.glb — Magic cauldron — Armory_3D, CC0 1.0 — https://poly.pizza/m/wKZzOYUXDM
+props/stone_lamp.glb — Street Light — Quaternius, CC0 1.0 — https://poly.pizza/m/nFwrlcLvM5
+props/tanning_rack.glb — Towel Rack — Quaternius, CC0 1.0 — https://poly.pizza/m/8R9fXwL11r
+props/loom.glb — CC0-модель не найдена (поиск: loom, spinning wheel, weaving) — fallback-примитив
 
 Прочие модели (assets/models):
 caveman/Caveman.fbx (+ CavemanTexture_01.png, CavemanTintMask.png) — Sketchfab «Mad Caveman», автор MadGamesmith (по комментарию core/scripts/humanoid_visual.gd), URL страницы не найден
