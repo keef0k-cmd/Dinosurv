@@ -32,6 +32,7 @@ var _open: bool = false
 var _filter: Filter = Filter.ACTIVE
 var _selected: String = ""
 var _player: Actor = null
+var _chapters: RefCounted = null
 
 
 func _ready() -> void:
@@ -386,6 +387,15 @@ func _select_quest(quest_id: String) -> void:
 
 # ---------------------------------------------------------------- Подробности
 
+func _get_chapters() -> RefCounted:
+	if _chapters == null:
+		var ch_script: GDScript = load("res://data/lore/chapters_data.gd")
+		if ch_script == null:
+			return null
+		_chapters = ch_script.new()
+	return _chapters
+
+
 func _refresh_details() -> void:
 	if QuestManager == null:
 		return
@@ -411,6 +421,10 @@ func _refresh_details() -> void:
 	var era_id: String = String(q.get("era", "stone_age"))
 	var era_name: String = EpochManager.get_epoch_name_by_id(era_id) if EpochManager != null else era_id
 	_detail_giver.text = "Выдаёт: %s  ·  Эпоха: %s" % [giver, era_name]
+	var ch_data: RefCounted = _get_chapters()
+	var chapter: Dictionary = ch_data.get_chapter_for_quest(_selected) if ch_data != null else {}
+	if not chapter.is_empty():
+		_detail_giver.text += "  ·  Глава %d: %s" % [int(chapter.get("number", 0)), String(chapter.get("title", ""))]
 	_detail_desc.text = String(q.get("desc", ""))
 	if _empty_label != null:
 		_empty_label.visible = false
