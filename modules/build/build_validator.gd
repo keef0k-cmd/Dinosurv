@@ -61,6 +61,8 @@ static func validate(
 ) -> Dictionary:
 	if not aim_point.is_finite():
 		return _fail("Нет цели")
+	if CaveManager.is_inside() or CaveManager.is_inside_cave(aim_point):
+		return _fail("В пещере")
 	var groups: Dictionary = {}
 	var element: Dictionary = BuildData.get_element(piece_id)
 	if element.is_empty():

@@ -39,6 +39,7 @@ Audio="*res://autoload/audio.gd"
 Weather="*res://autoload/weather.gd"
 DinoManager="*res://modules/dinosaurs/dino_manager.gd"
 VillageTrails="*res://modules/world/village_trails.gd"
+CaveManager="*res://modules/caves/cave_manager.gd"
 
 [display]
 

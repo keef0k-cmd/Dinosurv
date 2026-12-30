@@ -695,6 +695,8 @@ func _on_exit_world_pressed() -> void:
 		RaidManager.reset_for_new_world()
 	if DinoManager != null:
 		DinoManager.reset_for_new_world()
+	if CaveManager != null:
+		CaveManager.reset_for_new_world()
 	if ProfessionDB != null:
 		ProfessionDB.reset()
 	if EpochManager != null:

@@ -238,6 +238,8 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		payload["raids"] = RaidManager.call("get_save_data")
 	if DinoManager != null and DinoManager.has_method("get_save_data"):
 		payload["dinosaurs"] = DinoManager.call("get_save_data")
+	if CaveManager != null and CaveManager.has_method("get_save_data"):
+		payload["caves"] = CaveManager.call("get_save_data")
 
 	# --- Профессии (изученные ремёсла и навык) ---
 	if ProfessionDB != null and ProfessionDB.has_method("get_save_data"):
@@ -510,6 +512,10 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 		var dino_data: Variant = payload.get("dinosaurs", {})
 		if typeof(dino_data) == TYPE_DICTIONARY and not (dino_data as Dictionary).is_empty():
 			DinoManager.call("load_save_data", dino_data)
+	if CaveManager != null and CaveManager.has_method("load_save_data"):
+		var cave_data: Variant = payload.get("caves", {})
+		if typeof(cave_data) == TYPE_DICTIONARY and not (cave_data as Dictionary).is_empty():
+			CaveManager.call("load_save_data", cave_data)
 
 	if ForeignVillages != null and ForeignVillages.has_method("load_save_data") and not _last_foreign_data.is_empty():
 		ForeignVillages.call("load_save_data", _last_foreign_data)
