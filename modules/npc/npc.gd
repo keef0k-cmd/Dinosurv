@@ -187,6 +187,10 @@ var _depot_target: Node3D = null
 var _dialog_partner: Actor = null
 var _fight_target: Actor = null
 var _small_talk_index: int = 0
+var _dialogs: RefCounted = null
+var _epoch_talk_counter: int = 0
+var _epoch_talk_index: int = 0
+var _greet_counter: int = 0
 var _small_talk_day: int = -1
 var _small_talk_hour: int = -1
 var _quest_marker: Label3D = null
@@ -999,6 +1003,15 @@ func _line(key: String) -> String:
 	return String(d.get(key, "..."))
 
 
+func _get_dialogs() -> RefCounted:
+	if _dialogs == null:
+		var dlg_script: GDScript = load("res://data/dialogs/dialogs_data.gd")
+		if dlg_script == null:
+			return null
+		_dialogs = dlg_script.new()
+	return _dialogs
+
+
 func get_greeting() -> String:
 	var eff: int = _effective_attitude()
 	if eff >= ATTITUDE_FRIEND:
@@ -1008,6 +1021,24 @@ func get_greeting() -> String:
 	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
 	if hour >= 21 or hour < 5:
 		return NIGHT_GREETING
+	var dlg: RefCounted = null
+	if race_id != "" or _village_rep_id() != "":
+		dlg = _get_dialogs()
+	if dlg != null:
+		var vid: String = _village_rep_id()
+		var rep: int = Economy.get_reputation(vid) if (vid != "" and Economy != null) else 0
+		if rep >= 60:
+			var high: Array = dlg.call("get_rep_high_greets")
+			if not high.is_empty():
+				var high_line: String = String(high[_greet_counter % high.size()])
+				_greet_counter += 1
+				return high_line
+		if race_id != "":
+			var rg: Array = dlg.call("get_race_greets", race_id)
+			if not rg.is_empty():
+				var race_line: String = String(rg[_greet_counter % rg.size()])
+				_greet_counter += 1
+				return race_line
 	if ROLE_GREET.has(role):
 		return String(ROLE_GREET[role])
 	if eff >= 20 and _line("greet") != "...":
@@ -1020,6 +1051,16 @@ func get_dialog_line() -> String:
 	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
 	if hour >= 21 or hour < 5:
 		return NIGHT_GREETING
+	if EpochManager != null:
+		var edlg: RefCounted = _get_dialogs()
+		if edlg != null:
+			var et: Array = edlg.call("get_epoch_talks", EpochManager.get_current_id())
+			if not et.is_empty():
+				_epoch_talk_counter += 1
+				if _epoch_talk_counter % 3 == 0:
+					var epoch_line: String = String(et[_epoch_talk_index % et.size()])
+					_epoch_talk_index += 1
+					return epoch_line
 	if hour < 11 and PERIOD_TALK.has("morning"):
 		return String(PERIOD_TALK["morning"])
 	if hour < 17 and PERIOD_TALK.has("day"):
@@ -1036,6 +1077,13 @@ func get_trade_line() -> String:
 
 ## Небольшой разговор в окне диалога. Каждая реплика чуть повышает отношение.
 func get_small_talk() -> String:
+	var _race_lines: Array[String] = []
+	if race_id != "":
+		var sdlg: RefCounted = _get_dialogs()
+		if sdlg != null:
+			var rt: Array = sdlg.call("get_race_talks", race_id)
+			for i in rt.size():
+				_race_lines.append(String(rt[i]))
 	var lines: Array[String] = [
 		"Огонь — это жизнь. Без него ночью холодно и страшно.",
 		"Я видел в небе странные облака. Боги сердятся или радуются?",
@@ -1112,6 +1160,9 @@ func get_small_talk() -> String:
 			"Я слышу каждый шорох за частоколом. Привычка.",
 			"Копьё надо держать так, чтобы рука не устала.",
 		]
+	if not _race_lines.is_empty():
+		for race_line in _race_lines:
+			lines.append(race_line)
 	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
 	var period: String = "morning"
 	if hour >= 21 or hour < 5:
