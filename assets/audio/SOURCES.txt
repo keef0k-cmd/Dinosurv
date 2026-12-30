@@ -109,3 +109,21 @@ quests/quest_done.ogg | quest_done | Kenney | 85-short-music-jingles (jingles_ST
 quests/quest_accept.ogg | quest_accept | Kenney | interface-sounds (confirmation_001.ogg) | CC0 1.0
 npc/npc_talk.ogg | npc_talk | HappiiGamer | shop-owner-voice (hey_there.ogg) | CC0 1.0
 campfire/campfire_loop.ogg | campfire_loop | AntumDeluge | https://opengameart.org/content/fire-crackling (fire-1.ogg, 3.55 с) | CC0 1.0
+
+================================================================================
+Этап 70 — динозавры и реплики НПС (30.12.2026, OGG, только CC0 1.0)
+
+tyrannosaurus.ogg | tyrannosaurus | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (roar_05.ogg) | CC0 1.0
+triceratops.ogg | triceratops | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (roar_06.ogg) | CC0 1.0
+stegosaurus.ogg | stegosaurus | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (troll_01.ogg) | CC0 1.0
+brachiosaurus.ogg | brachiosaurus | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (monster_20.ogg) | CC0 1.0
+parasaurolophus.ogg | parasaurolophus | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (weird_01.ogg) | CC0 1.0
+raptor.ogg | raptor | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (roar_02.ogg) | CC0 1.0
+compsognathus.ogg | compsognathus | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (cute_01.ogg) | CC0 1.0
+pteranodon.ogg | pteranodon | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx (scream_01.ogg) | CC0 1.0
+npc/npc_talk_1.ogg | npc_talk | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (human_01.ogg) | CC0 1.0
+npc/npc_talk_2.ogg | npc_talk | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (human_02.ogg) | CC0 1.0
+npc/npc_talk_3.ogg | npc_talk | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (grunt_06.ogg) | CC0 1.0
+npc/npc_talk_4.ogg | npc_talk | rubberduck | https://opengameart.org/content/80-cc0-creature-sfx-2 (grunt_07.ogg) | CC0 1.0
+(все 12 файлов — из зипов 80-CC0-creature-SFX_0.zip и 80-CC0-creature-sfx-2.zip, переименованы;
+ npc_talk_1..4 подхватываются Audio._variants как варианты ключа npc_talk)
