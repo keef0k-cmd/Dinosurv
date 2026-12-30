@@ -69,8 +69,8 @@
                 АТРИБУЦИЯ: «Farm animals» by Secretlondon (OpenGameArt.org/content/farm-animals),
                 из http://commons.wikimedia.org/wiki/Category:Mudchute_Park_and_Farm,
                 CC-BY-SA 3.0 (или GFDL 1.2+); изменения: файлы переименованы в goose_1/2.ogg.
-                ⚠ CC-BY-SA: производные сцены/сборки с этими файлами наследуют ту же лицензию;
-                  предпочтительно заменить на CC0-запись гуся, если найдётся.
+                ⚠ CC-BY-SA 3.0 (Secretlondon), атрибуция обязательна (атрибуция в файле указана);
+                  производные сцены/сборки с этими файлами наследуют ту же лицензию.
 
 ЧЕГО НЕТ / ЗАМЕЧАНИЯ:
   - CC0/CC-BY записи именно гуся (goose honk) на OpenGameArt не найдены (3 запроса: goose, duck,
@@ -85,7 +85,7 @@
   amb_wind.wav  (60 с) | CC0 1.0 | qubodup | https://opengameart.org/content/wind1
   amb_birds.ogg (31 с) | CC0 1.0 | FacadeGaikan | https://opengameart.org/content/ambient-bird-sounds
   amb_night.wav (38 с) | CC0 1.0 | uzairali001 | https://opengameart.org/content/cricket-sounds
-  amb_rain.ogg  (69 с) | CC0 1.0 | неизвестный автор OGA | https://opengameart.org/content/amb-rain-loop-1
+  amb_rain.ogg  (69 с) | CC0 1.0 | Kresiek The Furry | https://opengameart.org/content/amb-rain-loop-1
 
 МУЗЫКА (assets/audio/music/, петли; громкость −14 дБ):
   music_day.ogg   (113 с) | CC0 1.0 | tsorthan-grove | https://opengameart.org/content/a-midnights-dream

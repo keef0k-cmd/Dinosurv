@@ -2,21 +2,21 @@ ORIGIN — внешние модели зверей и оружия (assets/mode
 Источник: poly.pizza (см. страницы моделей).
 
 Оружие и инструменты (assets/models/weapons):
-axe.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
-bow.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
+axe.glb — poly.pizza/m/W0UYZPYSXf — Quaternius, CC0 1.0 — https://poly.pizza/m/W0UYZPYSXf
+bow.glb — poly.pizza/m/QnpqjLSKFU — Quaternius, CC0 1.0 — https://poly.pizza/m/QnpqjLSKFU
 fishing_rod.glb — poly.pizza/m/0YAR0Lg58p — Quaternius, CC0 1.0
-knife.glb — poly.pizza — Quaternius, CC0 1.0 — URL уточнить по poly.pizza
+knife.glb — источник не установлен (файл из проекта), obj2gltf; лицензия не установлена
 spear.glb — poly.pizza/m/fH1zmvjPNx — Quaternius, CC0 1.0
 pickaxe.glb — poly.pizza/m/UHZH2OoWCS — Kenney, CC0 1.0
-club.glb — poly.pizza — Poly by Google, CC-BY 3.0 — URL уточнить по poly.pizza
+club.glb — poly.pizza/m/bnNROJXnfsP — Poly by Google, CC-BY 3.0 — https://poly.pizza/m/bnNROJXnfsP
 
 Звери (assets/models/animals):
 goose.glb — poly.pizza/m/9wn3If7Qgb4 — Poly by Google, CC-BY 3.0
-bear.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
-boar.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
-deer.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
-fox.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
-mammoth.glb — poly.pizza — CC-BY 3.0 — автор/URL уточнить по poly.pizza
+bear.glb — poly.pizza/m/0PXWfxfb0Hu — Poly by Google, CC-BY 3.0 — https://poly.pizza/m/0PXWfxfb0Hu
+boar.glb — poly.pizza/m/3eoOcw_d00X — Collared peccary — Poly by Google, CC-BY 3.0 — https://poly.pizza/m/3eoOcw_d00X
+deer.glb — poly.pizza/m/tQdzbZ1Cmw — Stag — Quaternius, CC0 1.0 — https://poly.pizza/m/tQdzbZ1Cmw
+fox.glb — poly.pizza/m/Bc97C66HKi — Quaternius, CC0 1.0 — https://poly.pizza/m/Bc97C66HKi
+mammoth.glb — поиск на poly.pizza совпадения не дал; файл из проекта (Khronos glTF Blender I/O, узел elephant), автор не установлен
 rabbit.glb — rabbit-0 — CDmir (ноябрь 2015), CC0 1.0 — https://opengameart.org/content/rabbit-0 (конвертация: https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/rabbit-0/rabbit.glb). Прежняя модель Quaternius (poly_quat_bunny.glb, CC0 1.0, https://poly.pizza/m/irZjWFARyl) заменена 29.12.2026
 wolf.glb — Quaternius, CC0 1.0 — https://quaternius.com/packs/ultimateanimatedanimals.html (зеркало trebeljahr/quaternius-showcase)
 
@@ -30,3 +30,7 @@ animals/wolf_PUSHILIN_wolf.png
 Не взяты: kenney_tool-axe.glb, kenney_tool-pickaxe.glb, kenney_survival_License.txt (Kenney Survival Kit, CC0 1.0, www.kenney.nl).
 
 assets/models/props/campfire.glb — poly.pizza/m/dxxHpVXHLZg — jeremy, CC-BY 3.0 — https://poly.pizza/m/dxxHpVXHLZg
+
+Прочие модели (assets/models):
+caveman/Caveman.fbx (+ CavemanTexture_01.png, CavemanTintMask.png) — Sketchfab «Mad Caveman», автор MadGamesmith (по комментарию core/scripts/humanoid_visual.gd), URL страницы не найден
+stone_axe/source/axe_low.fbx (+ stone_axe/textures/axe_low_Material.001_*.png) — файл из проекта, экспорт Blender 2.92 (FBX), 11 мешей (flint_low, wood_low, rope1_low..rope9_low), автор не установлен

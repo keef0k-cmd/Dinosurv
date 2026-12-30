@@ -1,5 +1,5 @@
 ORIGIN — флора из Stylized Nature MegaKit (assets/models/flora)
-Источник: C:\Users\MSI\Desktop\игра\Stylized Nature MegaKit (открытый пак; автор не указан).
+Источник: C:\Users\MSI\Desktop\игра\Stylized Nature MegaKit (открытый пак Quaternius; страница OpenGameArt https://opengameart.org/content/stylized-nature-megakit, CC0 1.0).
 Схема: assets/models/flora/<категория>/<категория>.fbx, PNG извлечены импортом Godot (fbx/embedded_image_handling=1).
 
 birch_trees/birch_trees.fbx — BirchTrees (5): BirchTree_1..5
@@ -14,3 +14,4 @@ bushes/bushes.fbx — Bushes (3): Bush, Bush_Flowers, Plant_1
 flower_bushes/flower_bushes.fbx — FlowerBushes (3): Plant_Flowers, Plant_2, Petals_1
 flowers/flowers.fbx — Flowers (7): Flower_1..2, Flower_1_Clump, Flower_2_Clump, Flower_3_Clump..Flower_5_Clump
 grass/grass.fbx — Grass (2): Grass_Large_Extruded, Grass_Small
+grass/Free Pack - Stylized Grass.fbx — отдельный пак травы PolyOne Studio (по метаданным FBX: F:\PolyOne Studio\Assets Publisher\Free\Free Pack - Stylized Grass), экспорт FBX SDK 2020.1; в сцене проекта не используется (файл из поставки)

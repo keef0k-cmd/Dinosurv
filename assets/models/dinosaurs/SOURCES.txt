@@ -1,5 +1,5 @@
 Модели динозавров ORIGIN (assets/models/dinosaurs)
-Модели динозавров — предоставлены пользователем (папка Desktop\игра\динозавры), лицензия есть.
+Модели динозавров — предоставлены пользователем (папка Desktop\игра\динозавры), лицензия заявлена пользователем.
 
 Файлы и соответствие видам:
 triceratops.fbx — вид triceratops — исходник Triceratops/Triceratops.fbx
@@ -7,6 +7,6 @@ stegosaurus.fbx — вид stegosaurus — исходник Stegosaurus/Stegosau
 parasaurolophus.fbx — вид parasaurolophus — исходник Parasaurolophus/Parasaurolophus.fbx
 raptor.fbx — вид raptor — исходник Velociraptor/Velociraptor.fbx
 tyrannosaurus.fbx — вид tyrannosaurus — исходник T-Rex/Trex.fbx
-apatosaurus.fbx — не привязан ни к одному виду (лишний файл) — исходник Apatosaurus/Apatosaurus.fbx
+apatosaurus.fbx — не привязан к виду, не используется (лишний файл) — исходник Apatosaurus/Apatosaurus.fbx
 
 Без файла (заглушка): brachiosaurus, compsognathus, pteranodon.
