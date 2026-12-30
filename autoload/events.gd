@@ -116,6 +116,7 @@ signal request_save(slot: int)
 signal request_load(slot: int)
 signal game_saved(slot: int)
 signal game_loaded(slot: int)
+signal ending_reached(ending_id: String)
 
 
 static func clean_message(text: String) -> String:

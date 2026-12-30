@@ -30,6 +30,7 @@
 [ext_resource type="Script" path="res://modules/world/ground_decor.gd" id="36_decor"]
 [ext_resource type="Script" path="res://modules/world/fishing_manager.gd" id="37_fishing"]
 [ext_resource type="PackedScene" path="res://modules/ui/world_map.tscn" id="38_world_map"]
+[ext_resource type="PackedScene" path="res://modules/ui/ending_screen.tscn" id="33_ending"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -356,3 +357,5 @@ script = ExtResource("30_main_menu")
 
 [node name="GuideOverlay" type="CanvasLayer" parent="."]
 script = ExtResource("31_guide")
+
+[node name="EndingScreen" parent="." instance=ExtResource("33_ending")]

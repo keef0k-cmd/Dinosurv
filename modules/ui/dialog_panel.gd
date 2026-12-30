@@ -13,6 +13,8 @@ extends CanvasLayer
 const LAYER: int = 19
 ## Сколько отношения даёт подаренная еда.
 const GIFT_ATTITUDE: int = 8
+## Квест финального выбора концовки.
+const ENDING_QUEST_ID: String = "q33_final_choice"
 ## Обучать ремёслам у мастеров больше не нужно: все 8 ремёсел изучены с начала игры.
 ## Блок «Профессии» (Обучиться/Забыть) выключен, «Передать знание» жителям остался.
 const TRAINING_ENABLED: bool = false
@@ -50,6 +52,7 @@ var _open: bool = false
 var _npc: Npc = null
 var _player: Actor = null
 var _fit_w: float = 0.0
+var _endings: RefCounted = null
 
 
 func _ready() -> void:
@@ -858,7 +861,56 @@ func _refresh_quests() -> void:
 			btn2.tooltip_text = String(q2.get("desc", ""))
 			_quest_box.add_child(btn2)
 			has_any = true
+		if QuestManager.is_completed(ENDING_QUEST_ID) and not QuestManager.has_ending():
+			var end_q: Dictionary = QuestManager.get_quest(ENDING_QUEST_ID)
+			for raw_choice in (end_q.get("choices", []) as Array):
+				if typeof(raw_choice) != TYPE_DICTIONARY:
+					continue
+				var c: Dictionary = raw_choice as Dictionary
+				var cid: String = String(c.get("id", ""))
+				if cid == "":
+					continue
+				var btn3: Button = _make_button("★ %s" % String(c.get("name", cid)), _on_ending_choice_pressed.bind(cid))
+				_set_btn_size(btn3, 420.0, 36.0)
+				btn3.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+				btn3.modulate = Color(0.86, 0.72, 0.96)
+				btn3.tooltip_text = String(c.get("text", ""))
+				_quest_box.add_child(btn3)
+				has_any = true
 	_quest_title.visible = has_any
+
+
+func _on_ending_choice_pressed(ending_id: String) -> void:
+	if QuestManager == null:
+		return
+	if not QuestManager.choose_ending(ending_id):
+		return
+	Events.notice.emit("Выбран финал: %s" % _ending_title(ending_id))
+	_refresh(false)
+
+
+func _ending_title(ending_id: String) -> String:
+	var q: Dictionary = QuestManager.get_quest(ENDING_QUEST_ID)
+	for raw_choice in (q.get("choices", []) as Array):
+		if typeof(raw_choice) != TYPE_DICTIONARY:
+			continue
+		if String((raw_choice as Dictionary).get("id", "")) == ending_id:
+			return String((raw_choice as Dictionary).get("name", ending_id))
+	var data: RefCounted = _get_endings()
+	if data != null:
+		var e: Dictionary = data.get_ending(ending_id)
+		if not e.is_empty():
+			return String(e.get("title", ending_id))
+	return ending_id
+
+
+func _get_endings() -> RefCounted:
+	if _endings == null:
+		var scr: GDScript = load("res://data/endings/endings_data.gd")
+		if scr == null:
+			return null
+		_endings = scr.new()
+	return _endings
 
 
 func _on_quest_accept_pressed(quest_id: String) -> void:

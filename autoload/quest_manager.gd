@@ -40,6 +40,7 @@ var _cached_village_ms: int = -1000
 var _tracker_cache_lines: Array[String] = []
 var _tracker_cache_max: int = -1
 var _tracker_cache_valid: bool = false
+var _ending: String = ""
 
 
 func _ready() -> void:
@@ -353,6 +354,37 @@ func debug_mark_completed(quest_id) -> bool:
 	Events.quest_completed.emit(qid)
 	Events.quest_progress.emit(qid)
 	return true
+
+
+func _is_valid_ending(ending_id: String) -> bool:
+	if ending_id == "":
+		return false
+	var q: Dictionary = get_quest("q33_final_choice")
+	var raw_choices: Array = q.get("choices", [])
+	for raw in raw_choices:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		if String((raw as Dictionary).get("id", "")) == ending_id:
+			return true
+	return false
+
+
+func choose_ending(ending_id: String) -> bool:
+	if _ending != "":
+		return false
+	if not _is_valid_ending(ending_id):
+		return false
+	_ending = ending_id
+	Events.ending_reached.emit(ending_id)
+	return true
+
+
+func get_ending() -> String:
+	return _ending
+
+
+func has_ending() -> bool:
+	return _ending != ""
 
 
 ## Кто может выдать задание: «Ур» (имя жителя), «caveman» (npc_id) или пусто — любой племенной.
@@ -1042,6 +1074,7 @@ func get_save_data() -> Dictionary:
 		"active": _active.duplicate(),
 		"completed": _completed.duplicate(),
 		"progress": progress_copy,
+		"ending": _ending,
 	}
 
 
@@ -1074,6 +1107,8 @@ func load_save_data(data: Dictionary) -> void:
 		for i in range(mini(objectives.size(), raw_prog.size())):
 			prog[i] = clampi(int(raw_prog[i]), 0, int(objectives[i].get("count", 1)))
 		_progress[qid] = prog
+	var saved_ending: String = String(data.get("ending", ""))
+	_ending = saved_ending if _is_valid_ending(saved_ending) else ""
 	_reach_dirty = true
 	_reach_timer = 0.0
 	Events.quest_progress.emit("")
@@ -1084,6 +1119,7 @@ func reset_for_new_world() -> void:
 	_active.clear()
 	_completed.clear()
 	_progress.clear()
+	_ending = ""
 	_cached_village = null
 	_cached_village_ms = -1000
 	_reach_dirty = true
