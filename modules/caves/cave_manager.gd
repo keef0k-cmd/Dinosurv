@@ -10,6 +10,7 @@ const INTERIOR_SPAWN_OFFSET: Vector3 = Vector3(0.0, 0.75, 0.0)
 const EXIT_OFFSET: Vector3 = Vector3(0.0, 1.0, 1.5)
 const MIN_ENTRANCE_HEIGHT: float = 10.0
 const STONE_ROCKS: int = 8
+const LORE_OBJECT_SCRIPT: Script = preload("res://modules/caves/cave_lore_object.gd")
 
 var _built: bool = false
 var _inside: bool = false
@@ -302,6 +303,37 @@ func _build_interior(root: Node3D) -> void:
 		var sp: Vector3 = stal_points[i]
 		_add_cyl_mesh(interior, "Stalactite%d" % i, 0.28, 1.1, sp, mat_rock)
 	_add_trigger(interior, "ExitArea", Vector3(0.0, 1.0, -half + 1.4), ENTRANCE_RADIUS, _on_exit_body_entered)
+	_add_lore_object(interior, Vector3(-2.5, 0.3, 2.0), Vector3(1.2, 0.6, 1.2), Color(0.3, 0.2, 0.12, 1.0), "lore_1", "dig_site", "осмотреть раскопки", "DigSite")
+	_add_lore_object(interior, Vector3(-half + 0.25, 1.8, 1.5), Vector3(0.15, 1.6, 2.4), Color(0.55, 0.38, 0.18, 1.0), "lore_2", "rock_art", "осмотреть живопись", "RockArt")
+	_add_lore_object(interior, Vector3(half - 0.35, 1.4, 1.5), Vector3(0.15, 1.2, 1.0), Color(0.48, 0.33, 0.16, 1.0), "lore_3", "rock_art", "прикоснуться к стене", "TouchWall")
+	_add_lore_object(interior, Vector3(-1.5, 1.2, half - 0.4), Vector3(0.8, 1.0, 0.15), Color(0.4, 0.28, 0.14, 1.0), "lore_4", "rock_art", "всмотреться", "Awakening")
+
+
+func _add_lore_object(parent: Node3D, pos: Vector3, size: Vector3, color: Color, card_id: String, kind: String, prompt_name: String, node_name: String) -> StaticBody3D:
+	var body: StaticBody3D = LORE_OBJECT_SCRIPT.new()
+	body.name = node_name
+	body.position = pos
+	body.set("card_id", card_id)
+	body.set("kind", kind)
+	body.set("prompt_name", prompt_name)
+	var visual: Node3D = Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	var mi: MeshInstance3D = MeshInstance3D.new()
+	mi.name = "Mesh"
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = size
+	mi.mesh = mesh
+	mi.material_override = _make_stone_mat(color)
+	visual.add_child(mi)
+	var shape: CollisionShape3D = CollisionShape3D.new()
+	shape.name = "Shape"
+	var box: BoxShape3D = BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	body.add_child(shape)
+	parent.add_child(body)
+	return body
 
 
 func _on_entrance_body_entered(body: Node) -> void:

@@ -255,6 +255,31 @@ func show_lore_for_quest(quest_id: String) -> bool:
 	return true
 
 
+func show_lore_card(card_id: String) -> bool:
+	if card_id.is_empty() or not is_inside_tree():
+		return false
+	var card: Dictionary = _get_lore_data().get_card(card_id)
+	if card.is_empty():
+		return false
+	var title: String = str(card.get("title", ""))
+	var body: String = str(card.get("body", ""))
+	if title.is_empty() or body.is_empty():
+		return false
+	if _title_label == null or _body_label == null or _panel == null:
+		return false
+	if _intro_active:
+		_finish_intro()
+	_hint_mode = true
+	_hint_token += 1
+	if _footer_label != null:
+		_footer_label.text = ""
+	_title_label.text = title
+	_body_label.text = body
+	_panel.visible = true
+	_start_hint_timeout(LORE_HINT_SECONDS)
+	return true
+
+
 func _retry_lore_pending() -> void:
 	if _lore_pending.is_empty() or not is_inside_tree():
 		return
