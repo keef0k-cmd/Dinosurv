@@ -4,6 +4,7 @@ extends CanvasLayer
 const DEFAULT_SLOT: int = 1
 
 var _root: Control = null
+var _panel: PanelContainer = null
 var _name_edit: LineEdit = null
 var _type_option: OptionButton = null
 var _seed_edit: LineEdit = null
@@ -59,7 +60,8 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(520, 0)
+	_panel = panel
+	panel.custom_minimum_size = Vector2(UiTheme.px(520), 0)
 	center.add_child(panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -76,17 +78,17 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "ORIGIN"
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(24))
 	vbox.add_child(title)
 
 	var subtitle: Label = Label.new()
 	subtitle.text = "Создание мира"
-	subtitle.add_theme_font_size_override("font_size", 16)
+	subtitle.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	vbox.add_child(subtitle)
 
 	var name_label: Label = Label.new()
 	name_label.text = "Название"
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	vbox.add_child(name_label)
 
 	_name_edit = LineEdit.new()
@@ -97,7 +99,7 @@ func _build_ui() -> void:
 
 	var type_label: Label = Label.new()
 	type_label.text = "Тип мира"
-	type_label.add_theme_font_size_override("font_size", 16)
+	type_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	vbox.add_child(type_label)
 
 	_type_option = OptionButton.new()
@@ -113,7 +115,7 @@ func _build_ui() -> void:
 
 	var seed_label: Label = Label.new()
 	seed_label.text = "Сид"
-	seed_label.add_theme_font_size_override("font_size", 16)
+	seed_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	vbox.add_child(seed_label)
 
 	var seed_row: HBoxContainer = HBoxContainer.new()
@@ -129,20 +131,20 @@ func _build_ui() -> void:
 	var random_btn: Button = Button.new()
 	random_btn.text = "Случайный"
 	random_btn.custom_minimum_size = Vector2(148, 42)
-	random_btn.add_theme_font_size_override("font_size", 16)
+	random_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	random_btn.pressed.connect(_on_random_seed_pressed)
 	seed_row.add_child(random_btn)
 
 	var start_btn: Button = Button.new()
 	start_btn.text = "Начать игру"
 	start_btn.custom_minimum_size = Vector2(148, 42)
-	start_btn.add_theme_font_size_override("font_size", 16)
+	start_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	start_btn.pressed.connect(_on_start_pressed)
 	vbox.add_child(start_btn)
 
 	var load_title: Label = Label.new()
 	load_title.text = "Загрузка"
-	load_title.add_theme_font_size_override("font_size", 16)
+	load_title.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	vbox.add_child(load_title)
 
 	_slot_buttons.clear()
@@ -151,7 +153,7 @@ func _build_ui() -> void:
 		var slot_btn: Button = Button.new()
 		slot_btn.custom_minimum_size = Vector2(148, 36)
 		slot_btn.focus_mode = Control.FOCUS_NONE
-		slot_btn.add_theme_font_size_override("font_size", 16)
+		slot_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		slot_btn.pressed.connect(_on_load_slot_pressed.bind(s))
 		vbox.add_child(slot_btn)
 		_slot_buttons.append(slot_btn)
@@ -159,20 +161,20 @@ func _build_ui() -> void:
 	_continue_btn = Button.new()
 	_continue_btn.text = "Продолжить последнее"
 	_continue_btn.custom_minimum_size = Vector2(148, 42)
-	_continue_btn.add_theme_font_size_override("font_size", 16)
+	_continue_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	_continue_btn.pressed.connect(_on_continue_pressed)
 	vbox.add_child(_continue_btn)
 
 	_status_label = Label.new()
 	_status_label.text = ""
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 15)
+	_status_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	vbox.add_child(_status_label)
 
 	var quit_btn: Button = Button.new()
 	quit_btn.text = "Выход"
 	quit_btn.custom_minimum_size = Vector2(148, 42)
-	quit_btn.add_theme_font_size_override("font_size", 16)
+	quit_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	quit_btn.pressed.connect(_on_quit_pressed)
 	vbox.add_child(quit_btn)
 
@@ -185,6 +187,16 @@ func _build_ui() -> void:
 	_root.add_child(_overwrite_dialog)
 
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size.x = maxf(UiTheme.fit_rect(vp, Vector2(UiTheme.px(520), 0.0)).x, 240.0)
 
 
 func _on_random_seed_pressed() -> void:
@@ -243,6 +255,8 @@ func _start_new_game() -> void:
 		QuestManager.reset_for_new_world()
 	if RaidManager != null:
 		RaidManager.reset_for_new_world()
+	if DinoManager != null:
+		DinoManager.reset_for_new_world()
 	if ProfessionDB != null:
 		ProfessionDB.reset()
 	if EpochManager != null:

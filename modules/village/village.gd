@@ -17,12 +17,62 @@ extends Node3D
 ## Сохранение: деревня статическая, SaveManager сохраняет её по пути в сцене.
 
 const HUT_FIRE_SCRIPT: String = "res://modules/village/hut_fire.gd"
+const HUT_BEDS_MIN: int = 2
+const HUT_BEDS_MAX: int = 4
+const DEPOT_SHARE_FOOD: float = 0.5
+const DEPOT_SHARE_MATERIALS: float = 0.5
+const DEPOT_SHARE_VALUABLE: float = 0.3
+const HUT_CONDITION_MAX: float = 100.0
+const HUT_REPAIR_WOOD_STEP: float = 10.0
+const HUT_REPAIR_ROPE_STEP: float = 25.0
+const AUTO_CRAFT_INTERVAL: float = 3.0
+const AUTO_CRAFT_MAX_PER_DAY: int = 4
+const SUPPLY_FOOD_PER_RESIDENT: int = 1
+const SUPPLY_PRODUCE_FOOD: int = 2
+const SUPPLY_WOOD_PER_DAY: int = 2
+const SUPPLY_WOOD_ERA_STEP: int = 1
+const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
+## Места для новых домов, которые деревня ставит сама за 24 игровых часа.
+const GROWTH_HUT_CANDIDATES: Array[Vector3] = [
+	Vector3(-10.5, 0.0, 7.5),
+	Vector3(3.0, 0.0, 8.5),
+	Vector3(-1.0, 0.0, -12.5),
+	Vector3(-12.5, 0.0, 3.5),
+	Vector3(12.0, 0.0, 9.0),
+	Vector3(12.5, 0.0, -3.5),
+]
+
+
+## Склад деревни с лимитами: не больше доли на тип предмета и общего потолка.
+class DepotStorage extends InventoryComponent:
+	var host: Node = null
+
+	func add_item(item_id: StringName, amount: int = 1, data: Dictionary = {}) -> bool:
+		if amount <= 0:
+			return false
+		var allow: int = _allowed_add(item_id, amount)
+		if allow <= 0:
+			return false
+		var ok: bool = super.add_item(item_id, allow, data)
+		return ok and allow == amount
+
+	func _allowed_add(item_id: StringName, amount: int) -> int:
+		if host == null or not is_instance_valid(host):
+			return amount
+		var kind: String = String(host.call("get_depot_item_kind", item_id))
+		var type_limit: int = int(host.call("get_depot_limit", item_id))
+		var total_limit: int = int(host.call("get_depot_total_limit"))
+		var used_kind: int = int(host.call("get_storage_used_by_kind", kind))
+		var used_total: int = get_total_count()
+		var room: int = mini(type_limit - used_kind, total_limit - used_total)
+		return clampi(room, 0, amount)
+
 
 @export_group("Деревня")
 @export var village_name: String = "Племя у Большой скалы"
 @export var village_radius: float = 13.0
 @export var depot_offset: Vector3 = Vector3(4.6, 0.0, 3.2)
-@export var depot_capacity: int = 36
+@export var depot_capacity: int = 24
 
 ## ВРЕМЕННО (этап «домики убрать»): хижины не строятся и не горят, дома по проекту
 ## недоступны, спальных мест нет (жители отдыхают у костра), поселенцы не приходят.
@@ -90,23 +140,47 @@ var _campfire: Node3D = null
 var _huts: Array = []
 ## Кто в какой хижине спит: имя жителя -> хижина.
 var _sleep_assign: Dictionary = {}
+## Номер спального места в хижине: имя жителя -> индекс места (0…вместимость-1).
+var _bed_slots: Dictionary = {}
 var _stations: Array = []
 var _grown_stations: Array = []
 var _epoch_listener: bool = false
 ## Что сгорело в осаде и ждёт отстройки: {"offset": Vector3, "timer": float}.
 var _burned: Array = []
 ## Счётчики для осады и домов.
+var _growth_clock_total: float = -1.0
+var _growth_resident_hours: float = 0.0
+var _growth_hut_hours: float = 0.0
 var _fires_today: int = 0
 var _huts_burned_total: int = 0
 var _huts_rebuilt_total: int = 0
 var _houses_built: int = 0
 var _settler_join_timer: float = 0.0
 var _settler_index: int = 0
+var _last_respawn_day: int = -1
 ## Поселенцы, пришедшие в новые дома: {"npc_id", "name", "job", "offset": Vector3}.
 var _settlers: Array = []
 ## Редкий путник: когда в следующий раз проверять лес и кого уже звали.
 var _wanderer_day: int = -1
 var _wanderer_index: int = 0
+var _wanderer_t: float = 0.0
+var _fire_check_t: float = 0.0
+var _slow_tick_t: float = 0.0
+## Кэш типа предмета для лимитов склада: id -> "food" | "materials" | "valuable".
+var _kind_cache: Dictionary = {}
+## Автокрафт деревни: таймер попытки, день и счётчики.
+var _auto_craft_enabled: bool = true
+var _auto_craft_t: float = 0.0
+var _auto_craft_day: int = -1
+var _auto_crafted_today: int = 0
+var _auto_craft_total: int = 0
+## Снабжение деревни: день последнего тика и счётчики для лога и тестов.
+var _supply_day: int = -1
+var _supply_short_days: int = 0
+var _supply_food_in: int = 0
+var _supply_food_out: int = 0
+var _supply_wood_in: int = 0
+var _supply_days: int = 0
 
 
 func _enter_tree() -> void:
@@ -189,6 +263,7 @@ func _growth_plan(epoch_index: int) -> Dictionary:
 				"residents": [
 					{"npc_id": "shaman", "name": "Кремень", "offset": Vector3(-3.0, 0.0, -6.0), "job": "idle"},
 					{"npc_id": "tribesman", "name": "Кузнец", "offset": Vector3(3.0, 0.0, -8.0), "job": "worker"},
+					{"npc_id": "warrior", "name": "Копьё", "offset": Vector3(5.5, 0.0, -5.5), "job": "guard"},
 				],
 			}
 	return {}
@@ -258,6 +333,8 @@ func _add_hut(offset: Vector3) -> bool:
 			return false
 	var hut: StaticBody3D = StaticBody3D.new()
 	hut.name = "Hut%d" % (_huts.size() + 1)
+	hut.set_meta("beds", _beds_for_hut(_huts.size()))
+	hut.set_meta("condition", HUT_CONDITION_MAX)
 	add_child(hut)
 	hut.position = Vector3(offset.x, Terrain.height_at(global_position.x + offset.x, global_position.z + offset.z) - global_position.y, offset.z)
 	hut.rotation.y = atan2(-offset.x, -offset.z)
@@ -338,8 +415,17 @@ func _add_resident(info: Dictionary) -> bool:
 
 func _process(delta: float) -> void:
 	_process_house_and_rebuild(delta)
-	_process_wanderer()
+	_process_auto_craft(delta)
+	_process_supply(delta)
+	_wanderer_t -= delta
+	if _wanderer_t <= 0.0:
+		_wanderer_t = 1.0
+		_process_wanderer()
 	# Племя следит за огнём: костёр в центре деревни не должен погаснуть.
+	if _fire_check_t > 0.0:
+		_fire_check_t -= delta
+		return
+	_fire_check_t = 0.5
 	if _campfire == null or not is_instance_valid(_campfire):
 		return
 	if not _campfire.has_method("is_lit"):
@@ -438,6 +524,7 @@ func on_fire_finished(fire: Node3D, extinguished: bool, by_player: bool) -> void
 	var off: Vector3 = hut.position
 	_huts.erase(hut)
 	_sleep_assign.clear()
+	_bed_slots.clear()
 	for child in hut.get_children():
 		if child.is_in_group("hut_fire"):
 			child.queue_free()
@@ -450,7 +537,33 @@ func on_fire_finished(fire: Node3D, extinguished: bool, by_player: bool) -> void
 	Events.notice.emit("Хижина сгорела! Племя отстроит её заново.")
 
 
+## Дом обветшал (состояние 0): убираем из деревни и ставим в очередь на отстройку.
+func _collapse_hut(hut: Node3D) -> void:
+	if hut == null or not is_instance_valid(hut) or not _huts.has(hut):
+		return
+	_huts_burned_total += 1
+	var off: Vector3 = hut.position
+	_huts.erase(hut)
+	_sleep_assign.clear()
+	_bed_slots.clear()
+	for child in hut.get_children():
+		if child.is_in_group("hut_fire"):
+			child.queue_free()
+	var parent: Node = hut.get_parent()
+	if parent != null:
+		parent.remove_child(hut)
+	hut.queue_free()
+	_burned.append({"offset": off, "timer": maxf(5.0, rebuild_delay)})
+	Events.hut_burned.emit(hut)
+	Events.notice.emit("Дом обветшал и развалился! Племя отстроит его заново.")
+
+
 func _process_house_and_rebuild(delta: float) -> void:
+	# Дома с нулевым состоянием разваливаются (повреждение — damage_hut).
+	for i in range(_huts.size() - 1, -1, -1):
+		var raw_h = _huts[i]
+		if raw_h is Node3D and is_instance_valid(raw_h) and get_hut_condition(raw_h as Node3D) <= 0.0:
+			_collapse_hut(raw_h as Node3D)
 	# Отстройка сгоревших хижин.
 	if not _burned.is_empty():
 		for i in range(_burned.size() - 1, -1, -1):
@@ -469,6 +582,87 @@ func _process_house_and_rebuild(delta: float) -> void:
 		if _settler_join_timer <= 0.0:
 			_settler_join_timer = 0.0
 			_try_settler_join()
+	_slow_tick_t += delta
+	if _slow_tick_t >= 1.0:
+		_slow_tick_t = 0.0
+		_process_growth()
+		_process_respawn()
+
+
+## Рост по игровым часам: не чаще 1 жителя и 1 дома за GROWTH_RESIDENT_HOURS / GROWTH_HUT_HOURS.
+func _process_growth() -> void:
+	var now_h: float = _growth_clock_hours()
+	if not huts_enabled or is_in_group("foreign_village"):
+		_growth_clock_total = now_h
+		return
+	if _growth_clock_total < 0.0 or now_h < _growth_clock_total:
+		_growth_clock_total = now_h
+		return
+	var dh: float = maxf(0.0, now_h - _growth_clock_total)
+	_growth_clock_total = now_h
+	if dh <= 0.0:
+		return
+	var mult: float = _growth_mult()
+	var res_limit: float = float(POPULATION_DATA.GROWTH_RESIDENT_HOURS) * mult
+	var hut_limit: float = float(POPULATION_DATA.GROWTH_HUT_HOURS) * mult
+	_growth_resident_hours = minf(_growth_resident_hours + dh, res_limit)
+	_growth_hut_hours = minf(_growth_hut_hours + dh, hut_limit)
+	if _growth_resident_hours >= res_limit - 0.0001 and _try_growth_resident():
+		_growth_resident_hours = 0.0
+	if _growth_hut_hours >= hut_limit - 0.0001 and _try_growth_hut():
+		_growth_hut_hours = 0.0
+
+
+func _growth_clock_hours() -> float:
+	if WorldClock == null:
+		return 0.0
+	return float(WorldClock.get_day()) * 24.0 + WorldClock.get_hour_float()
+
+
+func _growth_mult() -> float:
+	var raw: Variant = get("growth_mult")
+	if raw == null:
+		return 1.0
+	return clampf(float(raw), 0.0, 1.0)
+
+
+func _try_growth_resident() -> bool:
+	if _count_tribe_residents() >= int(POPULATION_DATA.MAX_RESIDENTS_PER_VILLAGE):
+		return false
+	if not can_accept_settler():
+		return false
+	return _try_settler_join()
+
+
+func _process_respawn() -> void:
+	if is_in_group("foreign_village") or ColonyManager == null:
+		return
+	if ColonyManager.get_tribe_deaths() <= 0 or WorldClock == null:
+		return
+	var day: int = WorldClock.get_day()
+	if day == _last_respawn_day:
+		return
+	if _last_respawn_day < 0:
+		_last_respawn_day = day
+		return
+	var limit: int = int(POPULATION_DATA.MAX_RESIDENTS_PER_VILLAGE)
+	if huts_enabled:
+		limit = mini(limit, get_total_beds())
+	if _count_tribe_residents() >= limit:
+		return
+	if not _try_settler_join(huts_enabled):
+		return
+	if ColonyManager.consume_tribe_death():
+		_last_respawn_day = day
+
+
+func _try_growth_hut() -> bool:
+	if _huts.size() >= int(POPULATION_DATA.MAX_HUTS_PER_VILLAGE):
+		return false
+	for raw_off in GROWTH_HUT_CANDIDATES:
+		if _add_hut(raw_off as Vector3):
+			return true
+	return false
 
 
 ## Придёт ли в деревню новый житель прямо сейчас (есть свободные спальные места).
@@ -479,28 +673,41 @@ func can_accept_settler() -> bool:
 
 
 func _count_tribe_residents() -> int:
+	return int(_tribe_info().get("count", 0))
+
+
+func _tribe_info() -> Dictionary:
 	var n: int = 0
+	var taken: Dictionary = {}
 	if get_tree() == null:
-		return 0
+		return {"count": 0, "taken": taken}
 	for node in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(node) and node.get("faction") == "tribe":
+		if not is_instance_valid(node):
+			continue
+		if node.get("faction") == "tribe":
 			n += 1
-	return n
+		taken[String(node.get("display_name"))] = true
+	return {"count": n, "taken": taken}
 
 
-func _try_settler_join() -> bool:
-	if not can_accept_settler():
+func _try_settler_join(need_bed: bool = true) -> bool:
+	var scan: Dictionary = _tribe_info()
+	var residents: int = int(scan.get("count", 0))
+	if need_bed and (not huts_enabled or get_total_beds() <= residents):
+		return false
+	if residents >= int(POPULATION_DATA.MAX_RESIDENTS_PER_VILLAGE):
 		return false
 	if settler_kinds.is_empty():
 		return false
+	var taken: Dictionary = scan.get("taken", {})
 	var kind: Dictionary = settler_kinds[_settler_index % settler_kinds.size()]
 	var nm: String = "Житель"
 	if not settler_names.is_empty():
 		nm = settler_names[_settler_index % settler_names.size()]
 	# Имя не должно повторяться: ищем свободное.
-	if _name_taken(nm):
+	if taken.has(nm):
 		for cand in settler_names:
-			if not _name_taken(cand):
+			if not taken.has(cand):
 				nm = cand
 				break
 	_settler_index += 1
@@ -542,10 +749,7 @@ func _restore_settlers() -> void:
 func _name_taken(nm: String) -> bool:
 	if get_tree() == null:
 		return false
-	for node in get_tree().get_nodes_in_group("npc"):
-		if is_instance_valid(node) and String(node.get("display_name")) == nm:
-			return true
-	return false
+	return bool(_tribe_info().get("taken", {}).has(nm))
 
 
 func _free_resident_offset() -> Vector3:
@@ -617,7 +821,7 @@ func reset_siege_counters() -> void:
 func _process_wanderer() -> void:
 	if get_tree() == null or _campfire == null or not is_instance_valid(_campfire):
 		return
-	if not is_instance_valid(_campfire) or not _campfire.has_method("is_lit"):
+	if not _campfire.has_method("is_lit"):
 		return
 	if not bool(_campfire.call("is_lit")):
 		return
@@ -755,21 +959,157 @@ func get_huts() -> Array:
 
 # ---------------------------------------------------------------- Спальни в хижинах
 
+func _beds_for_hut(_index: int) -> int:
+	return clampi(hut_beds, HUT_BEDS_MIN, HUT_BEDS_MAX)
+
+
+## Сколько спальных мест в этом доме (2–4).
+func get_hut_beds(hut: Node3D) -> int:
+	if hut == null or not is_instance_valid(hut):
+		return clampi(hut_beds, HUT_BEDS_MIN, HUT_BEDS_MAX)
+	return clampi(int(hut.get_meta("beds", hut_beds)), HUT_BEDS_MIN, HUT_BEDS_MAX)
+
+
+## Состояние дома: 0 (разваливается) … 100 (новый).
+func get_hut_condition(hut: Node3D) -> float:
+	if hut == null or not is_instance_valid(hut):
+		return 0.0
+	if not hut.has_meta("condition"):
+		hut.set_meta("condition", HUT_CONDITION_MAX)
+	return clampf(float(hut.get_meta("condition")), 0.0, HUT_CONDITION_MAX)
+
+
+## Повредить дом (осада, ветхость): состояние уменьшается, ниже 0 не уходит.
+func damage_hut(hut: Node3D, amount: float) -> float:
+	if hut == null or not is_instance_valid(hut) or amount <= 0.0:
+		return get_hut_condition(hut)
+	var value: float = clampf(get_hut_condition(hut) - amount, 0.0, HUT_CONDITION_MAX)
+	hut.set_meta("condition", value)
+	return value
+
+
+## Починить дом из склада деревни: 1 древесина на 10 состояния, 1 верёвка на 25.
+## amount — сколько состояния добавить (100 — до полного). Возвращает, сколько починил (0 — нечем).
+func repair_hut(hut: Node3D, amount: float = HUT_CONDITION_MAX) -> float:
+	if hut == null or not is_instance_valid(hut) or amount <= 0.0:
+		return 0.0
+	var current: float = get_hut_condition(hut)
+	var need: float = minf(amount, HUT_CONDITION_MAX - current)
+	if need <= 0.0:
+		return 0.0
+	var wood: int = int(ceil(need / HUT_REPAIR_WOOD_STEP))
+	var rope: int = int(ceil(need / HUT_REPAIR_ROPE_STEP))
+	if not _storage_has(&"wood", wood) or not _storage_has(&"rope", rope):
+		return 0.0
+	take_from_storage(&"wood", wood)
+	take_from_storage(&"rope", rope)
+	var value: float = clampf(current + need, 0.0, HUT_CONDITION_MAX)
+	hut.set_meta("condition", value)
+	Events.notice.emit("Дом починен: %d%%" % int(round(value)))
+	return value - current
+
+
+func _storage_has(item_id: Variant, count: int) -> bool:
+	if count <= 0:
+		return true
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return false
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return false
+	return storage.get_count(StringName(String(item_id))) >= count
+
+
+func _village_ids() -> Array:
+	var ids: Array = [village_name]
+	var prop: Variant = get("village_id")
+	if typeof(prop) == TYPE_STRING or typeof(prop) == TYPE_STRING_NAME:
+		var vid: String = String(prop)
+		if vid != "":
+			ids.append(vid)
+	return ids
+
+
+func _npc_belongs_here(npc: Node3D) -> bool:
+	var ids: Array = _village_ids()
+	for raw in [npc.get("home_id"), npc.get("village_id")]:
+		if typeof(raw) == TYPE_STRING or typeof(raw) == TYPE_STRING_NAME:
+			var s: String = String(raw)
+			if s != "" and ids.has(s):
+				return true
+	return false
+
+
+func _npc_anchor(npc: Node3D) -> Vector3:
+	if _npc_belongs_here(npc):
+		var hp: Variant = npc.get("home_position")
+		if typeof(hp) == TYPE_VECTOR3 and (hp as Vector3).x < 9000.0:
+			return hp as Vector3
+	return npc.global_position
+
+
+func _next_free_slot(hut: Node3D, npcs: Array, except_name: String) -> int:
+	var cap: int = get_hut_beds(hut)
+	var used: Array = []
+	for node in get_sleepers(hut, npcs):
+		var nm: String = String((node as Node).name)
+		if nm == except_name:
+			continue
+		used.append(int(_bed_slots.get(nm, -1)))
+	for i in range(cap):
+		if not used.has(i):
+			return i
+	return clampi(used.size(), 0, cap - 1)
+
+
+func _pick_hut_for(npc: Node3D, npcs: Array) -> Node3D:
+	var anchor: Vector3 = _npc_anchor(npc)
+	var best: Node3D = null
+	var best_d: float = INF
+	for raw in _huts:
+		if raw == null or not is_instance_valid(raw):
+			continue
+		var hut: Node3D = raw as Node3D
+		if get_sleepers(hut, npcs).size() >= get_hut_beds(hut):
+			continue
+		var d: float = Vector2(hut.global_position.x - anchor.x, hut.global_position.z - anchor.z).length()
+		if d < best_d:
+			best_d = d
+			best = hut
+	return best
+
+
 ## Сколько всего спальных мест в деревне.
 func get_total_beds() -> int:
 	if not huts_enabled:
 		return 0
-	return _huts.size() * maxi(1, hut_beds)
+	var total: int = 0
+	for hut in _huts:
+		if hut != null and is_instance_valid(hut):
+			total += get_hut_beds(hut as Node3D)
+	return total
 
 
 ## Сколько спальных мест занято жителями (кто ушёл — место освобождается).
 func get_occupied_beds() -> int:
 	var taken: int = 0
+	var npcs: Array = _npcs_list()
 	for hut in _huts:
 		if hut == null or not is_instance_valid(hut):
 			continue
-		taken += get_sleepers(hut).size()
+		taken += get_sleepers(hut, npcs).size()
 	return taken
+
+
+func _npcs_list() -> Array:
+	var result: Array = []
+	if get_tree() == null:
+		return result
+	for node in get_tree().get_nodes_in_group("npc"):
+		if node != null and is_instance_valid(node):
+			result.append(node)
+	return result
 
 
 func get_free_beds() -> int:
@@ -777,11 +1117,14 @@ func get_free_beds() -> int:
 
 
 ## Кто спит в этой хижине (только живые жители в состоянии сна).
-func get_sleepers(hut: Node3D) -> Array:
+func get_sleepers(hut: Node3D, npcs: Array = []) -> Array:
 	var result: Array = []
 	if hut == null or get_tree() == null:
 		return result
-	for node in get_tree().get_nodes_in_group("npc"):
+	var list: Array = npcs
+	if list.is_empty():
+		list = _npcs_list()
+	for node in list:
 		if node == null or not is_instance_valid(node) or not node.is_inside_tree():
 			continue
 		var npc_name: String = String(node.name)
@@ -794,30 +1137,23 @@ func get_sleepers(hut: Node3D) -> Array:
 
 
 ## Дать жителю место в хижине. Возвращает хижину или null, если мест нет.
-## Сначала ищет самую свободную хижину; если все заняты — null.
+## Сначала дом НПС (по home_id/home_position), иначе ближайший свободный дом; все заняты — null.
 func assign_bed_for(npc: Node3D) -> Node3D:
 	if npc == null or not is_instance_valid(npc):
 		return null
 	var npc_name: String = String(npc.name)
+	var npcs: Array = _npcs_list()
 	if _sleep_assign.has(npc_name):
 		var old: Node3D = _sleep_assign[npc_name]
-		if old != null and is_instance_valid(old) and get_sleepers(old).has(npc):
+		if old != null and is_instance_valid(old) and get_sleepers(old, npcs).has(npc):
 			return old
 		_sleep_assign.erase(npc_name)
-	var best: Node3D = null
-	var best_free: int = 0
-	var limit: int = maxi(1, hut_beds)
-	for hut in _huts:
-		if hut == null or not is_instance_valid(hut):
-			continue
-		var used: int = get_sleepers(hut).size()
-		var free: int = limit - used
-		if free > best_free:
-			best_free = free
-			best = hut as Node3D
+		_bed_slots.erase(npc_name)
+	var best: Node3D = _pick_hut_for(npc, npcs)
 	if best == null:
 		return null
 	_sleep_assign[npc_name] = best
+	_bed_slots[npc_name] = _next_free_slot(best, npcs, npc_name)
 	return best
 
 
@@ -825,6 +1161,7 @@ func release_bed(npc: Node3D) -> void:
 	if npc == null:
 		return
 	_sleep_assign.erase(String(npc.name))
+	_bed_slots.erase(String(npc.name))
 
 
 ## Куда идти спать этому жителю: своя хижина, иначе свободная, иначе null (спит у костра).
@@ -839,13 +1176,12 @@ func get_sleep_spot(npc: Node3D) -> Vector3:
 	to_center.y = 0.0
 	if to_center.length_squared() < 0.01:
 		to_center = Vector3.FORWARD
-	var door: Vector3 = hut.global_position + to_center.normalized() * 2.9
-	# Двое спящих стоят по разные стороны от входа.
-	var sleepers: Array = get_sleepers(hut)
-	var slot: int = sleepers.size()
-	if sleepers.has(npc):
-		slot -= 1
-	var side: Vector3 = to_center.normalized().cross(Vector3.UP) * (0.55 if slot % 2 == 0 else -0.55)
+	var dir: Vector3 = to_center.normalized()
+	var door: Vector3 = hut.global_position + dir * 2.9
+	# До четырёх спящих: своё место у входа вдоль стены.
+	var slot: int = clampi(int(_bed_slots.get(String(npc.name), 0)), 0, HUT_BEDS_MAX - 1)
+	var lateral: Array = [-1.35, -0.45, 0.45, 1.35]
+	var side: Vector3 = dir.cross(Vector3.UP) * float(lateral[slot])
 	return door + side
 
 
@@ -863,6 +1199,365 @@ func get_storage_total() -> int:
 	if storage == null:
 		return 0
 	return storage.get_total_count()
+
+
+# ---------------------------------------------------------------- Склад: лимиты по типам
+
+## Общий потолок склада: из данных (depot_capacity, по умолчанию 24).
+func get_depot_total_limit() -> int:
+	var cap: int = depot_capacity
+	if cap <= 0:
+		cap = 24
+	return cap
+
+
+## Лимит на тип предмета: еда 50 %, материалы 50 %, ценное 30 % от потолка.
+func get_depot_kind_limit(kind: String) -> int:
+	var cap: int = get_depot_total_limit()
+	match kind:
+		"food":
+			return maxi(1, int(floor(float(cap) * DEPOT_SHARE_FOOD)))
+		"valuable":
+			return maxi(1, int(floor(float(cap) * DEPOT_SHARE_VALUABLE)))
+	return maxi(1, int(floor(float(cap) * DEPOT_SHARE_MATERIALS)))
+
+
+## Тип предмета для склада: еда (поле food), ценное (валюта/украшения/самоцветы), иначе материалы.
+func get_depot_item_kind(item_id: Variant) -> String:
+	var key: String = String(item_id)
+	if _kind_cache.has(key):
+		return String(_kind_cache[key])
+	var id: StringName = StringName(key)
+	var kind: String = "materials"
+	if ItemDB != null:
+		if ItemDB.is_food(id):
+			kind = "food"
+		elif ItemDB.is_currency(id) or ItemDB.get_type(id) == "jewelry":
+			kind = "valuable"
+		elif id == &"gem" or id == &"amber":
+			kind = "valuable"
+	_kind_cache[key] = kind
+	return kind
+
+
+## Сколько предметов этого типа можно ещё положить на склад (0 — места нет).
+func get_depot_limit(item_id: Variant) -> int:
+	var kind: String = get_depot_item_kind(item_id)
+	return get_depot_kind_limit(kind)
+
+
+## Сколько занято по типу: {"food": n, "materials": n, "valuable": n}.
+func get_storage_used_by_kind(kind: String = "") -> int:
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return 0
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return 0
+	var all: Dictionary = storage.get_all()
+	var sum: int = 0
+	for raw_id in all.keys():
+		var id: StringName = raw_id as StringName
+		if kind != "" and get_depot_item_kind(id) != kind:
+			continue
+		sum += int(all[raw_id])
+	return sum
+
+
+## Сколько ещё влезет на склад данного предмета с учётом лимита типа и общего потолка.
+func get_depot_free_space(item_id: Variant) -> int:
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return 0
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return 0
+	var kind: String = get_depot_item_kind(item_id)
+	var by_type: int = get_depot_kind_limit(kind) - get_storage_used_by_kind(kind)
+	var by_total: int = get_depot_total_limit() - storage.get_total_count()
+	return clampi(mini(by_type, by_total), 0, get_depot_total_limit())
+
+
+## Положить в склад деревни, не превышая лимит типа и общий потолок. Возвращает реально добавленное.
+func add_to_storage(item_id: Variant, count: int = 1) -> int:
+	if count <= 0:
+		return 0
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return 0
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return 0
+	var id: StringName = StringName(String(item_id))
+	var before: int = storage.get_count(id)
+	storage.add_item(id, count)
+	return maxi(0, storage.get_count(id) - before)
+
+
+## Взять со склада деревни. Возвращает реально изъятое.
+func take_from_storage(item_id: Variant, count: int = 1) -> int:
+	if count <= 0:
+		return 0
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return 0
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return 0
+	var id: StringName = StringName(String(item_id))
+	var have: int = storage.get_count(id)
+	var take: int = mini(have, count)
+	if take <= 0:
+		return 0
+	storage.remove_item(id, take)
+	return take
+
+
+# ---------------------------------------------------------------- Автокрафт из склада
+
+## Включён ли автокрафт деревни (по умолчанию да; чужая деревня его не зовёт).
+func set_auto_craft_enabled(enabled: bool) -> void:
+	_auto_craft_enabled = enabled
+
+
+func is_auto_craft_enabled() -> bool:
+	return _auto_craft_enabled
+
+
+func get_auto_crafted_total() -> int:
+	return _auto_craft_total
+
+
+func _process_auto_craft(delta: float) -> void:
+	if not _auto_craft_enabled or is_in_group("foreign_village"):
+		return
+	if get_depot() == null or RecipeDB == null:
+		return
+	_auto_craft_t -= delta
+	if _auto_craft_t > 0.0:
+		return
+	_auto_craft_t = AUTO_CRAFT_INTERVAL
+	_roll_auto_craft_day()
+	if _auto_crafted_today >= AUTO_CRAFT_MAX_PER_DAY:
+		return
+	_try_auto_craft()
+
+
+func _roll_auto_craft_day() -> void:
+	var day: int = 1 if WorldClock == null else WorldClock.get_day()
+	if day != _auto_craft_day:
+		_auto_craft_day = day
+		_auto_crafted_today = 0
+
+
+## Эпоха деревни: не ниже grown_epoch и не ниже эпохи игрока.
+func _village_era_index() -> int:
+	if EpochManager == null:
+		return grown_epoch
+	return maxi(grown_epoch, EpochManager.get_current_index())
+
+
+func _auto_craft_era_open(recipe: Dictionary) -> bool:
+	if EpochManager == null:
+		return true
+	var era: String = String(recipe.get("era", "stone_age"))
+	var idx: int = EpochManager.get_epoch_index(era)
+	if idx < 0:
+		return true
+	return idx <= _village_era_index()
+
+
+## Доступные станции деревни (из _stations) плюс «руки».
+func _auto_craft_stations() -> Array[String]:
+	var ids: Array[String] = []
+	for s in get_stations():
+		if s != null and is_instance_valid(s) and s.has_method("get_station_id"):
+			var sid: String = String(s.call("get_station_id"))
+			if sid != "" and not ids.has(sid):
+				ids.append(sid)
+	if not ids.has("hand"):
+		ids.append("hand")
+	return ids
+
+
+func _try_auto_craft() -> bool:
+	for station_id in _auto_craft_stations():
+		var recipes: Array = RecipeDB.get_at_station(station_id)
+		for raw in recipes:
+			if typeof(raw) != TYPE_DICTIONARY:
+				continue
+			var recipe: Dictionary = raw as Dictionary
+			if not _auto_craft_can_make(recipe):
+				continue
+			if _auto_craft_apply(recipe):
+				return true
+	return false
+
+
+func _auto_craft_can_make(recipe: Dictionary) -> bool:
+	if bool(recipe.get("hidden", false)):
+		return false
+	if not _auto_craft_era_open(recipe):
+		return false
+	if not (recipe.get("requires_skills", {}) as Dictionary).is_empty():
+		return false
+	if not (recipe.get("requires_tool", {}) as Dictionary).is_empty():
+		return false
+	var inputs: Dictionary = recipe.get("inputs", {})
+	if inputs.is_empty():
+		return false
+	for item_id in inputs.keys():
+		if not _storage_has(item_id, int(inputs[item_id])):
+			return false
+	var out: Dictionary = recipe.get("output", {})
+	var out_item: StringName = StringName(String(out.get("item", "")))
+	var out_count: int = int(out.get("count", 0))
+	if out_item == &"" or out_count <= 0:
+		return false
+	return _auto_craft_fits(out_item, out_count, inputs)
+
+
+## Влезет ли результат, если сначала списать ингредиенты со склада.
+func _auto_craft_fits(out_item: StringName, out_count: int, inputs: Dictionary) -> bool:
+	var kind: String = get_depot_item_kind(out_item)
+	var used_kind: int = get_storage_used_by_kind(kind)
+	var used_total: int = get_storage_total()
+	for item_id in inputs.keys():
+		var n: int = int(inputs[item_id])
+		used_total -= n
+		if get_depot_item_kind(item_id) == kind:
+			used_kind -= n
+	var room_kind: int = get_depot_kind_limit(kind) - used_kind
+	var room_total: int = get_depot_total_limit() - used_total
+	return mini(room_kind, room_total) >= out_count
+
+
+func _auto_craft_apply(recipe: Dictionary) -> bool:
+	var inputs: Dictionary = recipe.get("inputs", {})
+	for item_id in inputs.keys():
+		var need: int = int(inputs[item_id])
+		if take_from_storage(item_id, need) < need:
+			return false
+	var out: Dictionary = recipe.get("output", {})
+	var out_item: StringName = StringName(String(out.get("item", "")))
+	var out_count: int = int(out.get("count", 1))
+	var added: int = add_to_storage(out_item, out_count)
+	if added < out_count:
+		for item_id in inputs.keys():
+			add_to_storage(item_id, int(inputs[item_id]))
+		return false
+	_auto_crafted_today += 1
+	_auto_craft_total += 1
+	print("Village: крафт %s x%d" % [String(out_item), added])
+	return true
+
+
+# ---------------------------------------------------------------- Снабжение: производство и потребление
+
+## Сколько жителей сейчас в деревне (группа npc племени и жители деревни).
+func _village_resident_count() -> int:
+	if get_tree() == null:
+		return 0
+	var n: int = 0
+	for node in get_tree().get_nodes_in_group("npc"):
+		if not is_instance_valid(node):
+			continue
+		if node.get("faction") == "tribe" or node.is_in_group("village_resident"):
+			n += 1
+	return n
+
+
+## Предметы-еда на складе по убыванию количества: [[count, id], ...].
+func _supply_food_stacks() -> Array:
+	var out: Array = []
+	var depot: Node3D = get_depot()
+	if depot == null or not depot.has_method("get_storage"):
+		return out
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage == null:
+		return out
+	var all: Dictionary = storage.get_all()
+	for raw_id in all.keys():
+		var id: StringName = raw_id as StringName
+		var count: int = int(all[raw_id])
+		if count <= 0 or get_depot_item_kind(id) != "food":
+			continue
+		out.append([count, id])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) > int(b[0]))
+	return out
+
+
+## Один тик в игровой день: жители едят (1 еда/житель), деревня собирает еду (2/житель)
+## и дерево (2 + эпоха), не выходя за лимиты склада и не уходя в минус.
+func _process_supply(delta: float) -> void:
+	if delta <= 0.0 and _supply_day >= 0:
+		return
+	if is_in_group("foreign_village"):
+		return
+	if get_depot() == null:
+		return
+	var day: int = 1 if WorldClock == null else WorldClock.get_day()
+	if day == _supply_day:
+		return
+	_supply_day = day
+	_supply_tick()
+
+
+func _supply_tick() -> void:
+	var residents: int = _village_resident_count()
+	var eaten: int = 0
+	var need: int = residents * SUPPLY_FOOD_PER_RESIDENT
+	for raw in _supply_food_stacks():
+		if need <= 0:
+			break
+		var pair: Array = raw
+		var take: int = mini(int(pair[0]), need)
+		if take <= 0:
+			continue
+		var got: int = take_from_storage(pair[1], take)
+		eaten += got
+		need -= got
+	var short: int = maxi(0, residents * SUPPLY_FOOD_PER_RESIDENT - eaten)
+	_supply_food_out += eaten
+	var produced: int = 0
+	if residents > 0:
+		var want_food: int = residents * SUPPLY_PRODUCE_FOOD
+		for fid in ["berry", "food", "meat", "fish_perch"]:
+			if want_food <= 0:
+				break
+			if not ItemDB.is_food(StringName(fid)):
+				continue
+			var add: int = add_to_storage(fid, want_food)
+			produced += add
+			want_food -= add
+		var want_wood: int = SUPPLY_WOOD_PER_DAY + _village_era_index() * SUPPLY_WOOD_ERA_STEP
+		var wood_added: int = add_to_storage("wood", want_wood)
+		_supply_wood_in += wood_added
+	_supply_food_in += produced
+	_supply_days += 1
+	if short > 0:
+		_supply_short_days += 1
+		print("Village: снабжение день %d — еда %d, недостача %d" % [_supply_day, produced, short])
+
+
+func get_supply_short_days() -> int:
+	return _supply_short_days
+
+
+func get_supply_food_in() -> int:
+	return _supply_food_in
+
+
+func get_supply_food_out() -> int:
+	return _supply_food_out
+
+
+func get_supply_days() -> int:
+	return _supply_days
+
+
+func get_supply_wood_in() -> int:
+	return _supply_wood_in
 
 
 # ---------------------------------------------------------------- Постройка
@@ -898,24 +1593,37 @@ func _build_depot() -> void:
 	if depot == null:
 		return
 	depot.name = "VillageDepot"
+	depot.add_to_group("village_storage")
 	add_child(depot)
 	depot.position = Vector3(depot_offset.x, Terrain.height_at(global_position.x + depot_offset.x, global_position.z + depot_offset.z) - global_position.y, depot_offset.z)
 	depot.rotation.y = deg_to_rad(20.0)
 	depot.set("display_name", "Склад деревни")
 	depot.set("capacity", depot_capacity)
-	depot.add_to_group("village_storage")
 	_depot = depot
+	var storage: InventoryComponent = depot.call("get_storage") as InventoryComponent
+	if storage != null and not (storage is DepotStorage):
+		var limited: DepotStorage = DepotStorage.new()
+		limited.name = storage.name
+		limited.capacity = storage.capacity
+		limited.host = self
+		depot.remove_child(storage)
+		storage.free()
+		depot.add_child(limited)
+		depot.set("storage", limited)
 
 
 func _build_huts() -> void:
 	_huts.clear()
 	_sleep_assign.clear()
+	_bed_slots.clear()
 	if not huts_enabled:
 		return
 	for i in range(hut_offsets.size()):
 		var offset: Vector3 = hut_offsets[i]
 		var hut: StaticBody3D = StaticBody3D.new()
 		hut.name = "Hut%d" % (i + 1)
+		hut.set_meta("beds", _beds_for_hut(i))
+		hut.set_meta("condition", HUT_CONDITION_MAX)
 		add_child(hut)
 		hut.position = Vector3(offset.x, Terrain.height_at(global_position.x + offset.x, global_position.z + offset.z) - global_position.y, offset.z)
 		hut.rotation.y = atan2(-offset.x, -offset.z)

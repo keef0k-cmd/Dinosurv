@@ -6,6 +6,8 @@ extends CanvasLayer
 
 const COLUMNS: int = 6
 const SLOT_SIZE: Vector2 = Vector2(124, 66)
+const SLOT_MIN_HEIGHT: float = 60.0
+const SlotDragButton = preload("res://modules/ui/slot_drag_button.gd")
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -76,7 +78,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(1180, 620)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(1180), UiTheme.px(620))
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -95,27 +97,27 @@ func _build_ui() -> void:
 
 	_title = Label.new()
 	_title.text = "Сундук"
-	_title.add_theme_font_size_override("font_size", 28)
+	_title.add_theme_font_size_override("font_size", UiTheme.fs(28))
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title)
 
 	var take_all: Button = Button.new()
 	take_all.text = "Взять всё"
-	take_all.custom_minimum_size = Vector2(150, 42)
+	take_all.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(42))
 	take_all.focus_mode = Control.FOCUS_NONE
 	take_all.pressed.connect(_on_take_all_pressed)
 	header.add_child(take_all)
 
 	var sort_btn: Button = Button.new()
 	sort_btn.text = "Сортировать"
-	sort_btn.custom_minimum_size = Vector2(150, 42)
+	sort_btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(42))
 	sort_btn.focus_mode = Control.FOCUS_NONE
 	sort_btn.pressed.connect(_on_sort_pressed)
 	header.add_child(sort_btn)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "Закрыть (Tab)"
-	close_btn.custom_minimum_size = Vector2(150, 42)
+	close_btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(42))
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
@@ -123,7 +125,7 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Клик по предмету — перенести в другую сторону.  Esc или Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 16)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
@@ -139,14 +141,14 @@ func _build_ui() -> void:
 	columns.add_child(left)
 
 	_chest_info = Label.new()
-	_chest_info.add_theme_font_size_override("font_size", 18)
+	_chest_info.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_chest_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_chest_info)
 
 	_left_scroll = ScrollContainer.new()
 	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_left_scroll.custom_minimum_size = Vector2(540, 440)
+	_left_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(440))
 	left.add_child(_left_scroll)
 
 	_chest_grid = GridContainer.new()
@@ -162,14 +164,14 @@ func _build_ui() -> void:
 	columns.add_child(right)
 
 	_player_info = Label.new()
-	_player_info.add_theme_font_size_override("font_size", 18)
+	_player_info.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_player_info.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_player_info)
 
 	_right_scroll = ScrollContainer.new()
 	_right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_right_scroll.custom_minimum_size = Vector2(540, 440)
+	_right_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(440))
 	right.add_child(_right_scroll)
 
 	_player_grid = GridContainer.new()
@@ -188,8 +190,8 @@ func _apply_viewport_fit() -> void:
 	if _panel == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size = Vector2(maxf(minf(1180.0, vp.x - 48.0), 240.0), maxf(minf(620.0, vp.y - 48.0), 240.0))
-	var scroll_size: Vector2 = Vector2(minf(540.0, vp.x * 0.40), minf(440.0, vp.y * 0.52))
+	_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(1180), UiTheme.px(620)))
+	var scroll_size: Vector2 = Vector2(minf(UiTheme.px(540), vp.x * 0.40), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(440)))
 	if _left_scroll != null:
 		_left_scroll.custom_minimum_size = scroll_size
 	if _right_scroll != null:
@@ -273,11 +275,20 @@ func _refresh() -> void:
 
 
 func _build_slot_button(inv: InventoryComponent, index: int, from_chest: bool) -> Button:
-	var button: Button = Button.new()
-	button.custom_minimum_size = SLOT_SIZE
+	var button: SlotDragButton = SlotDragButton.new()
+	button.custom_minimum_size = Vector2(UiTheme.px(SLOT_SIZE.x), maxf(UiTheme.px(SLOT_SIZE.y), SLOT_MIN_HEIGHT))
 	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 13)
+	button.add_theme_font_size_override("font_size", UiTheme.fs(13))
+	button.drag_payload = func() -> Variant:
+		return SlotDragButton.make_payload(inv, index)
+	button.drop_checker = func(data: Variant) -> bool:
+		return SlotDragButton.can_drop_slot(inv, index, data)
+	button.drop_handler = func(data: Variant) -> void:
+		_drop_on_slot(inv, index, data)
+	button.click_handler = func(action: String, shift: bool) -> void:
+		_on_slot_action(action, shift, index, from_chest)
 
 	var slot: Dictionary = inv.get_slot(index)
 	if slot.is_empty():
@@ -305,6 +316,47 @@ func _build_slot_button(inv: InventoryComponent, index: int, from_chest: bool) -
 	else:
 		button.pressed.connect(_on_player_slot_pressed.bind(index))
 	return button
+
+
+func _drop_on_slot(inv: InventoryComponent, index: int, data: Variant) -> void:
+	if inv == null:
+		return
+	if SlotDragButton.drop_slot(inv, index, data):
+		_request_refresh()
+
+
+func _on_slot_action(action: String, shift: bool, index: int, from_chest: bool) -> void:
+	if _player == null or _chest == null:
+		return
+	if _player.inventory == null:
+		return
+	if not _chest.has_method("get_storage"):
+		return
+	var chest_inv: InventoryComponent = _chest.call("get_storage") as InventoryComponent
+	if chest_inv == null:
+		return
+	var inv: InventoryComponent = chest_inv if from_chest else _player.inventory
+	var other: InventoryComponent = _player.inventory if from_chest else chest_inv
+	var slot: Dictionary = inv.get_slot(index)
+	if slot.is_empty():
+		return
+	var fail_text: String = "Инвентарь полон" if from_chest else "В сундуке нет места"
+	if action == "rmb":
+		if int(slot.get("count", 0)) > 1:
+			if not inv.split_transfer_to(other, index):
+				Events.action_failed.emit(fail_text)
+		elif not inv.transfer_slot_to(other, index):
+			Events.action_failed.emit(fail_text)
+	elif action == "dbl":
+		if shift:
+			if SlotDragButton.transfer_all_of_type(inv, other, slot["id"]) <= 0:
+				Events.action_failed.emit(fail_text)
+		else:
+			SlotDragButton.merge_into_slot(inv, index)
+	elif action == "shift":
+		if not inv.transfer_slot_to(other, index):
+			Events.action_failed.emit(fail_text)
+	_request_refresh()
 
 
 func _on_chest_slot_pressed(index: int) -> void:

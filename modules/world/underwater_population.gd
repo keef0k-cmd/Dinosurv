@@ -16,12 +16,17 @@ var _player: Node3D = null
 var _submerged: float = 0.0
 var _mats: Dictionary = {}
 var _seed: int = 0
+var _waters: Array[Node] = []
+var _kelp_mesh_ref: Mesh = null
+var _coral_mesh_ref: Mesh = null
+var _shell_mesh_ref: Mesh = null
+var _fish_mesh: BoxMesh = null
 
 func _enter_tree() -> void:
 	_bind_terrain()
 
 func _bind_terrain() -> void:
-	if _terrain != null:
+	if _terrain != null and is_instance_valid(_terrain):
 		return
 	_terrain = get_tree().get_first_node_in_group("terrain")
 	if _terrain == null:
@@ -41,7 +46,7 @@ func _reset_world() -> void:
 		if is_instance_valid(school):
 			school.queue_free()
 	_schools.clear()
-	if _terrain != null:
+	if _terrain != null and is_instance_valid(_terrain):
 		for coord in _terrain.loaded_coords():
 			_on_chunk_loaded(coord)
 
@@ -55,7 +60,7 @@ func _ready() -> void:
 	layer.add_child(_filter_rect)
 	_filter_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_filter_rect.visible = false
-	if _terrain == null:
+	if _terrain == null or not is_instance_valid(_terrain):
 		_bind_terrain()
 	set_process(true)
 
@@ -70,29 +75,38 @@ func _mat(key: String, color: Color, vertex_color: bool = false) -> StandardMate
 	return mat
 
 func _kelp_mesh() -> Mesh:
+	if _kelp_mesh_ref != null:
+		return _kelp_mesh_ref
 	var m := CylinderMesh.new()
 	m.top_radius = 0.06
 	m.bottom_radius = 0.03
 	m.height = 2.4
 	m.radial_segments = 5
 	m.rings = 1
+	_kelp_mesh_ref = m
 	return m
 
 func _coral_mesh() -> Mesh:
+	if _coral_mesh_ref != null:
+		return _coral_mesh_ref
 	var m := SphereMesh.new()
 	m.radius = 0.32
 	m.height = 0.6
 	m.radial_segments = 8
 	m.rings = 4
+	_coral_mesh_ref = m
 	return m
 
 func _shell_mesh() -> Mesh:
+	if _shell_mesh_ref != null:
+		return _shell_mesh_ref
 	var m := CylinderMesh.new()
 	m.top_radius = 0.18
 	m.bottom_radius = 0.24
 	m.height = 0.08
 	m.radial_segments = 8
 	m.rings = 1
+	_shell_mesh_ref = m
 	return m
 
 func _coral_color(idx: int) -> Color:
@@ -186,8 +200,10 @@ func _add_school(center: Vector3) -> void:
 	school.name = "FishSchool"
 	school.position = center
 	school.set_meta("base_y", center.y)
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(0.14, 0.12, 0.42)
+	if _fish_mesh == null:
+		_fish_mesh = BoxMesh.new()
+		_fish_mesh.size = Vector3(0.14, 0.12, 0.42)
+	var mesh: BoxMesh = _fish_mesh
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([int(center.x), int(center.z), 31])
 	var xforms: Array[Transform3D] = []
@@ -199,6 +215,9 @@ func _add_school(center: Vector3) -> void:
 	_schools.append(school)
 
 func _process(delta: float) -> void:
+	if _terrain != null and not is_instance_valid(_terrain):
+		_terrain = null
+		_bind_terrain()
 	if _terrain != null and Terrain.world_seed != _seed:
 		_reset_world()
 	var t: float = float(Time.get_ticks_msec()) * 0.001
@@ -212,9 +231,17 @@ func _process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player")
 	var target: float = 0.0
 	if _player != null:
+		if _waters.is_empty():
+			for node in get_tree().get_nodes_in_group("water"):
+				if node != null and is_instance_valid(node):
+					_waters.append(node)
 		var depth: float = 0.0
-		for node in get_tree().get_nodes_in_group("water"):
-			if node != null and is_instance_valid(node) and node.has_method("depth_at"):
+		for i in range(_waters.size() - 1, -1, -1):
+			var node: Node = _waters[i]
+			if node == null or not is_instance_valid(node):
+				_waters.remove_at(i)
+				continue
+			if node.has_method("depth_at"):
 				depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
 		target = clampf(depth / 5.0, 0.0, 1.0)
 	_submerged = move_toward(_submerged, target, delta * 1.6)

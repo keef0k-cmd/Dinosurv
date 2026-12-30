@@ -39,13 +39,31 @@ var warmth: float = 85.0
 
 var _dead: bool = false
 var _accum: float = 0.0
+var _last_health: float = NAN
+var _last_hunger: float = NAN
+var _last_thirst: float = NAN
+var _last_warmth: float = NAN
+var _last_max_health: float = NAN
+var _last_max_hunger: float = NAN
+var _last_max_thirst: float = NAN
+var _last_max_warmth: float = NAN
+var _has_modifiers: bool = false
+var _fx: Node = null
+var _fx_ms: int = -100000
 
 
 func _ready() -> void:
+	var parent_actor: Node = get_parent()
+	if parent_actor != null:
+		_has_modifiers = parent_actor.has_method("get_modifier_total")
+		var fx: Variant = parent_actor.get("effects")
+		if fx != null and is_instance_valid(fx) and fx.has_method("get_hunger_drain_multiplier"):
+			_fx = fx as Node
+			_fx_ms = Time.get_ticks_msec()
 	health = start_health
 	hunger = start_hunger
 	thirst = max_thirst
-	warmth = start_warmth
+	warmth = max_warmth
 	_emit_all()
 
 
@@ -63,26 +81,24 @@ func _process(delta: float) -> void:
 func _simulate(dt: float) -> void:
 	var hunger_mult: float = 1.0
 	var parent_actor: Node = get_parent()
-	if parent_actor != null and parent_actor.has_method("get_modifier_total"):
+	if _has_modifiers and parent_actor != null:
 		hunger_mult = clampf(
 			1.0 - float(parent_actor.get_modifier_total("hunger_rate_reduction")),
 			0.3, 1.0
 		)
-	if parent_actor != null:
-		var fx: Variant = parent_actor.get("effects")
-		if fx != null and is_instance_valid(fx) and fx.has_method("get_hunger_drain_multiplier"):
-			hunger_mult *= float(fx.call("get_hunger_drain_multiplier"))
+	if (_fx == null or not is_instance_valid(_fx)) and Time.get_ticks_msec() - _fx_ms > 1000:
+		_resolve_fx(parent_actor)
+	if _fx != null and is_instance_valid(_fx):
+		hunger_mult *= float(_fx.call("get_hunger_drain_multiplier"))
 
 	hunger = clampf(hunger - hunger_drain_per_second * hunger_mult * dt, 0.0, max_hunger)
-	thirst = max_thirst
-
-	if _is_near_heat_source():
-		warmth = clampf(warmth + campfire_warmth_gain * dt, 0.0, max_warmth)
-	else:
-		warmth = clampf(warmth - warmth_drain_per_second * dt, 0.0, max_warmth)
+	if thirst != max_thirst:
+		thirst = max_thirst
+	if warmth != max_warmth:
+		warmth = max_warmth
 
 	var empty_count: int = 0
-	if warmth <= 0.0:
+	if hunger <= 0.0:
 		empty_count += 1
 
 	if empty_count > 0:
@@ -97,31 +113,13 @@ func _simulate(dt: float) -> void:
 		_die()
 
 
-## Тепло: горящий костёр или шалаш рядом.
-func _is_near_heat_source() -> bool:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return false
-	var self_pos: Vector3 = (get_parent() as Node3D).global_position
-	for node in tree.get_nodes_in_group("campfire"):
-		if not is_instance_valid(node):
-			continue
-		if not node.has_method("is_lit") or not node.is_lit():
-			continue
-		var radius: float = 6.0
-		if node.has_method("get_heat_radius"):
-			radius = float(node.get_heat_radius())
-		if self_pos.distance_to(node.global_position) <= radius:
-			return true
-	for node in tree.get_nodes_in_group("shelter"):
-		if not is_instance_valid(node):
-			continue
-		var shelter_radius: float = 4.0
-		if node.has_method("get_heat_radius"):
-			shelter_radius = float(node.get_heat_radius())
-		if self_pos.distance_to(node.global_position) <= shelter_radius:
-			return true
-	return false
+func _resolve_fx(parent_actor: Node) -> void:
+	_fx_ms = Time.get_ticks_msec()
+	if parent_actor == null:
+		return
+	var fx: Variant = parent_actor.get("effects")
+	if fx != null and is_instance_valid(fx) and fx.has_method("get_hunger_drain_multiplier"):
+		_fx = fx as Node
 
 
 func eat(hunger_gain: float, thirst_gain: float = 0.0, health_gain: float = 0.0) -> void:
@@ -168,16 +166,35 @@ func _die() -> void:
 	Events.died.emit()
 
 
+func revive(new_health: float, new_hunger: float) -> void:
+	_dead = false
+	health = clampf(new_health, 1.0, max_health)
+	hunger = clampf(new_hunger, 0.0, max_hunger)
+	_emit_all()
+
+
 func respawn() -> void:
 	_dead = false
 	health = max_health * 0.5
 	hunger = max_hunger * 0.5
 	thirst = max_thirst
-	warmth = max_warmth * 0.6
+	warmth = max_warmth
 	_emit_all()
 
 
 func _emit_all() -> void:
+	var same: bool = is_equal_approx(health, _last_health) and is_equal_approx(hunger, _last_hunger) and is_equal_approx(thirst, _last_thirst) and is_equal_approx(warmth, _last_warmth)
+	var same_max: bool = is_equal_approx(max_health, _last_max_health) and is_equal_approx(max_hunger, _last_max_hunger) and is_equal_approx(max_thirst, _last_max_thirst) and is_equal_approx(max_warmth, _last_max_warmth)
+	if same and same_max:
+		return
+	_last_health = health
+	_last_hunger = hunger
+	_last_thirst = thirst
+	_last_warmth = warmth
+	_last_max_health = max_health
+	_last_max_hunger = max_hunger
+	_last_max_thirst = max_thirst
+	_last_max_warmth = max_warmth
 	changed.emit()
 	Events.health_changed.emit(health, max_health)
 	Events.needs_changed.emit(hunger, thirst, warmth)
@@ -191,5 +208,5 @@ func load_save_data(data: Dictionary) -> void:
 	health = float(data.get("health", health))
 	hunger = float(data.get("hunger", hunger))
 	thirst = max_thirst
-	warmth = float(data.get("warmth", warmth))
+	warmth = max_warmth
 	_emit_all()

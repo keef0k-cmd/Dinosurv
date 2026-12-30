@@ -31,6 +31,29 @@ const DRY_CELLS: int = 16
 const DRY_STEP: float = CHUNK_SIZE / float(DRY_CELLS)
 const CHUNK_MARGIN: float = 0.5
 const SPAWN_BUDGET_US: int = 9000
+const MAX_OBJECTS: int = 2600
+const SUMMARY_INTERVAL_US: int = 5000000
+const ZONES_REFRESH_MS: int = 1000
+const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
+## Отдельные лимиты групп (Q64 MAX_TOTAL_NPCS, Q63 MAX_VILLAGES_TOTAL).
+const MAX_NPC_OBJECTS: int = POPULATION_DATA.MAX_TOTAL_NPCS
+const MAX_VILLAGE_OBJECTS: int = POPULATION_DATA.MAX_VILLAGES_TOTAL
+## Плотность «настоящих» пучков травы по биому: доля от плотности леса/луга.
+## Реки и вода не входят вовсе; песок/снег/камень — редкие низкие пучки.
+const GRASS_BIOME_DENSITY: Dictionary = {
+	"forest": 1.0,
+	"grass": 1.0,
+	"dirt": 0.7,
+	"stone": 0.3,
+	"sand": 0.25,
+	"snow": 0.15,
+}
+## Цветы в сухих биомах: открытый луг и лес, немного на грунте.
+const FLOWER_BIOME_DENSITY: Dictionary = {
+	"forest": 1.0,
+	"grass": 1.0,
+	"dirt": 0.5,
+}
 
 ## Простая сетка-«корзина» для быстрой проверки расстояний между объектами.
 class _Grid:
@@ -126,11 +149,30 @@ var _spawn_queue: Array[Vector2i] = []
 var _spawn_active: Dictionary = {}
 var _spawn_job: Dictionary = {}
 var _announce_pending: bool = false
+var _spawned_total: int = 0
+var _spawned_npc: int = 0
+var _spawned_village: int = 0
+var _spawned_decor: int = 0
+var _over_limit_count: int = 0
+var _summary_total: int = 0
+var _summary_over: int = 0
+var _scene_cache: Dictionary = {}
+var _flora_cache: Dictionary = {}
+var _clear_zones_usec: int = 0
+var _sum_prepare_us: int = 0
+var _sum_place_us: int = 0
+var _budget_over: int = 0
+var _chunks_spawned: int = 0
+var _summary_usec: int = 0
+var _pop_data: RefCounted = null
+var _pop_logged: bool = false
+var _suppress_after_respawn: bool = false
 
 
 func _ready() -> void:
 	add_to_group("saveable")
-	_clear_zones = _collect_clear_zones()
+	_refresh_clear_zones(true)
+	_refresh_population_log()
 	_seed_seen = _seed_value()
 	var terrain_node: Node = get_tree().get_first_node_in_group("terrain")
 	if terrain_node != null:
@@ -156,6 +198,8 @@ func _process(_delta: float) -> void:
 				_announce_loaded()
 			return
 	var t0: int = Time.get_ticks_usec()
+	_refresh_clear_zones(false)
+	_refresh_population_log()
 	while true:
 		if _spawn_job.is_empty():
 			if _spawn_queue.is_empty():
@@ -164,18 +208,30 @@ func _process(_delta: float) -> void:
 			if _loaded_chunks.has(coord):
 				_spawn_active.erase(coord)
 				continue
+			var tp: int = Time.get_ticks_usec()
 			_spawn_job = _spawn_prepare(coord, self)
+			_sum_prepare_us += Time.get_ticks_usec() - tp
 			if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
 				break
+		var tq: int = Time.get_ticks_usec()
 		_spawn_place(_spawn_job)
+		_sum_place_us += Time.get_ticks_usec() - tq
 		if int(_spawn_job["index"]) >= (_spawn_job["pts"] as Array).size():
 			var done: Vector2i = _spawn_job["coord"] as Vector2i
 			_loaded_chunks[done] = _spawn_job["nodes"]
+			_chunks_spawned += 1
 			_spawn_active.erase(done)
 			_spawn_job = {}
 		if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
 			break
+	var elapsed: int = Time.get_ticks_usec() - t0
+	if elapsed >= SPAWN_BUDGET_US:
+		_budget_over += 1
+	_log_summary(false)
 	if _spawn_job.is_empty() and _spawn_queue.is_empty():
+		if _suppress_after_respawn:
+			_suppress_after_respawn = false
+			_suppress_capture = false
 		_announce_pending = true
 
 
@@ -183,6 +239,7 @@ func _spawn_cancel() -> void:
 	if _spawn_job.is_empty():
 		return
 	for raw in (_spawn_job["nodes"] as Array):
+		_release_budget_node(raw)
 		if raw != null and is_instance_valid(raw):
 			var node: Node = raw as Node
 			if node.get_parent() != null:
@@ -199,6 +256,43 @@ func _announce_loaded() -> void:
 	print("WorldSpawner: объектов в загруженных чанках: %d, чанков: %d" % [
 		get_spawned_count(), _loaded_chunks.size()
 	])
+	_log_summary(true)
+
+
+func _log_summary(force: bool) -> void:
+	if _chunks_spawned <= 0:
+		return
+	var now: int = Time.get_ticks_usec()
+	if not force and now - _summary_usec < SUMMARY_INTERVAL_US:
+		return
+	if not force and _spawned_total == _summary_total and _over_limit_count == _summary_over:
+		return
+	_summary_usec = now
+	_summary_total = _spawned_total
+	_summary_over = _over_limit_count
+	print("WorldSpawner: сводка — чанков %d, объектов %d/%d (нпс %d, деревень %d, декор %d), отказов по лимиту %d, prepare %d us, place %d us, превышений бюджета %d" % [
+		_loaded_chunks.size(), _spawned_total, MAX_OBJECTS, _spawned_npc, _spawned_village, _spawned_decor, _over_limit_count,
+		_sum_prepare_us, _sum_place_us, _budget_over
+	])
+
+
+func _refresh_clear_zones(force: bool) -> void:
+	var now_ms: int = Time.get_ticks_msec()
+	if not force and _clear_zones_usec > 0 and now_ms - _clear_zones_usec < ZONES_REFRESH_MS:
+		return
+	_clear_zones_usec = now_ms
+	_clear_zones = _collect_clear_zones()
+
+
+func _refresh_population_log() -> void:
+	if _pop_logged:
+		return
+	_pop_logged = true
+	if _pop_data == null:
+		_pop_data = POPULATION_DATA.new()
+	if _pop_data == null:
+		return
+	print("WorldSpawner: население — %s" % String(_pop_data.call("describe")))
 
 
 func _exit_tree() -> void:
@@ -213,6 +307,22 @@ func _exit_tree() -> void:
 	_announce_pending = false
 	_seed_seen = 0
 	_suppress_capture = false
+	_suppress_after_respawn = false
+	_spawned_total = 0
+	_spawned_npc = 0
+	_spawned_village = 0
+	_spawned_decor = 0
+	_over_limit_count = 0
+	_scene_cache.clear()
+	_flora_cache.clear()
+	_clear_zones_usec = 0
+	_sum_prepare_us = 0
+	_sum_place_us = 0
+	_budget_over = 0
+	_chunks_spawned = 0
+	_summary_usec = 0
+	_summary_total = 0
+	_summary_over = 0
 	set_process(false)
 
 
@@ -304,13 +414,19 @@ func _dry_cells(coord: Vector2i) -> PackedInt32Array:
 func spawn_chunk(coord: Vector2i, parent: Node = null) -> void:
 	if _loaded_chunks.has(coord):
 		return
+	var tp: int = Time.get_ticks_usec()
 	var job: Dictionary = _spawn_prepare(coord, parent)
+	_sum_prepare_us += Time.get_ticks_usec() - tp
+	var tq: int = Time.get_ticks_usec()
 	_spawn_place_all(job)
+	_sum_place_us += Time.get_ticks_usec() - tq
 	_loaded_chunks[coord] = job["nodes"]
+	_chunks_spawned += 1
+	_log_summary(false)
 
 
 func _spawn_prepare(coord: Vector2i, parent: Node = null) -> Dictionary:
-	_clear_zones = _collect_clear_zones()
+	_refresh_clear_zones(false)
 	var seed_value: int = _seed_value()
 	if _seed_seen != seed_value:
 		_seed_seen = seed_value
@@ -331,9 +447,9 @@ func _spawn_prepare(coord: Vector2i, parent: Node = null) -> Dictionary:
 		_collect_group(_chunk_rng(coord, 6), GATHER_SCENE, "Flint", flint_count, 2.4, &"flint", null, pts, coord, start_chunk, dry_cells, dry)
 		_collect_group(_chunk_rng(coord, 7), GATHER_SCENE, "Vine", vine_count, 2.0, &"vine", null, pts, coord, start_chunk, dry_cells, dry)
 		_collect_group(_chunk_rng(coord, 8), GATHER_SCENE, "Herb", herb_count, 1.6, &"herb", null, pts, coord, start_chunk, dry_cells, dry)
-		_collect_group(_chunk_rng(coord, 10), GATHER_SCENE, "Grass", int(undergrowth_count * 0.5), 0.8, &"vine", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "grass")
+		_collect_group(_chunk_rng(coord, 10), GATHER_SCENE, "Grass", int(undergrowth_count * 0.9), 0.55, &"vine", null, pts, coord, start_chunk, dry_cells, dry, GRASS_BIOME_DENSITY.keys(), "grass", GRASS_BIOME_DENSITY)
 		_collect_group(_chunk_rng(coord, 12), GATHER_SCENE, "Bush", bush_count, 1.5, &"berry", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "bush")
-		_collect_group(_chunk_rng(coord, 13), GATHER_SCENE, "Flower", flower_count, 1.5, &"herb", null, pts, coord, start_chunk, dry_cells, dry, ["forest", "grass"], "flower")
+		_collect_group(_chunk_rng(coord, 13), GATHER_SCENE, "Flower", flower_count, 1.5, &"herb", null, pts, coord, start_chunk, dry_cells, dry, FLOWER_BIOME_DENSITY.keys(), "flower", FLOWER_BIOME_DENSITY)
 	_collect_starter(pts, coord)
 
 	var place_rng: RandomNumberGenerator = _chunk_rng(coord, 9)
@@ -370,7 +486,7 @@ func _spawn_place(job: Dictionary) -> void:
 		String(info["scene"]), String(info["prefix"]), coord, pid,
 		info["pos"] as Vector3, info["res"] as StringName,
 		job["rng"] as RandomNumberGenerator, job["host"] as Node,
-		String(info.get("flora", ""))
+		String(info.get("flora", "")), String(info.get("flora_biome", ""))
 	)
 	if node == null:
 		return
@@ -401,6 +517,8 @@ func despawn_chunk(coord: Vector2i) -> void:
 	var key: String = _chunk_key(coord)
 	var table: Dictionary = {}
 	var arr: Array = _loaded_chunks[coord] as Array
+	for raw in arr:
+		_release_budget_node(raw)
 	for raw in arr:
 		if raw == null or not is_instance_valid(raw):
 			continue
@@ -515,7 +633,8 @@ func _collect_group(
 	dry_cells: PackedInt32Array,
 	dry: float,
 	biomes: Array = [],
-	flora_prefix: String = ""
+	flora_prefix: String = "",
+	biome_density: Dictionary = {}
 ) -> void:
 	if count <= 0 or dry <= 0.0:
 		return
@@ -533,7 +652,10 @@ func _collect_group(
 		var pos: Vector3 = _chunk_point(rng, coord, start_chunk, dry_cells)
 		if pos == Vector3.ZERO:
 			continue
-		if not biomes.is_empty() and not (Terrain.biome_at_height(pos.x, pos.z, pos.y) in biomes):
+		var b: String = Terrain.biome_at_height(pos.x, pos.z, pos.y)
+		if not biomes.is_empty() and not (b in biomes):
+			continue
+		if _is_low_flora_biome(biome_density, b, rng):
 			continue
 		if _is_in_clear_zone(pos):
 			continue
@@ -541,7 +663,7 @@ func _collect_group(
 			continue
 		own_grid.add(pos)
 		placed_count += 1
-		pts.append({"scene": scene_path, "prefix": prefix, "pos": pos, "res": resource_id, "flora": flora_prefix})
+		pts.append({"scene": scene_path, "prefix": prefix, "pos": pos, "res": resource_id, "flora": flora_prefix, "flora_biome": b})
 
 
 ## Стартовая группа: кольцо вокруг spawn_center (своё зерно world_seed + 7).
@@ -615,11 +737,19 @@ func _place_node(
 	resource_id: StringName,
 	rng: RandomNumberGenerator,
 	parent: Node,
-	flora_prefix: String = ""
+	flora_prefix: String = "",
+	flora_biome: String = ""
 ) -> Node3D:
-	if not ResourceLoader.exists(scene_path):
+	var grp: int = _spawn_group_of(prefix)
+	if _spawned_total >= MAX_OBJECTS or _group_count(grp) >= _group_limit(grp):
+		_over_limit_count += 1
 		return null
-	var packed: PackedScene = load(scene_path) as PackedScene
+	if not _scene_cache.has(scene_path):
+		var loaded_scene: PackedScene = null
+		if ResourceLoader.exists(scene_path):
+			loaded_scene = load(scene_path) as PackedScene
+		_scene_cache[scene_path] = loaded_scene
+	var packed: PackedScene = _scene_cache[scene_path] as PackedScene
 	if packed == null:
 		return null
 	var node: Node3D = packed.instantiate() as Node3D
@@ -634,7 +764,11 @@ func _place_node(
 	if resource_id != &"" and node.get("resource_id") != null:
 		node.set("resource_id", resource_id)
 	if flora_prefix != "" and node.get("flora_key") != null:
-		var keys: Array = FloraModels.by_category(flora_prefix)
+		var biome: String = flora_biome
+		if biome == "":
+			biome = Terrain.biome_at_height(pos.x, pos.z, pos.y)
+		node.set("flora_biome", biome)
+		var keys: Array = _flora_keys(flora_prefix, biome)
 		if not keys.is_empty():
 			node.set("flora_key", String(keys[rng.randi_range(0, keys.size() - 1)]))
 		node.set("soft", true)
@@ -653,9 +787,7 @@ func _place_node(
 	node.set_meta("origin_generated", true)
 	node.set_meta("origin_point_id", point_id)
 	node.set_meta("origin_chunk", [coord.x, coord.y])
-	node.position = pos
-	parent.add_child(node)
-	node.global_position = pos
+	node.set_meta("origin_budget_group", grp)
 	node.rotation.y = rng.randf() * TAU
 	# Деревья и валуны чуть разного размера — континент выглядит живее.
 	# Масштаб только равномерный (s, s, s): Jolt Physics не принимает сплюснутые тела.
@@ -672,7 +804,118 @@ func _place_node(
 			node.apply_scale(s2)
 		else:
 			node.scale = Vector3(s2, s2, s2)
+	node.position = pos
+	parent.add_child(node)
+	_spawned_total += 1
+	if grp == 1:
+		_spawned_npc += 1
+	elif grp == 2:
+		_spawned_village += 1
+	else:
+		_spawned_decor += 1
 	return node
+
+
+## Группа бюджета по префиксу спавнера: 1 — НПС (Npc*), 2 — деревня (Village*), 0 — декор.
+func _spawn_group_of(prefix: String) -> int:
+	if prefix.begins_with("Npc"):
+		return 1
+	if prefix.begins_with("Village"):
+		return 2
+	return 0
+
+
+func _group_count(grp: int) -> int:
+	if grp == 1:
+		return _spawned_npc
+	if grp == 2:
+		return _spawned_village
+	return _spawned_decor
+
+
+func _group_limit(grp: int) -> int:
+	if grp == 1:
+		return MAX_NPC_OBJECTS
+	if grp == 2:
+		return MAX_VILLAGE_OBJECTS
+	return MAX_OBJECTS
+
+
+## Снимает объект с учёта бюджета при выгрузке/отмене спавна.
+func _release_budget_node(raw: Variant) -> void:
+	if _spawned_total <= 0:
+		return
+	_spawned_total -= 1
+	var grp: int = 0
+	if raw != null and is_instance_valid(raw) and (raw as Node).has_meta("origin_budget_group"):
+		grp = int((raw as Node).get_meta("origin_budget_group"))
+	if grp == 1 and _spawned_npc > 0:
+		_spawned_npc -= 1
+	elif grp == 2 and _spawned_village > 0:
+		_spawned_village -= 1
+	elif grp == 0 and _spawned_decor > 0:
+		_spawned_decor -= 1
+
+
+## Ключи флоры категории по биому точки: модели с этим биомом в данных.
+## Если таких нет (луг, грунт, камень, песок, снег) — модели, у которых
+## в данных только трава/грунт: это низкие пучки. Кусты — как раньше.
+func _flora_keys(category: String, biome: String) -> Array:
+	var cache_key: String = "%s|%s" % [category, biome]
+	if _flora_cache.has(cache_key):
+		return _flora_cache[cache_key] as Array
+	var result: Array = _flora_keys_uncached(category, biome)
+	_flora_cache[cache_key] = result
+	return result
+
+
+func _flora_keys_uncached(category: String, biome: String) -> Array:
+	if category == "bush" or category == "flower":
+		return FloraModels.by_category(category)
+	var out: Array = []
+	for key in FloraModels.for_biome(biome):
+		var rec: Variant = FloraModels.get_model(key)
+		if rec is Dictionary and String((rec as Dictionary).get("category", "")) == category:
+			out.append(key)
+	if out.is_empty() and not _is_full_grass_biome(biome):
+		for key in FloraModels.by_category(category):
+			if _flora_is_low_grass(key):
+				out.append(key)
+	if out.is_empty():
+		return FloraModels.by_category(category)
+	return out
+
+
+## Биом с полным набором травы из данных (высокие и низкие пучки).
+func _is_full_grass_biome(biome: String) -> bool:
+	return biome == "forest" or biome == "grass"
+
+
+## Низкий пучок: в данных модели биомы только трава и грунт.
+func _flora_is_low_grass(key: String) -> bool:
+	var rec: Variant = FloraModels.get_model(key)
+	if not (rec is Dictionary):
+		return false
+	var biomes: Array = (rec as Dictionary).get("biomes", [])
+	if biomes.is_empty():
+		return false
+	for b in biomes:
+		if String(b) != "grass":
+			return false
+	return true
+
+
+## Множитель плотности группы для биома по таблице; нет в таблице — 0.
+func _biome_density(table: Dictionary, biome: String) -> float:
+	return float(table.get(biome, 0.0))
+
+
+## Биом с пониженной плотностью группы (песок, снег, камень, грунт):
+## точка принимается с вероятностью, равной множителю таблицы.
+func _is_low_flora_biome(table: Dictionary, biome: String, rng: RandomNumberGenerator) -> bool:
+	if table.is_empty():
+		return false
+	return rng.randf() > _biome_density(table, biome)
 
 
 ## Собирает «пятна», которые нельзя занимать ресурсами: жители и постройки
@@ -787,12 +1030,7 @@ func _forest_center(rng: RandomNumberGenerator, coord: Vector2i, start_chunk: bo
 
 ## Сколько объектов сейчас в загруженных чанках — для проверки и отладки.
 func get_spawned_count() -> int:
-	var total: int = 0
-	for raw_key in _loaded_chunks.keys():
-		for raw in (_loaded_chunks[raw_key] as Array):
-			if raw != null and is_instance_valid(raw):
-				total += 1
-	return total
+	return _spawned_total
 
 
 func get_save_data() -> Dictionary:
@@ -839,7 +1077,7 @@ func load_save_data(data: Dictionary) -> void:
 	_seed_seen = _seed_value()
 	_overrides = new_overrides.duplicate(true)
 	_respawn_loaded()
-	_suppress_capture = false
+	_suppress_capture = false if _spawn_queue.is_empty() and _spawn_job.is_empty() else _suppress_capture
 
 
 ## Удаляет узлы загруженных чанков и строит их заново с тем же зерном.
@@ -859,5 +1097,14 @@ func _respawn_loaded() -> void:
 					node.get_parent().remove_child(node)
 				node.queue_free()
 		_loaded_chunks.erase(coord)
+	_spawned_total = 0
+	_spawned_npc = 0
+	_spawned_village = 0
+	_spawned_decor = 0
+	_announced = false
 	for raw_coord in coords:
-		spawn_chunk(raw_coord as Vector2i, self)
+		var c: Vector2i = raw_coord as Vector2i
+		_spawn_active[c] = true
+		_spawn_queue.append(c)
+	_suppress_after_respawn = not _spawn_queue.is_empty() and _suppress_capture
+	set_process(not _spawn_queue.is_empty())

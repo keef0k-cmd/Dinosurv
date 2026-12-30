@@ -25,12 +25,14 @@ const ACTION_LABELS: Array = [
 ]
 
 const OTHER_GROUPS: Array[String] = [
-	"pause_menu", "storage_panel", "crafting_menu", "skills_panel",
-	"quest_panel", "dialog_panel", "trade_panel", "main_menu",
+	"inventory_panel", "storage_panel", "crafting_menu", "skills_panel",
+	"pause_menu", "quest_panel", "dialog_panel", "trade_panel", "main_menu",
+	"map_panel",
 ]
 
 var _root: Control = null
 var _panel: PanelContainer = null
+var _scroll: ScrollContainer = null
 var _lines_label: Label = null
 var _open: bool = false
 
@@ -41,6 +43,17 @@ func _ready() -> void:
 	visible = false
 	_build_ui()
 	UiTheme.apply_window(_root)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null or _scroll == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size.x = maxf(UiTheme.fit_rect(vp, Vector2(UiTheme.px(620), 0.0)).x, 240.0)
+	_scroll.custom_minimum_size = Vector2(minf(UiTheme.px(420), _panel.custom_minimum_size.x - 2.0 * UiTheme.px(24)), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(480)))
 
 
 static func key_text(action: StringName) -> String:
@@ -106,7 +119,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(620, 0)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(620), 0)
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -122,23 +135,23 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "Управление"
-	title.add_theme_font_size_override("font_size", 24)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(24))
 	vbox.add_child(title)
 
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(420, 480)
-	vbox.add_child(scroll)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(UiTheme.px(420), UiTheme.px(480))
+	vbox.add_child(_scroll)
 
 	_lines_label = Label.new()
 	_lines_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lines_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_lines_label.add_theme_font_size_override("font_size", 16)
-	scroll.add_child(_lines_label)
+	_lines_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
+	_scroll.add_child(_lines_label)
 
 	var footer: Label = Label.new()
 	footer.text = "F1 / Esc — закрыть"
-	footer.add_theme_font_size_override("font_size", 12)
+	footer.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	footer.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(footer)
 

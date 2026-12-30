@@ -6,6 +6,7 @@ const BuildData := preload("res://data/build/build_data.gd")
 const BuildGridScript := preload("res://modules/build/build_grid.gd")
 const REPAIR_STEP: float = 0.25
 
+var edge_pos: Vector3 = Vector3.INF
 var piece_id: StringName = &""
 var cell: Vector2i = Vector2i.ZERO
 var rot_steps: int = 0
@@ -23,6 +24,8 @@ var _base_color: Color = Color.WHITE
 var _door_pivot: Node3D = null
 var _door_shape: CollisionShape3D = null
 var _door_tween: Tween = null
+var _cost_cache: Dictionary = {}
+var _cost_hp: float = -1.0
 
 
 func setup(id: StringName, cell_pos: Vector2i, steps: int) -> void:
@@ -38,7 +41,11 @@ func _ready() -> void:
 	hp = float(element.get("hp", 0.0))
 	max_hp = hp
 	var footprint: Vector2i = element.get("footprint", Vector2i.ONE)
-	sockets = BuildGridScript.sockets_of(footprint, cell, rot_steps, String(element.get("socket", "")))
+	var socket_kind: String = String(element.get("socket", ""))
+	if String(element.get("attach", "")) == "edge" and edge_pos.is_finite():
+		sockets = BuildGridScript.edge_sockets_of(footprint, rot_steps, edge_pos)
+	else:
+		sockets = BuildGridScript.sockets_of(footprint, cell, rot_steps, socket_kind)
 	var color: Color = element.get("color", Color(0.6, 0.5, 0.4, 1.0))
 	_base_color = color
 	_mat = StandardMaterial3D.new()
@@ -105,7 +112,11 @@ func interact(actor: Node = null) -> void:
 
 
 func _repair_cost() -> Dictionary:
+	if is_equal_approx(hp, _cost_hp):
+		return _cost_cache
 	var need: Dictionary = {}
+	_cost_hp = hp
+	_cost_cache = need
 	if max_hp <= 0.0:
 		return need
 	var heal: float = minf(max_hp * REPAIR_STEP, max_hp - hp)
@@ -118,6 +129,7 @@ func _repair_cost() -> Dictionary:
 		var count: int = int(ceil(float(cost[raw_id]) * frac))
 		if count > 0:
 			need[raw_id] = count
+	_cost_cache = need
 	return need
 
 
@@ -222,6 +234,26 @@ func _break() -> void:
 	queue_free()
 
 
+func _stair_parts() -> Array:
+	var parts: Array = []
+	var step_base: float = _base_size.y * 0.5
+	for i in 5:
+		var step_y: float = -1.25 + 0.25 + 0.5 * float(i) + step_base
+		var step_z: float = -2.0 + 0.4 + 0.8 * float(i)
+		parts.append({"size": Vector3(2.0, 0.5, 0.8), "pos": Vector3(0.0, step_y, step_z)})
+	return parts
+
+
+func _wall_parts() -> Array:
+	var post_y: float = _base_size.y * 0.5
+	var post: Vector3 = Vector3(0.4, 2.5, 0.3)
+	return [
+		{"size": post, "pos": Vector3(1.8, post_y, 0.0)},
+		{"size": post, "pos": Vector3(-1.8, post_y, 0.0)},
+		{"size": Vector3(4.0, 0.4, 0.3), "pos": Vector3(0.0, 1.05 + post_y, 0.0)},
+	]
+
+
 func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 	match id:
 		&"foundation":
@@ -236,11 +268,8 @@ func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(off, 0.2 + base_y, 0.0))
 			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(-off, 0.2 + base_y, 0.0))
 		&"door_wall", &"plank_door_wall", &"brick_door_wall":
-			var post_y: float = _base_size.y * 0.5
-			var post: Vector3 = Vector3(0.4, 2.5, 0.3)
-			_add_part(mat, post, Vector3(1.8, post_y, 0.0))
-			_add_part(mat, post, Vector3(-1.8, post_y, 0.0))
-			_add_part(mat, Vector3(4.0, 0.4, 0.3), Vector3(0.0, 1.05 + post_y, 0.0))
+			for p in _wall_parts():
+				_add_part(mat, p["size"], p["pos"])
 		&"door":
 			_add_part(mat, Vector3(0.08, 2.2, 0.15), Vector3(0.46, 1.1, 0.0))
 			_add_part(mat, Vector3(0.08, 2.2, 0.15), Vector3(-0.46, 1.1, 0.0))
@@ -255,11 +284,8 @@ func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 				_add_part_to(_door_pivot, mat, Vector3(0.86, 0.12, 0.1), Vector3(0.46, plank_y, 0.06))
 			_add_part_to(_door_pivot, mat, Vector3(0.06, 0.24, 0.08), Vector3(0.84, 1.0, 0.07))
 		&"stairs":
-			var step_base: float = _base_size.y * 0.5
-			for i in 5:
-				var step_y: float = -1.25 + 0.25 + 0.5 * float(i) + step_base
-				var step_z: float = -2.0 + 0.4 + 0.8 * float(i)
-				_add_part(mat, Vector3(2.0, 0.5, 0.8), Vector3(0.0, step_y, step_z))
+			for p in _stair_parts():
+				_add_part(mat, p["size"], p["pos"])
 		&"roof":
 			var slope_half: float = (0.2 * cos(PI / 6.0) + 2.2 * sin(PI / 6.0)) * 0.5
 			var slope: Vector3 = Vector3(4.0, 0.2, 2.2)
@@ -273,16 +299,9 @@ func _build_collision(id: StringName) -> void:
 	var parts: Array = []
 	match id:
 		&"door_wall", &"plank_door_wall", &"brick_door_wall":
-			var post_y: float = _base_size.y * 0.5
-			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(1.8, post_y, 0.0)})
-			parts.append({"size": Vector3(0.4, 2.5, 0.3), "pos": Vector3(-1.8, post_y, 0.0)})
-			parts.append({"size": Vector3(4.0, 0.4, 0.3), "pos": Vector3(0.0, 1.05 + post_y, 0.0)})
+			parts = _wall_parts()
 		&"stairs":
-			var step_base_c: float = _base_size.y * 0.5
-			for i in 5:
-				var step_y_c: float = -1.25 + 0.25 + 0.5 * float(i) + step_base_c
-				var step_z_c: float = -2.0 + 0.4 + 0.8 * float(i)
-				parts.append({"size": Vector3(2.0, 0.5, 0.8), "pos": Vector3(0.0, step_y_c, step_z_c)})
+			parts = _stair_parts()
 		&"door":
 			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(0.46, 1.1, 0.0)})
 			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(-0.46, 1.1, 0.0)})
@@ -325,10 +344,15 @@ func _add_part_to(parent: Node3D, mat: StandardMaterial3D, size: Vector3, pos: V
 
 
 func _rotate_local(pos: Vector3, steps: int) -> Vector3:
-	var result: Vector3 = pos
-	for i in posmod(steps, 4):
-		result = Vector3(result.z, result.y, -result.x)
-	return result
+	var r: Vector3 = pos
+	match posmod(steps, 4):
+		1:
+			r = Vector3(pos.z, pos.y, -pos.x)
+		2:
+			r = Vector3(-pos.x, pos.y, -pos.z)
+		3:
+			r = Vector3(-pos.z, pos.y, pos.x)
+	return r
 
 
 func set_socket_connected(socket_name: StringName, connected: bool) -> void:

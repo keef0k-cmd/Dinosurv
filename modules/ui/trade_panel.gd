@@ -7,6 +7,10 @@ extends CanvasLayer
 ## Цены считает Economy: они зависят от эпохи и от навыка «Торговля».
 ## Esc / Tab — закрыть.
 
+const FEEDBACK_INFO: Color = Color(0.50, 0.32, 0.06)
+const FEEDBACK_ERROR: Color = Color(0.62, 0.20, 0.14)
+const FEEDBACK_OK: Color = Color(0.16, 0.45, 0.18)
+
 var _root: Control = null
 var _panel: PanelContainer = null
 var _left_scroll: ScrollContainer = null
@@ -45,12 +49,14 @@ func _npc_village_id() -> String:
 
 
 ## Цена продажи count штук торговцу: у чужой деревни — с учётом спроса (рынок 0v).
-func _sell_price_for(item_id: StringName, count: int) -> int:
+func _sell_price_for(item_id: StringName, count: int, fv: ForeignVillage = null) -> int:
 	if _npc == null:
 		return 0
 	var vid: String = _npc_village_id()
 	if vid == "" or Economy == null:
 		return _npc.get_sell_price(item_id) * count
+	if fv == null:
+		return Economy.get_sell_price_in(vid, item_id) * count
 	return Economy.get_sell_total_in(vid, item_id, count)
 
 
@@ -59,6 +65,48 @@ func _market_village() -> ForeignVillage:
 	if vid == "" or ForeignVillages == null:
 		return null
 	return ForeignVillages.get_village(vid)
+
+
+func _trader_coins(fv: ForeignVillage = null) -> int:
+	if _npc == null:
+		return 0
+	if fv == null and _npc_village_id() != "":
+		fv = _market_village()
+	if fv != null and fv.has_method("get_trader_coins"):
+		var raw: Variant = fv.call("get_trader_coins")
+		if raw != null:
+			return int(raw)
+	return _npc.trader_coins
+
+
+func _has_id(list: Array, item_id: StringName) -> bool:
+	var key: String = String(item_id)
+	for raw in list:
+		if String(raw) == key:
+			return true
+	return false
+
+
+func _rep_required(fv: ForeignVillage, item_id: StringName) -> int:
+	if fv == null:
+		return 0
+	if _has_id(fv.trade_sells_60, item_id):
+		return Economy.REP_THRESHOLD_HIGH
+	if _has_id(fv.trade_sells_30, item_id):
+		return Economy.REP_THRESHOLD_MID
+	return 0
+
+
+func _fail_feedback(text: String) -> void:
+	if _feedback != null:
+		_feedback.text = text
+		_feedback.modulate = FEEDBACK_ERROR
+	if not _open or _feedback == null:
+		Events.action_failed.emit(text)
+
+
+func _stock_text(fv: ForeignVillage, item_id: StringName) -> String:
+	return "сток: %d/%d" % [fv.get_market_stock(item_id), ForeignVillage.MARKET_STOCK_CAP]
 
 
 func _join_names(ids: Array) -> String:
@@ -111,7 +159,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(1160, 560)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(1160), UiTheme.px(560))
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -127,13 +175,13 @@ func _build_ui() -> void:
 
 	_title = Label.new()
 	_title.text = "Торговля"
-	_title.add_theme_font_size_override("font_size", 28)
+	_title.add_theme_font_size_override("font_size", UiTheme.fs(28))
 	vbox.add_child(_title)
 
 	var hint: Label = Label.new()
 	hint.text = "Клик по товару — купить. Клик по своему предмету — продать. Esc или Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
@@ -149,7 +197,7 @@ func _build_ui() -> void:
 	columns.add_child(left)
 
 	_shop_info = Label.new()
-	_shop_info.add_theme_font_size_override("font_size", 18)
+	_shop_info.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_shop_info.modulate = Color(0.42, 0.34, 0.26)
 	left.add_child(_shop_info)
 	_shop_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -157,7 +205,7 @@ func _build_ui() -> void:
 	_left_scroll = ScrollContainer.new()
 	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_left_scroll.custom_minimum_size = Vector2(540, 330)
+	_left_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(330))
 	left.add_child(_left_scroll)
 
 	_shop_grid = GridContainer.new()
@@ -173,14 +221,14 @@ func _build_ui() -> void:
 	columns.add_child(right)
 
 	_player_info = Label.new()
-	_player_info.add_theme_font_size_override("font_size", 18)
+	_player_info.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_player_info.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_player_info)
 
 	_right_scroll = ScrollContainer.new()
 	_right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_right_scroll.custom_minimum_size = Vector2(540, 330)
+	_right_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(330))
 	right.add_child(_right_scroll)
 
 	_player_grid = GridContainer.new()
@@ -195,21 +243,21 @@ func _build_ui() -> void:
 
 	_feedback = Label.new()
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_feedback.add_theme_font_size_override("font_size", 17)
-	_feedback.modulate = Color(0.50, 0.32, 0.06)
+	_feedback.add_theme_font_size_override("font_size", UiTheme.fs(17))
+	_feedback.modulate = FEEDBACK_INFO
 	_feedback.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(_feedback)
 
 	var sell_all: Button = Button.new()
 	sell_all.text = "Продать всё сырьё"
-	sell_all.custom_minimum_size = Vector2(190, 42)
+	sell_all.custom_minimum_size = Vector2(UiTheme.px(190), UiTheme.px(42))
 	sell_all.focus_mode = Control.FOCUS_NONE
 	sell_all.pressed.connect(_on_sell_all_pressed)
 	bottom.add_child(sell_all)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "Закрыть (Tab)"
-	close_btn.custom_minimum_size = Vector2(150, 42)
+	close_btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(42))
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	bottom.add_child(close_btn)
@@ -224,8 +272,8 @@ func _apply_viewport_fit() -> void:
 	if _panel == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size = Vector2(maxf(minf(1160.0, vp.x - 48.0), 240.0), maxf(minf(560.0, vp.y - 48.0), 240.0))
-	var scroll_size: Vector2 = Vector2(minf(540.0, vp.x * 0.40), minf(330.0, vp.y * 0.42))
+	_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(1160), UiTheme.px(560)))
+	var scroll_size: Vector2 = Vector2(minf(UiTheme.px(540), vp.x * 0.40), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(330)))
 	if _left_scroll != null:
 		_left_scroll.custom_minimum_size = scroll_size
 	if _right_scroll != null:
@@ -254,9 +302,11 @@ func _set_open(value: bool) -> void:
 		else:
 			rig.release_ui(self)
 	if _open:
+		_apply_viewport_fit()
 		if _player == null:
 			_find_player()
 		_feedback.text = ""
+		_feedback.modulate = FEEDBACK_INFO
 	else:
 		_npc = null
 
@@ -292,14 +342,15 @@ func _refresh() -> void:
 		child.queue_free()
 
 	_title.text = "Торговля: %s" % _npc.get_display_name()
-	_shop_info.text = "У торговца: %d монет  ·  ваша скидка: %d%%" % [
-		_npc.trader_coins, int(round(Economy.get_discount_of(_player) * 100.0))
-	]
 	var v: Variant = _npc.get("village_id")
 	var vid: String = String(v) if v != null else ""
+	var fv: ForeignVillage = _market_village()
+	var trader_coins: int = _trader_coins(fv)
+	_shop_info.text = "У торговца: %d монет  ·  ваша скидка: %d%%" % [
+		trader_coins, int(round(Economy.get_discount_of(_player) * 100.0))
+	]
 	if vid != "" and Economy != null:
 		_shop_info.text += "\nРепутация у деревни: %d" % Economy.get_reputation(vid)
-		var fv: ForeignVillage = _market_village()
 		if fv != null:
 			var summary: Dictionary = fv.get_market_summary()
 			var prod_ids: Array = summary.get("produce", [])
@@ -313,7 +364,7 @@ func _refresh() -> void:
 	_player_info.text = "У вас: %d монет" % _player.inventory.get_count(Economy.CURRENCY_ITEM)
 
 	for item_id in _npc.get_shop_items():
-		_shop_grid.add_child(_build_shop_row(item_id))
+		_shop_grid.add_child(_build_shop_row(item_id, fv))
 
 	var slots: Array = _player.inventory.get_slots()
 	if slots.is_empty():
@@ -322,22 +373,31 @@ func _refresh() -> void:
 		empty_label.modulate = Color(0.42, 0.34, 0.26)
 		_player_grid.add_child(empty_label)
 	for i in range(slots.size()):
-		_player_grid.add_child(_build_sell_row(i))
+		_player_grid.add_child(_build_sell_row(i, fv, trader_coins))
 	UiTheme.refresh(_root)
 
 
-func _build_shop_row(item_id: StringName) -> Button:
+func _build_shop_row(item_id: StringName, fv: ForeignVillage = null) -> Button:
 	var button: Button = Button.new()
-	button.custom_minimum_size = Vector2(520, 46)
+	button.custom_minimum_size = Vector2(UiTheme.px(520), UiTheme.px(46))
 	button.focus_mode = Control.FOCUS_NONE
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	var stock: int = _npc.inventory.get_count(item_id) if _npc.inventory != null else 0
 	var price: int = _npc.get_buy_price(item_id)
 	var market_note: String = ""
-	var fv: ForeignVillage = _market_village()
-	if fv != null and fv.get_buy_market_mult(item_id) < 1.0:
-		market_note = "\nДёшево здесь"
+	if fv != null:
+		var parts: PackedStringArray = PackedStringArray()
+		if _has_id(fv.goods, item_id):
+			parts.append(_stock_text(fv, item_id))
+		var mult: float = fv.get_buy_market_mult(item_id)
+		if mult < 1.0:
+			parts.append("дёшево здесь (×%.2f)" % mult)
+		var need: int = _rep_required(fv, item_id)
+		if need > 0 and Economy != null and Economy.get_reputation(fv.village_id) < need:
+			parts.append("нужна репутация %d" % need)
+		if not parts.is_empty():
+			market_note = "\n" + "  ·  ".join(parts)
 	button.text = "%s  —  %d монет   (у торговца: %d)\n%s%s" % [
 		ItemDB.get_item_name(item_id), price, stock, String(ItemDB.get_item(item_id).get("desc", "")), market_note
 	]
@@ -348,12 +408,12 @@ func _build_shop_row(item_id: StringName) -> Button:
 	return button
 
 
-func _build_sell_row(index: int) -> Button:
+func _build_sell_row(index: int, fv: ForeignVillage = null, trader_coins: int = -1) -> Button:
 	var button: Button = Button.new()
-	button.custom_minimum_size = Vector2(520, 40)
+	button.custom_minimum_size = Vector2(UiTheme.px(520), UiTheme.px(40))
 	button.focus_mode = Control.FOCUS_NONE
 	button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	button.add_theme_font_size_override("font_size", 14)
+	button.add_theme_font_size_override("font_size", UiTheme.fs(14))
 
 	var slot: Dictionary = _player.inventory.get_slot(index)
 	var id: StringName = slot["id"]
@@ -362,13 +422,20 @@ func _build_sell_row(index: int) -> Button:
 		button.text = "%s ×%d — это деньги, их не продают" % [ItemDB.get_item_name(id), count]
 		button.disabled = true
 		return button
-	var price: int = _sell_price_for(id, count)
+	var price: int = _sell_price_for(id, count, fv)
 	var market_note: String = ""
-	var fv: ForeignVillage = _market_village()
-	if fv != null and fv.get_sell_market_mult(id) > 1.0:
-		market_note = "  (высокий спрос)"
+	if fv != null:
+		var mult: float = fv.get_sell_market_mult(id)
+		var parts: PackedStringArray = PackedStringArray()
+		if _has_id(fv.goods, id):
+			parts.append(_stock_text(fv, id))
+		if mult > 1.0:
+			parts.append("высокий спрос ×%.2f" % mult)
+		if not parts.is_empty():
+			market_note = "  (%s)" % ", ".join(parts)
 	button.text = "%s ×%d  —  продать по %d%s" % [ItemDB.get_item_name(id), count, price, market_note]
-	if _npc.trader_coins < price:
+	var have_coins: int = trader_coins if trader_coins >= 0 else _trader_coins(fv)
+	if have_coins < price:
 		button.disabled = true
 		button.modulate = Color(0.75, 0.72, 0.72)
 		button.tooltip_text = "У торговца не хватает монет"
@@ -382,11 +449,22 @@ func _on_buy_pressed(item_id: StringName) -> void:
 	if _npc == null or _player == null:
 		return
 	var price: int = _npc.get_buy_price(item_id)
-	if _npc.inventory == null:
-		_feedback.text = "У торговца пусто"
+	var fv: ForeignVillage = _market_village()
+	if _npc.inventory == null or _npc.inventory.get_count(item_id) <= 0:
+		_fail_feedback("Нет товара у торговца: %s" % ItemDB.get_item_name(item_id))
 		return
-	if _npc.inventory.get_count(item_id) <= 0:
-		_feedback.text = "Этот товар закончился — приходите позже"
+	if fv != null:
+		var need: int = _rep_required(fv, item_id)
+		var rep: int = Economy.get_reputation(fv.village_id) if Economy != null else 0
+		if need > 0 and rep < need:
+			_fail_feedback("Мало репутации: нужно %d, сейчас %d" % [need, rep])
+			return
+		if _has_id(fv.goods, item_id) and fv.get_market_stock(item_id) <= 0:
+			_fail_feedback("Дефицит: %s" % _stock_text(fv, item_id))
+			return
+	var coins: int = _player.inventory.get_count(Economy.CURRENCY_ITEM)
+	if coins < price:
+		_fail_feedback("Мало монет: нужно %d, у вас %d" % [price, coins])
 		return
 	if _npc.trader_coins < 0:
 		_npc.trader_coins = 0
@@ -394,15 +472,14 @@ func _on_buy_pressed(item_id: StringName) -> void:
 	var vid: String = String(v) if v != null else ""
 	var reason: String = Economy.buy(_player, item_id, 1, vid)
 	if reason != "":
-		_feedback.text = reason
-		_feedback.modulate = Color(0.62, 0.20, 0.14)
+		_fail_feedback(reason)
 		return
 	# Товар уходит со склада торговца, монеты — к нему.
 	_npc.inventory.remove_item(item_id, 1)
 	_npc.trader_coins += price
 	_npc.improve_attitude(1)
 	_feedback.text = "Куплено: %s за %d монет" % [ItemDB.get_item_name(item_id), price]
-	_feedback.modulate = Color(0.16, 0.45, 0.18)
+	_feedback.modulate = FEEDBACK_OK
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", 2.0)
 	_refresh()
@@ -416,25 +493,30 @@ func _on_sell_pressed(index: int) -> void:
 		return
 	var id: StringName = slot["id"]
 	var count: int = int(slot.get("count", 1))
-	var price: int = _sell_price_for(id, count)
-	if _npc.trader_coins < price:
-		_feedback.text = "У торговца не хватает монет на такую покупку"
-		_feedback.modulate = Color(0.62, 0.20, 0.14)
+	var fv_click: ForeignVillage = _market_village()
+	var price: int = _sell_price_for(id, count, fv_click)
+	var have_coins: int = _trader_coins(fv_click)
+	if have_coins < price:
+		_fail_feedback("У торговца мало монет: нужно %d, есть %d" % [price, have_coins])
 		return
 	var v: Variant = _npc.get("village_id")
 	var vid: String = String(v) if v != null else ""
+	var before: int = _player.inventory.get_count(id)
+	var coins_before: int = _player.inventory.get_count(Economy.CURRENCY_ITEM)
 	var reason: String = Economy.sell(_player, id, count, vid)
 	if reason != "":
-		_feedback.text = reason
-		_feedback.modulate = Color(0.62, 0.20, 0.14)
+		_fail_feedback(reason)
 		return
-	_npc.trader_coins -= price
+	var sold: int = maxi(0, before - _player.inventory.get_count(id))
+	var paid: int = maxi(0, _player.inventory.get_count(Economy.CURRENCY_ITEM) - coins_before)
+	if fv_click == null:
+		_npc.trader_coins -= paid
 	# Купленное торговец выставляет на продажу.
-	if _npc.inventory != null:
-		_npc.inventory.add_item(id, count)
+	if _npc.inventory != null and sold > 0:
+		_npc.inventory.add_item(id, sold)
 	_npc.improve_attitude(1)
-	_feedback.text = "Продано: %s ×%d за %d монет" % [ItemDB.get_item_name(id), count, price]
-	_feedback.modulate = Color(0.16, 0.45, 0.18)
+	_feedback.text = "Продано: %s ×%d за %d монет" % [ItemDB.get_item_name(id), sold, paid]
+	_feedback.modulate = FEEDBACK_OK
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", 2.0)
 	_refresh()
@@ -450,11 +532,12 @@ func _on_sell_all_pressed() -> void:
 	var items: int = int(result[1])
 	if items <= 0:
 		_feedback.text = "Продавать нечего"
-		_feedback.modulate = Color(0.50, 0.32, 0.06)
+		_feedback.modulate = FEEDBACK_INFO
 		return
-	_npc.trader_coins = maxi(0, _npc.trader_coins - coins)
+	if _market_village() == null:
+		_npc.trader_coins = maxi(0, _npc.trader_coins - coins)
 	_feedback.text = "Продано предметов: %d, получено %d монет" % [items, coins]
-	_feedback.modulate = Color(0.16, 0.45, 0.18)
+	_feedback.modulate = FEEDBACK_OK
 	if _player.has_method("add_xp"):
 		_player.add_xp(&"trade", float(items))
 	_refresh()

@@ -28,6 +28,39 @@ const CAMPFIRE_SCENE: String = "res://modules/building/campfire.tscn"
 const CAMPFIRE_BUILD_DELAY: float = 2.0
 ## Сколько костёр горит после того, как его разжёг житель (доля от max_fuel).
 const CAMPFIRE_BUILT_FUEL_FACTOR: float = 0.75
+const NIGHT_GREETING: String = "Поздно уже. Пора спать, а не разговоры разговаривать."
+const ROLE_GREET := {
+	"child": "Ты большой и сильный! А поиграешь со мной?",
+	"guard": "Я на страже. Говори коротко и не мешай смотреть за частокол.",
+	"elder": "Садись, гость. Старые люди помнят времена, когда огонь только учились добывать.",
+	"head": "Я веду это племя. Говори, зачем пришёл.",
+	"craftsman": "Руки без дела сохнут. Что принёс нужного?",
+}
+const PERIOD_TALK := {
+	"morning": "Утро доброе: росы много, зверь ещё сонный.",
+	"day": "День в разгаре, а работы всё не убывает.",
+	"evening": "Вечер. Скоро к костру, есть и слушать старших.",
+}
+const ALARM_RADIUS: float = 40.0
+const ALARM_HYSTERESIS: float = 8.0
+const ALARM_CHECK_TTL: float = 0.5
+const FAR_ALARM_CHECK_TTL: float = 1.5
+const ALARM_SPEED_MULT: float = 1.7
+const ALARM_MAX_TIME: float = 8.0
+const GUARD_BEAST_RADIUS: float = 28.0
+const FAR_THINK_DISTANCE: float = 45.0
+const NEAR_THINK_INTERVAL: float = 0.35
+const FAR_THINK_INTERVAL: float = 0.7
+const PLAYER_CACHE_TTL: float = 0.5
+const RAID_SHARED_CACHE_MS: int = 750
+const FIRE_SHARED_CACHE_MS: int = 2000
+
+static var _raid_shared: Array = []
+static var _raid_shared_ms: int = -1
+static var _lit_fire_shared: Array = []
+static var _lit_fire_shared_ms: int = -1
+static var _burning_fire_shared: Array = []
+static var _burning_fire_shared_ms: int = -1
 
 @export_group("Кто это")
 ## id из npcs_data.gd: caveman, caveman_hunter, tribesman, shaman, trader, warrior,
@@ -50,6 +83,11 @@ const CAMPFIRE_BUILT_FUEL_FACTOR: float = 0.75
 var race_id: String = ""
 ## id чужой деревни, из которой житель; пусто — не из чужой деревни.
 var village_id: String = ""
+var home_id: String = ""
+var _home_id_resolved: bool = false
+var role: String = ""
+var _role_logged: bool = false
+static var _roles_data: RefCounted = null
 
 ## Где живёт. Если пусто — точка, где житель стоял при старте (или сохранённая).
 @export var home_position: Vector3 = Vector3(99999.0, 0.0, 0.0)
@@ -105,15 +143,26 @@ var body_scale: float = 1.0
 var _alive: bool = true
 var _traits_rolled: bool = false
 var _pending_killer: Node = null
+var _in_needs_damage: bool = false
+var _rep_tick_key: String = ""
 var _hostile_start: bool = false
 var _home: Vector3 = Vector3.ZERO
 var _wander_target: Vector3 = Vector3.ZERO
+var _patrol_points: Array = []
+var _patrol_index: int = 0
+var _patrol_timer: float = 0.0
+var _patrol_center: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _think_timer: float = 0.0
 var _attack_timer: float = 0.0
 var _work_timer: float = 0.0
 var _work_progress: int = 0
 var _agro_timer: float = 0.0
+var _group_cache: Dictionary = {}
+var _group_cache_t: Dictionary = {}
+var _schedule: RefCounted = null
+var _last_period: String = ""
+var _last_applied_period: String = ""
 
 var _work_node: Node3D = null
 var _work_station: Node3D = null
@@ -125,6 +174,8 @@ var _depot_target: Node3D = null
 var _dialog_partner: Actor = null
 var _fight_target: Actor = null
 var _small_talk_index: int = 0
+var _small_talk_day: int = -1
+var _small_talk_hour: int = -1
 var _quest_marker: Label3D = null
 var _quest_marker_timer: float = 0.0
 var _defend_target: Node3D = null
@@ -140,6 +191,21 @@ var _fire_target: Node3D = null
 var _make_campfire_timer: float = -1.0
 ## Игрок научил жителя добывать огонь (чтобы не предлагать обучение повторно).
 var taught_fire: bool = false
+var _alarm_active: bool = false
+var _in_shelter: bool = false
+var _alarm_timer: float = 0.0
+var _alarm_spot: Vector3 = Vector3.ZERO
+var _alarm_source: Node = null
+var _player_ref: Actor = null
+var _player_pos_cache: Vector3 = Vector3.ZERO
+var _player_cache_timer: float = 0.0
+var _player_found: bool = false
+var _far_from_player: bool = false
+var _think_serial: int = 0
+var _fire_serial: int = -1
+var _fire_cached: Node3D = null
+var _flee_serial: int = -1
+var _flee_cached: bool = false
 
 
 ## Группа keep_clear нужна спавнеру ресурсов: он не ставит деревья вплотную к жителям.
@@ -163,6 +229,9 @@ func _ready() -> void:
 	if faction.begins_with("foreign_"):
 		remove_from_group("saveable")
 	_enter_state(State.IDLE)
+	_think_timer = randf() * NEAR_THINK_INTERVAL
+	_alarm_timer = randf() * ALARM_CHECK_TTL
+	_player_cache_timer = randf() * PLAYER_CACHE_TTL
 
 
 func _load_from_data() -> void:
@@ -182,6 +251,8 @@ func _load_from_data() -> void:
 		faction = "foreign_" + race_id
 	if job == "":
 		job = String(d.get("job", "idle"))
+	if role == "":
+		role = String(d.get("role", ""))
 	if not trader:
 		trader = bool(d.get("trader", false))
 	# Боязнь огня: в данных можно указать fears_fire, иначе остаётся значение из инспектора.
@@ -218,7 +289,8 @@ func _load_from_data() -> void:
 		needs.hunger = 75.0
 		needs.warmth = 85.0
 	if inventory != null:
-		inventory.capacity = maxi(9, int(d.get("inventory_size", 18)))
+		var inv_size: int = int(d.get("inventory_size", 18))
+		inventory.capacity = clampi(inv_size if inv_size > 0 else 18, 8, 28)
 	if trader:
 		_fill_trader_stock()
 
@@ -308,7 +380,48 @@ func _equip_weapon() -> void:
 	WeaponVisual.build(weapon_id, hand)
 
 
+func _role_label(role_key: String) -> String:
+	if _roles_data == null:
+		_roles_data = load("res://data/npcs/npcs_data.gd").new()
+	return String(_roles_data.call("get_role", role_key))
+
+
+func _guard_weapon_for_epoch() -> StringName:
+	var era: String = EpochManager.get_current_id() if EpochManager != null else ""
+	match era:
+		"tribal":
+			return &"bone_spear"
+		"bronze_age":
+			return &"flint_axe"
+		"iron_age":
+			return &"iron_spear"
+	return &"club"
+
+
+func _craftsman_weapon_for_epoch() -> StringName:
+	var era: String = EpochManager.get_current_id() if EpochManager != null else ""
+	match era:
+		"tribal":
+			return &"stone_axe"
+		"bronze_age":
+			return &"flint_axe"
+		"iron_age":
+			return &"iron_axe"
+	return &"stone_knife"
+
+
 func _weapon_for_npc() -> StringName:
+	match role:
+		"child":
+			return &""
+		"guard":
+			return _guard_weapon_for_epoch()
+		"craftsman":
+			return _craftsman_weapon_for_epoch()
+		"head":
+			return &"stone_knife"
+		"elder":
+			return &""
 	if faction.begins_with("foreign_"):
 		return &"stone_knife"
 	match String(npc_id):
@@ -380,10 +493,13 @@ func get_clear_radius() -> float:
 
 
 ## Перенести дом жителя (при основании колонии деревня переезжает на новое место).
-func set_home(point: Vector3) -> void:
+func set_home(point: Vector3, id: String = "") -> void:
 	home_position = point
 	_home = Vector3(point.x, Terrain.height_at(point.x, point.z), point.z)
 	_wander_target = Vector3.ZERO
+	if id != "":
+		home_id = id
+		_home_id_resolved = true
 
 
 func is_alive() -> bool:
@@ -816,6 +932,40 @@ func add_attitude(delta: int) -> void:
 	elif not was_hostile and now_hostile:
 		Events.action_failed.emit("%s разозлился и нападает!" % display_name)
 	_agro_timer = 8.0
+	_sync_village_reputation(delta)
+
+
+func _village_rep_id() -> String:
+	if village_id != "":
+		return village_id
+	return home_id
+
+
+func _sync_village_reputation(delta: int) -> void:
+	if Economy == null:
+		return
+	var vid: String = _village_rep_id()
+	if vid == "":
+		return
+	var hour: int = WorldClock.get_hour() if WorldClock != null else 0
+	var day: int = WorldClock.get_day() if WorldClock != null else 0
+	var key: String = "%d:%d" % [day, hour]
+	if key == _rep_tick_key:
+		return
+	_rep_tick_key = key
+	Economy.add_reputation(vid, 1 if delta > 0 else -1)
+
+
+func _effective_attitude() -> int:
+	var base: int = attitude
+	var vid: String = _village_rep_id()
+	if vid != "" and Economy != null:
+		var rep: int = Economy.get_reputation(vid)
+		if rep >= 30:
+			base += 10
+		elif rep < 0:
+			base -= 10
+	return clampi(base, ATTITUDE_MIN, ATTITUDE_MAX)
 
 
 ## Повысить отношение за доброе слово / помощь. Возвращает, на сколько выросло.
@@ -833,13 +983,33 @@ func _line(key: String) -> String:
 
 
 func get_greeting() -> String:
-	if attitude >= ATTITUDE_FRIEND:
+	var eff: int = _effective_attitude()
+	if eff >= ATTITUDE_FRIEND:
 		return _line("greet_friend")
-	if attitude < 0:
+	if eff < 0:
 		return _line("greet_angry")
-	if attitude >= 20 and _line("greet") != "...":
+	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
+	if hour >= 21 or hour < 5:
+		return NIGHT_GREETING
+	if ROLE_GREET.has(role):
+		return String(ROLE_GREET[role])
+	if eff >= 20 and _line("greet") != "...":
 		return _line("greet")
 	return _line("greet_neutral")
+
+
+## Реплика при открытии окна диалога: меняется по часу (утро/день/вечер/ночь), отношение не трогает.
+func get_dialog_line() -> String:
+	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
+	if hour >= 21 or hour < 5:
+		return NIGHT_GREETING
+	if hour < 11 and PERIOD_TALK.has("morning"):
+		return String(PERIOD_TALK["morning"])
+	if hour < 17 and PERIOD_TALK.has("day"):
+		return String(PERIOD_TALK["day"])
+	if PERIOD_TALK.has("evening"):
+		return String(PERIOD_TALK["evening"])
+	return get_greeting()
 
 
 ## Подойти и поговорить: возвращает торговую реплику для окна торговли.
@@ -876,6 +1046,18 @@ func get_small_talk() -> String:
 			"Не подходи к нашим запасам. Это по-честному.",
 			"Странно: ты знаешь слова, которых не знает никто в округе.",
 		]
+	elif role == "child":
+		lines = [
+			"А ты видел мамонта? Я видел! Он огромный, как скала!",
+			"Мне не разрешают к костру одному. А ты сидел близко?",
+			"Когда я вырасту, буду охотником, как отец.",
+		]
+	elif role == "elder":
+		lines = [
+			"Старики помнят, как первый раз добыли огонь. Это было чудо.",
+			"Слушай не слова, а то, что за ними. Так учили меня.",
+			"В мои годы всё было медленнее, зато вернее.",
+		]
 	elif job == "trader":
 		lines = [
 			"Хороший товар сам себя не продаст. Нужен глаз.",
@@ -907,9 +1089,30 @@ func get_small_talk() -> String:
 			"Раньше мы грелись у костра и не знали, что бывает иначе.",
 			"Ты пришёл из мира, где всё по-другому. Расскажи.",
 		]
+	elif role == "guard":
+		lines = [
+			"Стой на страже — и племя будет спать спокойно.",
+			"Я слышу каждый шорох за частоколом. Привычка.",
+			"Копьё надо держать так, чтобы рука не устала.",
+		]
+	var hour: int = WorldClock.get_hour() if WorldClock != null else 12
+	var period: String = "morning"
+	if hour >= 21 or hour < 5:
+		period = "evening"
+	elif hour >= 17:
+		period = "evening"
+	elif hour >= 11:
+		period = "day"
 	var line: String = lines[_small_talk_index % lines.size()]
 	_small_talk_index += 1
-	improve_attitude(3)
+	if _small_talk_index % 3 == 0 and PERIOD_TALK.has(period):
+		line = String(PERIOD_TALK[period])
+	if WorldClock != null:
+		var day: int = WorldClock.get_day()
+		if day != _small_talk_day or hour != _small_talk_hour:
+			_small_talk_day = day
+			_small_talk_hour = hour
+			improve_attitude(3)
 	return line
 
 
@@ -920,7 +1123,9 @@ func take_damage(amount: float, from: Node = null) -> void:
 		return
 	_pending_killer = from
 	if needs != null:
+		_in_needs_damage = true
 		needs.damage(amount)
+		_in_needs_damage = false
 	_pending_killer = null
 	if not _alive:
 		return
@@ -952,6 +1157,10 @@ func take_damage(amount: float, from: Node = null) -> void:
 func _on_needs_died() -> void:
 	var killer: Node = _pending_killer
 	_pending_killer = null
+	if killer == null and not _in_needs_damage:
+		if needs != null:
+			needs.revive(maxf(1.0, needs.max_health * 0.3), 30.0)
+		return
 	_die(killer)
 
 
@@ -990,6 +1199,17 @@ func _physics_process(delta: float) -> void:
 	if _quest_marker_timer <= 0.0:
 		_quest_marker_timer = 0.5
 		_update_quest_marker()
+	_player_cache_timer -= delta
+	if _player_cache_timer <= 0.0:
+		_player_cache_timer = PLAYER_CACHE_TTL
+		_refresh_player_cache()
+	_alarm_timer -= delta
+	if _alarm_timer <= 0.0:
+		var alarm_ttl: float = FAR_ALARM_CHECK_TTL if _far_from_player else ALARM_CHECK_TTL
+		if _alarm_active or _in_shelter:
+			alarm_ttl = ALARM_CHECK_TTL
+		_alarm_timer = alarm_ttl
+		_alarm_tick()
 	if _make_campfire_timer > 0.0:
 		_make_campfire_timer -= delta
 		if _make_campfire_timer <= 0.0:
@@ -997,17 +1217,21 @@ func _physics_process(delta: float) -> void:
 			_build_taught_campfire()
 	_think_timer -= delta
 	if _think_timer <= 0.0:
-		_think_timer = 0.35
-		_think(0.35)
+		var interval: float = FAR_THINK_INTERVAL if _far_from_player else NEAR_THINK_INTERVAL
+		_think_timer = interval
+		_think(interval)
 	_act(delta)
 	apply_knockback(delta)
 	apply_gravity(delta)
 	move_and_slide()
-	update_movement_feel(delta)
 
 
 func _think(dt: float) -> void:
+	if not _role_logged:
+		_role_logged = true
+		print("NPC: %s роль %s" % [name, _role_label(role)])
 	# НАЛЁТЧИК: идёт к деревне, бьёт всех своих врагов и игрока.
+	_think_serial += 1
 	if _is_raid_raider():
 		_raid_think()
 		return
@@ -1028,12 +1252,19 @@ func _think(dt: float) -> void:
 	if state == State.FIGHT:
 		_fight_target = null
 		if _agro_timer <= 0.0:
-			_enter_state(State.IDLE)
+			if faction == "tribe" and job == "guard" and _nearest_beast_enemy() != null:
+				_agro_timer = 1.0
+			else:
+				_enter_state(State.IDLE)
+		return
+
+	# Тревога: рядом хищник — житель укрывается в доме (к стражам не относится).
+	if _alarm_active or _in_shelter:
 		return
 
 	# Осада: пожар в деревне. Не стражи бросают дела и бегут тушить (если не в бою).
 	if faction == "tribe" and job != "guard" and state != State.DIALOG and state != State.FIGHT and state != State.FLEE:
-		var fire: Node3D = _find_burning_fire()
+		var fire: Node3D = _cached_burning_fire()
 		if fire != null:
 			if state != State.FIREFIGHT or _fire_target != fire:
 				_start_firefight(fire)
@@ -1043,17 +1274,16 @@ func _think(dt: float) -> void:
 			_enter_state(State.IDLE)
 
 	# Защита деревни: житель-воин ищет налётчика и вступает в бой.
-	if faction == "tribe" and _raid_nearby():
-		var enemy: Actor = _nearest_raid_enemy()
-		if enemy != null:
-			_fight_target = enemy
-			if state != State.FIGHT:
-				_enter_state(State.FIGHT)
-			return
+	var raid_enemy: Actor = _nearest_raid_enemy() if faction == "tribe" else null
+	if raid_enemy != null:
+		_fight_target = raid_enemy
+		if state != State.FIGHT:
+			_enter_state(State.FIGHT)
+		return
 
 	# Защита деревни: воин и страж ищут налётчика даже издалека.
 	if faction == "tribe" and (job == "guard" or state == State.FIGHT):
-		var chase: Actor = _nearest_raid_enemy()
+		var chase: Actor = raid_enemy
 		if chase != null:
 			_fight_target = chase
 			if state != State.FIGHT:
@@ -1064,6 +1294,18 @@ func _think(dt: float) -> void:
 			if _agro_timer <= 0.0:
 				_enter_state(State.IDLE)
 			return
+		if job == "guard":
+			var beast: Actor = _nearest_beast_enemy()
+			if beast != null:
+				_fight_target = beast
+				if state != State.FIGHT:
+					_enter_state(State.FIGHT)
+				_agro_timer = maxf(_agro_timer, 1.0)
+				return
+
+	if not _home_id_resolved:
+		_resolve_home_id()
+	_schedule_tick()
 
 	# Ночь: жители племени идут спать в хижины, а кому мест не хватило — жмутся к костру.
 	# Не работают (кроме стражи).
@@ -1080,7 +1322,7 @@ func _think(dt: float) -> void:
 		return
 
 	# Страх огня: заметил горящий костёр рядом — бросает дело и отходит.
-	if state != State.FLEE and state != State.DIALOG and _should_flee_fire():
+	if state != State.FLEE and state != State.DIALOG and _cached_should_flee_fire():
 		_start_flee()
 		return
 
@@ -1092,7 +1334,7 @@ func _think(dt: float) -> void:
 				force_end_dialog_panel()
 				_end_dialog()
 		State.FLEE:
-			if _should_flee_fire():
+			if _cached_should_flee_fire():
 				_state_timer = maxf(_state_timer, 0.5)
 			if _state_timer <= 0.0:
 				_enter_state(State.IDLE)
@@ -1124,7 +1366,7 @@ func _pick_activity() -> void:
 		return
 	# 0) Пожар в деревне — тушить.
 	if faction == "tribe" and job != "guard":
-		var fire: Node3D = _find_burning_fire()
+		var fire: Node3D = _cached_burning_fire()
 		if fire != null:
 			_start_firefight(fire)
 			return
@@ -1133,8 +1375,11 @@ func _pick_activity() -> void:
 		_start_eat()
 		return
 	# 2) Боится огня — отойти.
-	if _should_flee_fire():
+	if _cached_should_flee_fire():
 		_start_flee()
+		return
+	if role == "child":
+		_start_wander()
 		return
 	# 3) Работа: у станка — работник или тот, кому игрок передал профессию;
 	#    собиратели и охотники — собирают руками; остальные отдыхают или гуляют.
@@ -1149,7 +1394,7 @@ func _pick_activity() -> void:
 		"trader", "idle":
 			_start_rest()
 		"guard":
-			_start_wander()
+			_start_patrol()
 		_:
 			if is_hostile_now():
 				return
@@ -1157,6 +1402,9 @@ func _pick_activity() -> void:
 
 
 func _act(delta: float) -> void:
+	if _alarm_active or _in_shelter:
+		_act_shelter(delta)
+		return
 	match state:
 		State.IDLE:
 			if is_in_group("wanderer"):
@@ -1166,7 +1414,10 @@ func _act(delta: float) -> void:
 				if near_fire != null:
 					_face_point(near_fire.global_position, delta)
 			else:
-				_act_wander(delta)
+				if _patrol_points.is_empty():
+					_act_wander(delta)
+				else:
+					_act_patrol(delta)
 		State.REST:
 			_act_rest(delta)
 		State.SLEEP:
@@ -1223,11 +1474,28 @@ func _face_point(point: Vector3, delta: float) -> void:
 		rotate_visual_toward(dir, delta)
 
 
+func _refresh_player_cache() -> void:
+	_player_cache_timer = PLAYER_CACHE_TTL
+	var tree: SceneTree = get_tree()
+	if _player_ref != null and not is_instance_valid(_player_ref):
+		_player_ref = null
+	if tree != null and (_player_ref == null or not _player_ref.is_inside_tree()):
+		var node: Node = tree.get_first_node_in_group("player")
+		_player_ref = node as Actor if node is Actor else null
+	_player_found = _player_ref != null
+	if not _player_found:
+		_far_from_player = true
+		return
+	_player_pos_cache = _player_ref.global_position
+	_far_from_player = _flat_distance(_player_pos_cache) > FAR_THINK_DISTANCE
+
+
 func _find_player() -> Actor:
-	var node: Node = get_tree().get_first_node_in_group("player")
-	if node is Actor:
-		return node as Actor
-	return null
+	if _player_ref != null and not is_instance_valid(_player_ref):
+		_player_ref = null
+	if _player_cache_timer <= 0.0 or _player_ref == null:
+		_refresh_player_cache()
+	return _player_ref
 
 
 # ---------------------------------------------------------------- Налёты (RaiderManager) и ночь
@@ -1237,15 +1505,20 @@ func _is_raid_raider() -> bool:
 	return is_in_group("raid_raider")
 
 
-## Идёт ли сейчас налёт недалеко от этого жителя.
-func _raid_nearby() -> bool:
+func _nodes_cached(group: String, ttl: float) -> Array:
 	if get_tree() == null:
-		return false
-	for node in get_tree().get_nodes_in_group("raid_raider"):
-		if is_instance_valid(node) and node is Node3D:
-			if _flat_distance((node as Node3D).global_position) <= 45.0:
-				return true
-	return false
+		return []
+	var t: float = float(_group_cache_t.get(group, 0.0))
+	var now: float = float(Time.get_ticks_msec()) * 0.001
+	if _group_cache.has(group) and now - t < ttl:
+		return _group_cache[group] as Array
+	var fresh: Array = []
+	for node in get_tree().get_nodes_in_group(group):
+		if is_instance_valid(node):
+			fresh.append(node)
+	_group_cache[group] = fresh
+	_group_cache_t[group] = now
+	return fresh
 
 
 ## Ближайший живой налётчик в радиусе 45 м.
@@ -1253,18 +1526,116 @@ func _nearest_raid_enemy() -> Actor:
 	# Мирный режим: жители не ищут налётчиков и не бросаются в бой.
 	if GameRules != null and GameRules.is_peaceful():
 		return null
+	var raiders: Array = _shared_raid_raiders()
+	if raiders.is_empty():
+		return null
 	var best: Actor = null
 	var best_d: float = 45.0
-	for node in get_tree().get_nodes_in_group("raid_raider"):
-		if not is_instance_valid(node) or not (node is Actor):
+	for node in raiders:
+		if not is_instance_valid(node):
 			continue
-		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+		var actor: Actor = node as Actor
+		if actor == null:
 			continue
-		var d: float = _flat_distance((node as Node3D).global_position)
+		if actor.has_method("is_alive") and not bool(actor.call("is_alive")):
+			continue
+		var d: float = _flat_distance((actor as Node3D).global_position)
 		if d < best_d:
 			best_d = d
-			best = node as Actor
+			best = actor
 	return best
+
+
+func _shared_raid_raiders() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _raid_shared_ms >= 0 and now - _raid_shared_ms < RAID_SHARED_CACHE_MS:
+		return _raid_shared
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return []
+	var fresh: Array = []
+	for node in tree.get_nodes_in_group("raid_raider"):
+		if is_instance_valid(node) and node is Actor:
+			fresh.append(node)
+	_raid_shared = fresh
+	_raid_shared_ms = now
+	return _raid_shared
+
+
+## Ближайший живой враждебный зверь рядом со стражем (не налётчик, не житель).
+func _nearest_beast_enemy() -> Actor:
+	if not (job == "guard" or role == "guard"):
+		return null
+	if get_tree() == null:
+		return null
+	var best: Actor = null
+	var best_d: float = GUARD_BEAST_RADIUS
+	for group in ["hostile_creature", "creature"]:
+		for node in _nodes_cached(group, 0.5):
+			if not is_instance_valid(node) or not (node is Actor):
+				continue
+			if node.is_in_group("raid_raider") or node.is_in_group("npc"):
+				continue
+			if not node.is_in_group("hostile_creature") and node.get("hostile") != true:
+				continue
+			if node.has_method("is_alive") and not bool(node.call("is_alive")):
+				continue
+			var d: float = _flat_distance((node as Node3D).global_position)
+			if d < best_d:
+				best_d = d
+				best = node as Actor
+	return best
+
+
+func _get_schedule() -> RefCounted:
+	if _schedule == null:
+		_schedule = load("res://data/npcs/schedule_data.gd").new()
+	return _schedule
+
+
+func _schedule_period() -> String:
+	if WorldClock == null:
+		return ""
+	return String(_get_schedule().get_period(WorldClock.get_hour()))
+
+
+func _schedule_tick() -> void:
+	var period: String = _schedule_period()
+	if period == "":
+		return
+	var schedule: RefCounted = _get_schedule()
+	var action: String = String(schedule.get_action(job, period))
+	if period != _last_period:
+		_last_period = period
+		print("NPC: %s период %s (%s)" % [name, period, String(schedule.get_activity_label(action))])
+	if period == "night":
+		return
+	if _last_applied_period == period:
+		return
+	if state == State.DIALOG or state == State.FIGHT or state == State.FLEE or state == State.FIREFIGHT or state == State.CARRY:
+		return
+	if _is_raid_raider() or is_hostile_now():
+		return
+	var applied: bool = true
+	match action:
+		"WORK":
+			if role == "child" or job == "guard":
+				if state == State.WORK:
+					_enter_state(State.IDLE)
+			elif state == State.IDLE or state == State.REST:
+				_enter_state(State.WORK)
+		"EAT":
+			if state != State.EAT:
+				applied = _has_food()
+				if applied:
+					_start_eat()
+		"REST":
+			if state != State.REST:
+				_start_rest()
+		"IDLE":
+			if state == State.WORK or state == State.EAT or state == State.REST:
+				_enter_state(State.IDLE)
+	_last_applied_period = period if applied else ""
 
 
 ## Жители племени ночью отдыхают у костра (кроме воинов-стражей и налётчиков).
@@ -1336,7 +1707,7 @@ func _find_raid_victim() -> Actor:
 		if dp < 13.0:
 			best = player
 			best_d = dp
-	for node in get_tree().get_nodes_in_group("npc_tribe"):
+	for node in _nodes_cached("npc_tribe", 0.5):
 		if not is_instance_valid(node) or not (node is Actor):
 			continue
 		if node == self:
@@ -1417,7 +1788,7 @@ func _get_depot_storage(depot: Node3D) -> InventoryComponent:
 func _nearest_lit_campfire(max_dist: float = 40.0) -> Node3D:
 	var best: Node3D = null
 	var best_dist: float = max_dist
-	for node in get_tree().get_nodes_in_group("campfire"):
+	for node in _nodes_cached("campfire", 0.5):
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
@@ -1477,16 +1848,49 @@ func _find_burning_fire() -> Node3D:
 		return null
 	var best: Node3D = null
 	var best_d: float = 45.0
-	for node in get_tree().get_nodes_in_group("hut_fire"):
-		if not is_instance_valid(node) or not (node is Node3D):
-			continue
-		if node.get("burning") != true:
+	for node in _shared_burning_fires():
+		if not is_instance_valid(node):
 			continue
 		var d: float = _flat_distance((node as Node3D).global_position)
 		if d < best_d:
 			best_d = d
 			best = node as Node3D
 	return best
+
+
+func _shared_burning_fires() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _burning_fire_shared_ms >= 0 and now - _burning_fire_shared_ms < FIRE_SHARED_CACHE_MS:
+		return _burning_fire_shared
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return []
+	var fresh: Array = []
+	for node in tree.get_nodes_in_group("hut_fire"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if node.get("burning") != true:
+			continue
+		fresh.append(node)
+	_burning_fire_shared = fresh
+	_burning_fire_shared_ms = now
+	return _burning_fire_shared
+
+
+func _cached_burning_fire() -> Node3D:
+	if _fire_serial == _think_serial:
+		return _fire_cached
+	_fire_cached = _find_burning_fire()
+	_fire_serial = _think_serial
+	return _fire_cached
+
+
+func _cached_should_flee_fire() -> bool:
+	if _flee_serial == _think_serial:
+		return _flee_cached
+	_flee_cached = _should_flee_fire()
+	_flee_serial = _think_serial
+	return _flee_cached
 
 
 func _start_firefight(fire: Node3D) -> void:
@@ -1563,6 +1967,56 @@ func _act_wander(delta: float) -> void:
 			_stop(delta)
 			return
 	_move_to(_wander_target, delta, 0.45)
+
+
+# ---------------------------------------------------------------- Патруль стражи (IDLE)
+
+## Маршрут стража: 4 точки вокруг костра деревни. Уже построенный маршрут не сбрасывается.
+func _start_patrol() -> void:
+	var village: Node3D = _find_village()
+	if village == null or not is_instance_valid(village):
+		_patrol_points = []
+		return
+	var center: Vector3 = village.global_position
+	if village.has_method("get_center"):
+		var c: Variant = village.call("get_center")
+		if c is Vector3:
+			center = c as Vector3
+	if not _patrol_points.is_empty() and _patrol_center.is_equal_approx(center):
+		return
+	var radius: float = 10.0
+	if village.has_method("get_radius"):
+		radius = clampf(float(village.call("get_radius")) * 0.7, 7.0, 13.0)
+	var base_angle: float = atan2(_home.x - center.x, _home.z - center.z)
+	if Vector2(_home.x - center.x, _home.z - center.z).length() < 1.0:
+		base_angle = float(absi(hash(get_instance_id())) % 360) * 0.0174533
+	_patrol_points = []
+	for i in 4:
+		var a: float = base_angle + float(i) * TAU / 4.0
+		var px: float = center.x + sin(a) * radius
+		var pz: float = center.z + cos(a) * radius
+		_patrol_points.append(Vector3(px, Terrain.height_at(px, pz), pz))
+	_patrol_center = center
+	_patrol_index = 0
+	_patrol_timer = 0.0
+
+
+## Обход маршрута по кругу с короткой остановкой на каждой точке.
+func _act_patrol(delta: float) -> void:
+	if _patrol_points.is_empty():
+		_act_wander(delta)
+		return
+	if _patrol_timer > 0.0:
+		_patrol_timer -= delta
+		_stop(delta)
+		return
+	var pt: Vector3 = _patrol_points[_patrol_index % _patrol_points.size()]
+	if _flat_distance(pt) < 0.8:
+		_patrol_timer = 1.5
+		_patrol_index = (_patrol_index + 1) % _patrol_points.size()
+		_stop(delta)
+		return
+	_move_to(pt, delta, 0.5)
 
 
 # ---------------------------------------------------------------- Отдых у костра (REST)
@@ -1703,13 +2157,33 @@ func _home_near_village(village: Node3D) -> bool:
 	return d.length() <= radius + 2.0
 
 
+func _resolve_home_id() -> void:
+	_home_id_resolved = true
+	if home_id != "":
+		return
+	if not _is_village_member():
+		return
+	var village: Node3D = _find_village()
+	if village == null:
+		return
+	if village.has_method("get_village_id"):
+		home_id = String(village.call("get_village_id"))
+		return
+	var prop: Variant = village.get("village_id")
+	if typeof(prop) == TYPE_STRING or typeof(prop) == TYPE_STRING_NAME:
+		home_id = String(prop)
+		return
+	if village.has_method("get_village_name"):
+		home_id = String(village.call("get_village_name"))
+
+
 func _should_flee_fire() -> bool:
+	if faction == "tribe" and job == "guard":
+		return false
 	if not fears_fire or is_friend() or _is_village_member():
 		return false
-	for node in get_tree().get_nodes_in_group("campfire"):
-		if not is_instance_valid(node) or not (node is Node3D):
-			continue
-		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
+	for node in _shared_lit_campfires():
+		if not is_instance_valid(node):
 			continue
 		var radius: float = 6.0
 		if node.has_method("get_heat_radius"):
@@ -1717,6 +2191,25 @@ func _should_flee_fire() -> bool:
 		if _flat_distance((node as Node3D).global_position) <= radius:
 			return true
 	return false
+
+
+func _shared_lit_campfires() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _lit_fire_shared_ms >= 0 and now - _lit_fire_shared_ms < FIRE_SHARED_CACHE_MS:
+		return _lit_fire_shared
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return []
+	var fresh: Array = []
+	for node in tree.get_nodes_in_group("campfire"):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if not node.has_method("is_lit") or not bool(node.call("is_lit")):
+			continue
+		fresh.append(node)
+	_lit_fire_shared = fresh
+	_lit_fire_shared_ms = now
+	return _lit_fire_shared
 
 
 func _start_flee() -> void:
@@ -1734,6 +2227,168 @@ func _act_flee(delta: float) -> void:
 	if away == Vector3.ZERO:
 		away = Vector3.FORWARD
 	move_horizontal(-away, delta, 0.85)
+
+
+# ---------------------------------------------------------------- Тревога и укрытие
+
+func is_alarmed() -> bool:
+	return _alarm_active
+
+
+func in_shelter() -> bool:
+	return _in_shelter
+
+
+func _can_shelter_from_threat() -> bool:
+	if not _alive or _is_raid_raider() or is_hostile_now():
+		return false
+	if faction != "tribe":
+		return false
+	if job == "guard" or role == "guard":
+		return false
+	return true
+
+
+func raise_alarm(source: Node) -> void:
+	if not _can_shelter_from_threat():
+		return
+	if state == State.DIALOG:
+		force_end_dialog_panel()
+		_dialog_partner = null
+	_alarm_active = true
+	_in_shelter = false
+	_alarm_source = source
+	_alarm_spot = _pick_shelter_spot()
+	if state == State.SLEEP or state == State.REST or state == State.EAT or state == State.WORK or state == State.CARRY or state == State.FLEE:
+		_enter_state(State.IDLE)
+
+
+func clear_alarm() -> void:
+	_alarm_active = false
+	_in_shelter = false
+	_alarm_spot = Vector3.ZERO
+	_alarm_source = null
+	if state == State.SLEEP or state == State.REST or state == State.EAT or state == State.WORK or state == State.CARRY or state == State.FLEE:
+		_enter_state(State.IDLE)
+
+
+func _alarm_tick() -> void:
+	if not _can_shelter_from_threat():
+		if _alarm_active or _in_shelter:
+			clear_alarm()
+		return
+	var d: float = _nearest_threat_distance()
+	if not _alarm_active:
+		if d <= ALARM_RADIUS:
+			raise_alarm(null)
+		return
+	if d > ALARM_RADIUS + ALARM_HYSTERESIS:
+		clear_alarm()
+
+
+func _nearest_threat_distance() -> float:
+	if get_tree() == null:
+		return INF
+	var limit: float = ALARM_RADIUS + ALARM_HYSTERESIS
+	var limit_sq: float = limit * limit
+	var origin: Vector3 = global_position
+	var center: Vector3 = origin
+	var village: Node3D = _find_village()
+	if village != null and is_instance_valid(village):
+		center = village.global_position
+		if village.has_method("get_center"):
+			var c: Variant = village.call("get_center")
+			if c is Vector3:
+				center = c as Vector3
+	var best: float = INF
+	for node in _nodes_cached("hostile_creature", ALARM_CHECK_TTL):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var point: Vector3 = (node as Node3D).global_position
+		var d: Vector3 = point - origin
+		d.y = 0.0
+		var dv: Vector3 = point - center
+		dv.y = 0.0
+		var d_sq: float = d.length_squared()
+		var dv_sq: float = dv.length_squared()
+		if d_sq > limit_sq and dv_sq > limit_sq:
+			continue
+		best = minf(best, minf(sqrt(d_sq), sqrt(dv_sq)))
+	for node in _nodes_cached("creature", ALARM_CHECK_TTL):
+		if not is_instance_valid(node) or not (node is Node3D):
+			continue
+		if node.is_in_group("hostile_creature"):
+			continue
+		if node.get("hostile") != true:
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var point2: Vector3 = (node as Node3D).global_position
+		var d2: Vector3 = point2 - origin
+		d2.y = 0.0
+		var dv2: Vector3 = point2 - center
+		dv2.y = 0.0
+		var d2_sq: float = d2.length_squared()
+		var dv2_sq: float = dv2.length_squared()
+		if d2_sq > limit_sq and dv2_sq > limit_sq:
+			continue
+		best = minf(best, minf(sqrt(d2_sq), sqrt(dv2_sq)))
+	return best
+
+
+func _pick_shelter_spot() -> Vector3:
+	var reach: float = maxf(1.0, move_speed) * ALARM_SPEED_MULT * maxf(1.0, ALARM_MAX_TIME - 2.0)
+	var ordered: Array = []
+	var village: Node3D = _find_village()
+	if village != null and is_instance_valid(village):
+		if village.has_method("get_sleep_spot"):
+			var sp: Variant = village.call("get_sleep_spot", self)
+			if typeof(sp) == TYPE_VECTOR3 and (sp as Vector3) != Vector3.ZERO:
+				ordered.append(sp as Vector3)
+		elif village.has_method("get_huts"):
+			var huts: Array = village.call("get_huts") as Array
+			for h in huts:
+				if is_instance_valid(h) and h is Node3D:
+					ordered.append((h as Node3D).global_position)
+	var home_ok: bool = home_position.x < 9000.0 and is_finite(home_position.x) and is_finite(home_position.z)
+	var base: Vector3 = home_position if home_ok else _home
+	if base != Vector3.ZERO:
+		ordered.append(base)
+	if village != null and is_instance_valid(village):
+		var center: Vector3 = village.global_position
+		if village.has_method("get_center"):
+			var c: Variant = village.call("get_center")
+			if c is Vector3:
+				center = c as Vector3
+		ordered.append(center)
+	var best: Vector3 = Vector3.ZERO
+	var best_d: float = INF
+	for raw in ordered:
+		var p: Vector3 = raw as Vector3
+		var d: float = _flat_distance(p)
+		if d <= reach:
+			return p
+		if d < best_d:
+			best_d = d
+			best = p
+	return best
+
+
+func _act_shelter(delta: float) -> void:
+	if _alarm_spot == Vector3.ZERO:
+		_alarm_spot = _pick_shelter_spot()
+	if _alarm_spot == Vector3.ZERO:
+		_stop(delta)
+		_in_shelter = true
+		return
+	if _flat_distance(_alarm_spot) > 0.7:
+		_in_shelter = false
+		_move_to(_alarm_spot, delta, ALARM_SPEED_MULT)
+		return
+	_stop(delta)
+	_in_shelter = true
 
 
 # ---------------------------------------------------------------- Работа: сбор ресурсов (WORK)
@@ -1834,6 +2489,12 @@ func _find_station_target() -> Node3D:
 
 
 func _validate_work() -> void:
+	if role == "child":
+		_enter_state(State.IDLE)
+		return
+	if job == "guard":
+		_enter_state(State.IDLE)
+		return
 	if job == "worker" or _has_station_profession():
 		if _work_station == null or not is_instance_valid(_work_station):
 			_start_work_station()
@@ -2074,6 +2735,8 @@ func _act_fight(delta: float) -> void:
 			target = _find_raid_victim()
 		elif faction == "tribe":
 			target = _nearest_raid_enemy()
+			if target == null:
+				target = _nearest_beast_enemy()
 		else:
 			target = _find_player()
 		_fight_target = target
@@ -2182,7 +2845,10 @@ func get_save_data() -> Dictionary:
 	data["faction"] = faction
 	data["race_id"] = race_id
 	data["village_id"] = village_id
+	data["home_id"] = home_id
+	data["role"] = role
 	data["job"] = job
+	data["period"] = _last_period
 	data["trader"] = trader
 	data["trader_coins"] = trader_coins
 	data["attitude"] = attitude
@@ -2217,6 +2883,13 @@ func load_save_data(data: Dictionary) -> void:
 		race_id = String(data["race_id"])
 	if data.has("village_id"):
 		village_id = String(data["village_id"])
+	home_id = String(data.get("home_id", ""))
+	_home_id_resolved = home_id != ""
+	role = String(data.get("role", ""))
+	if role == "":
+		role = String(NpcDB.get_npc(npc_id).get("role", ""))
+	_last_period = String(data.get("period", ""))
+	_last_applied_period = ""
 	if data.has("age"):
 		age = clampi(int(data["age"]), 16, 80)
 	if data.has("strength"):
@@ -2259,12 +2932,18 @@ func load_save_data(data: Dictionary) -> void:
 		trader = bool(data["trader"])
 	if data.has("trader_coins"):
 		trader_coins = int(data["trader_coins"])
-	if data.has("home"):
+	if data.has("home") and typeof(data["home"]) == TYPE_ARRAY:
 		var h: Array = data["home"]
 		if h.size() >= 3:
 			_home = Vector3(float(h[0]), float(h[1]), float(h[2]))
 	else:
 		_home = global_position
+	if data.has("home_override") and typeof(data["home_override"]) == TYPE_ARRAY:
+		var ho: Array = data["home_override"]
+		if ho.size() >= 3:
+			var hp: Vector3 = Vector3(float(ho[0]), float(ho[1]), float(ho[2]))
+			if is_finite(hp.x) and is_finite(hp.z):
+				home_position = hp
 	if data.has("inventory") and inventory != null and typeof(data["inventory"]) == TYPE_DICTIONARY:
 		inventory.load_save_data(data["inventory"])
 	if data.has("skills") and skills != null and typeof(data["skills"]) == TYPE_DICTIONARY:

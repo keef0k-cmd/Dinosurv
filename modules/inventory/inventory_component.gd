@@ -147,6 +147,107 @@ func move_slot(from_index: int, to_index: int) -> bool:
 	return true
 
 
+func can_add(item_id: StringName, amount: int = 1, data: Dictionary = {}) -> bool:
+	if amount <= 0:
+		return false
+	if not ItemDB.has_item(item_id):
+		return false
+	if ItemDB.is_upgrade(item_id) and ItemDB.get_inventory_bonus(item_id) > 0:
+		return true
+	var max_stack: int = maxi(ItemDB.get_max_stack(item_id), 1)
+	var remaining: int = amount
+	if max_stack > 1:
+		for slot in _slots:
+			if slot["id"] == item_id and int(slot["count"]) < max_stack:
+				remaining -= max_stack - int(slot["count"])
+				if remaining <= 0:
+					return true
+		var need: int = int(ceil(float(remaining) / float(max_stack)))
+		if capacity <= 0:
+			return true
+		return _slots.size() + need <= capacity
+	if capacity <= 0:
+		return true
+	return _slots.size() + remaining <= capacity
+
+
+func swap_slots(a: int, b: int) -> bool:
+	if a == b:
+		return false
+	if a < 0 or b < 0 or a >= capacity or b >= capacity:
+		return false
+	var size: int = _slots.size()
+	var has_a: bool = a < size
+	var has_b: bool = b < size
+	if not has_a:
+		return false
+	if not has_b:
+		var moved: Dictionary = _slots[a]
+		_slots.remove_at(a)
+		_slots.append(moved)
+		_emit_changed()
+		return true
+	var slot_a: Dictionary = _slots[a]
+	var slot_b: Dictionary = _slots[b]
+	var id_a: StringName = slot_a["id"]
+	var id_b: StringName = slot_b["id"]
+	var data_a: Dictionary = slot_a.get("data", {})
+	var data_b: Dictionary = slot_b.get("data", {})
+	if id_a == id_b and data_a == data_b:
+		var max_stack: int = maxi(ItemDB.get_max_stack(id_a), 1)
+		var count_b: int = int(slot_b["count"])
+		if count_b < max_stack:
+			var space: int = max_stack - count_b
+			var move: int = mini(space, int(slot_a["count"]))
+			var left: int = int(slot_a["count"]) - move
+			if left <= 0:
+				var merged: Dictionary = {"id": id_a, "count": count_b + move, "data": data_b.duplicate(true)}
+				if a < b:
+					_slots[a] = merged
+					_slots.remove_at(b)
+				else:
+					_slots[b] = merged
+					_slots.remove_at(a)
+			else:
+				_slots[b]["count"] = count_b + move
+				_slots[a]["count"] = left
+			_emit_changed()
+			return true
+	_slots[a] = slot_b
+	_slots[b] = slot_a
+	_emit_changed()
+	return true
+
+
+func set_slot(index: int, slot: Dictionary) -> bool:
+	if index < 0 or index >= _slots.size():
+		return false
+	var count: int = int(slot.get("count", 0))
+	var normalized: Dictionary = {}
+	if count > 0 and String(slot.get("id", "")) != "":
+		var d: Variant = slot.get("data", {})
+		if d is Dictionary:
+			d = (d as Dictionary).duplicate(true)
+		else:
+			d = {}
+		normalized = {
+			"id": StringName(String(slot.get("id", ""))),
+			"count": count,
+			"data": d,
+		}
+	if normalized.is_empty():
+		_slots.remove_at(index)
+		_emit_changed()
+		return true
+	_slots[index] = normalized
+	_emit_changed()
+	return true
+
+
+func clear_slot(index: int) -> bool:
+	return set_slot(index, {})
+
+
 func has_tool(tool_class: StringName, min_tier: int = 1) -> bool:
 	for slot in _slots:
 		var id: StringName = slot["id"]

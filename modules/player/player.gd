@@ -13,6 +13,7 @@ extends Actor
 @export var bow_lifetime: float = 1.6
 @export var bow_interval: float = 0.9
 const ARROW_SCRIPT := preload("res://modules/projectiles/arrow.gd")
+const DROPPED_ITEM_SCENE := preload("res://modules/items/dropped_item.tscn")
 const BuildData := preload("res://data/build/build_data.gd")
 const StatusEffects := preload("res://core/components/status_effects_component.gd")
 
@@ -42,6 +43,7 @@ var _smoothed_input: Vector3 = Vector3.ZERO
 var _sprint_blend: float = 0.0
 var _jump_rise_left: float = 0.0
 var _footstep_left: float = 0.0
+var _pickup_timer: float = 0.0
 
 
 func _ready() -> void:
@@ -206,6 +208,98 @@ func _physics_process(delta: float) -> void:
 		_interact_cooldown = interact_interval
 
 	_update_footsteps(delta, ui_mode, in_water)
+
+	_pickup_timer -= delta
+	if _pickup_timer <= 0.0:
+		_pickup_timer = 0.15
+		_try_pickup_nearby()
+
+# ---------------------------------------------------------------- Дроп и подбор
+
+## Выбросить предмет из слота инвентаря (хотбар = слоты 0..8): amount < 0 — весь стак.
+func drop_item_from_slot(slot_index: int, amount: int = -1) -> bool:
+	if inventory == null:
+		return false
+	var slot: Dictionary = inventory.get_slot(slot_index)
+	if slot.is_empty():
+		return false
+	var item_id: StringName = slot["id"]
+	var slot_count: int = int(slot.get("count", 0))
+	if slot_count <= 0:
+		return false
+	var take: int = slot_count if amount < 0 else mini(amount, slot_count)
+	if take <= 0:
+		return false
+	if not inventory.remove_item(item_id, take):
+		return false
+	var raw_data: Variant = slot.get("data", {})
+	var item_data: Dictionary = raw_data if raw_data is Dictionary else {}
+	_spawn_dropped_item(item_id, take, item_data)
+	return true
+
+
+func _spawn_dropped_item(item_id: StringName, take: int, item_data: Dictionary) -> void:
+	var parent: Node = get_tree().current_scene
+	if parent == null:
+		parent = get_parent()
+	if parent == null:
+		return
+	var dir: Vector3 = -global_transform.basis.z
+	if _camera_rig != null and is_instance_valid(_camera_rig):
+		dir = _camera_rig.get_view_direction()
+	else:
+		dir = -visual.global_transform.basis.z if visual != null else dir
+	dir.y = 0.0
+	if dir.length_squared() > 0.0001:
+		dir = dir.normalized()
+	else:
+		dir = Vector3.FORWARD
+	var x: float = global_position.x + dir.x * 1.4
+	var z: float = global_position.z + dir.z * 1.4
+	var y: float = Terrain.height_at(x, z) + 0.25
+	var node: Node3D = DROPPED_ITEM_SCENE.instantiate() as Node3D
+	if node == null:
+		return
+	node.call("setup", item_id, take, item_data)
+	parent.add_child(node)
+	node.global_position = Vector3(x, y, z)
+
+
+func get_selected_slot_index() -> int:
+	if _hotbar == null or not is_instance_valid(_hotbar):
+		_find_hotbar()
+	if _hotbar == null or inventory == null:
+		return 0
+	return _hotbar.get_selected_index()
+
+
+func _try_pickup_nearby() -> void:
+	if inventory == null:
+		return
+	for node in get_tree().get_nodes_in_group("items"):
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var n3: Node3D = node as Node3D
+		if n3 == null:
+			continue
+		var radius: Variant = node.get("pickup_radius")
+		var r: float = float(radius) if radius != null else 2.2
+		if n3.global_position.distance_squared_to(global_position) > r * r:
+			continue
+		node.call("try_pickup", self)
+
+
+func _drop_key_pressed(event: InputEvent) -> bool:
+	if not (event is InputEventKey):
+		return false
+	var key: InputEventKey = event as InputEventKey
+	if not key.pressed or key.echo:
+		return false
+	var code: int = key.physical_keycode
+	if code == 0:
+		code = key.keycode
+	return code == KEY_Q
+
 
 # ---------------------------------------------------------------- Шаги
 
@@ -446,6 +540,11 @@ func _find_attack_target() -> Node3D:
 func _unhandled_input(event: InputEvent) -> void:
 	if _camera_rig != null and _camera_rig.is_ui_mode():
 		return
+	if not _build_mode and not _placing and _drop_key_pressed(event):
+		var drop_key: InputEventKey = event as InputEventKey
+		drop_item_from_slot(get_selected_slot_index(), -1 if drop_key.ctrl_pressed else 1)
+		get_viewport().set_input_as_handled()
+		return
 	if not _build_mode and event.is_action_pressed("eat"):
 		_eat_food()
 		get_viewport().set_input_as_handled()
@@ -478,7 +577,9 @@ func _unhandled_input(event: InputEvent) -> void:
 					var dem_aim: Vector3 = _camera_rig.get_aim_point()
 					if dem_aim.is_finite():
 						var dem_cell: Vector2i = BuildGrid.cell_of(dem_aim.x, dem_aim.z)
-						if _build_manager.remove_piece(dem_cell):
+						if _build_manager.remove_edge_near(dem_aim):
+							_build_manager.update_preview(dem_aim)
+						elif _build_manager.remove_piece(dem_cell):
 							_build_manager.update_preview(dem_aim)
 						elif _build_manager.remove_dynamic_near(dem_aim):
 							_build_manager.update_preview(dem_aim)
@@ -855,6 +956,8 @@ func use_inventory_slot(index: int) -> void:
 		return
 
 	if ItemDB.is_food(item_id):
+		if _try_tame_with_meat(item_id):
+			return
 		eat_item(item_id)
 		return
 
@@ -917,14 +1020,67 @@ func _eat_food() -> void:
 		return
 	var selected: StringName = get_selected_item_id()
 	if selected != &"" and (ItemDB.is_food(selected) or String(ItemDB.get_item(selected).get("use_effect", "")) != ""):
+		if _try_tame_with_meat(selected):
+			return
 		if eat_item(selected):
 			return
 	for slot in inventory.get_slots():
 		var id: StringName = slot["id"]
 		if ItemDB.is_food(id) or String(ItemDB.get_item(id).get("use_effect", "")) != "":
+			if _try_tame_with_meat(id):
+				return
 			if eat_item(id):
 				return
 	Events.action_failed.emit("Нет еды в инвентаре")
+
+
+func _nearest_dinosaur(max_dist: float = 3.5) -> Node3D:
+	if get_tree() == null:
+		return null
+	var best: Node3D = null
+	var best_dist: float = max_dist
+	for node in get_tree().get_nodes_in_group("dinosaur"):
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if not (node is Node3D):
+			continue
+		var dino: Node3D = node as Node3D
+		if dino.has_method("is_alive") and not bool(dino.call("is_alive")):
+			continue
+		if bool(dino.get("tamed")):
+			continue
+		var dx: float = dino.global_position.x - global_position.x
+		var dz: float = dino.global_position.z - global_position.z
+		var dist: float = sqrt(dx * dx + dz * dz)
+		if dist <= best_dist:
+			best_dist = dist
+			best = dino
+	return best
+
+
+func _try_tame_with_meat(item_id: StringName) -> bool:
+	if item_id != &"meat" and item_id != &"cooked_meat":
+		return false
+	if inventory == null:
+		return false
+	var dino: Node3D = _nearest_dinosaur()
+	if dino == null:
+		return false
+	if not inventory.has_item(item_id, 1):
+		return false
+	if not inventory.remove_item(item_id, 1):
+		return false
+	var ok: bool = false
+	if dino.has_method("tame_with_meat"):
+		ok = bool(dino.call("tame_with_meat", self))
+	var title: String = String(dino.get("display_name"))
+	if title == "":
+		title = String(dino.name)
+	if ok:
+		Events.notice.emit("%s приручен" % title)
+	else:
+		Events.action_failed.emit("%s злится — мясо не помогло" % title)
+	return true
 
 
 # ---------------------------------------------------------------- Установка объектов

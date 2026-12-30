@@ -35,11 +35,23 @@ enum Stage { ALONE = 0, FRIEND = 1, COLONY = 2, VILLAGE = 3 }
 @export var clear_trees_radius: float = 17.0
 
 const NPC_SCENE: String = "res://modules/npc/npc.tscn"
+const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
+const MAX_NPC: int = POPULATION_DATA.MAX_TOTAL_NPCS
+const MAX_ACTIVE_NPC: int = POPULATION_DATA.MAX_ACTIVE_NPCS
+const LIMIT_TICK: float = 1.0
 
 var _stage: int = Stage.ALONE
 var _center: Vector3 = Vector3.ZERO
 var _friend: Npc = null
 var _dormant_npcs: Array = []
+var _sleeping_npcs: Array = []
+var _npcs: Array = []
+var _npcs_synced: bool = false
+var _population: RefCounted = POPULATION_DATA.new()
+var _limit_timer: float = 0.0
+var _limit_log_active: int = -1
+var _limit_log_total: int = -1
+var _limit_log_text: String = ""
 var _dormant_village: Node3D = null
 var _world_prepared: bool = false
 var _poll_timer: float = 0.0
@@ -47,6 +59,7 @@ var _loaded_from_save: bool = false
 var _begin_attempts: int = 0
 var _friend_spawn_elapsed: float = 0.0
 var _friend_spawned: bool = false
+var _tribe_deaths: int = 0
 ## Сцена, которую перезапускаем ради нового мира: ждём, пока её сменят.
 var _old_scene: Node = null
 
@@ -102,6 +115,22 @@ func reset_for_new_world() -> void:
 				parent.remove_child(node)
 			node.queue_free()
 	_dormant_npcs = []
+	for entry in _sleeping_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var slept: Node = (entry as Dictionary).get("node") as Node
+		if slept != null and is_instance_valid(slept):
+			var slept_parent: Node = slept.get_parent()
+			if slept_parent != null:
+				slept_parent.remove_child(slept)
+			slept.queue_free()
+	_sleeping_npcs = []
+	_npcs = []
+	_npcs_synced = false
+	_limit_timer = 0.0
+	_limit_log_active = -1
+	_limit_log_total = -1
+	_limit_log_text = ""
 	_old_scene = get_tree().current_scene if get_tree() != null else null
 	_dormant_village = null
 	_friend = null
@@ -113,6 +142,7 @@ func reset_for_new_world() -> void:
 	_begin_attempts = 0
 	_friend_spawn_elapsed = 0.0
 	_friend_spawned = false
+	_tribe_deaths = 0
 	call_deferred("_begin_new_game")
 
 
@@ -288,6 +318,10 @@ func _on_npc_talked(npc: Node, _player: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	_limit_timer -= delta
+	if _limit_timer <= 0.0:
+		_limit_timer = LIMIT_TICK
+		apply_npc_limits()
 	if _stage == Stage.FRIEND:
 		# Друг рядом с горящим костром — первый огонь колонии засчитывается и сам.
 		_poll_timer -= delta
@@ -358,9 +392,13 @@ func _adopt_friend_from_tree() -> void:
 	var scene: Node = get_tree().current_scene
 	if scene == null:
 		return
+	if not _npcs_synced:
+		_sync_npcs()
 	var candidates: Array = []
-	for candidate in get_tree().get_nodes_in_group("npc"):
-		if candidate.get_parent() != scene or candidate.is_queued_for_deletion():
+	for candidate in _npcs:
+		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion():
+			continue
+		if candidate.get_parent() != scene:
 			continue
 		if _is_adoptable_friend(candidate):
 			candidates.append(candidate)
@@ -396,7 +434,6 @@ func _found_colony() -> void:
 	Events.colony_founded.emit(_friend.display_name)
 	Events.colony_stage_changed.emit(_stage, get_stage_title())
 	Events.notice.emit("%s теперь ваш друг! Колония основана. Покажите ему огонь — разожгите костёр рядом." % _friend.display_name)
-	Events.colony_stage_changed.emit(_stage, get_stage_title())
 
 
 func _on_campfire_lit(campfire: Node) -> void:
@@ -538,6 +575,260 @@ func _on_village_grew(_epoch_id: String, _summary: String) -> void:
 func _on_npc_died(npc: Node, _killer: Node) -> void:
 	if npc == _friend:
 		_friend = null
+	if npc != null and is_instance_valid(npc):
+		var fac: Variant = npc.get("faction")
+		if (typeof(fac) == TYPE_STRING or typeof(fac) == TYPE_STRING_NAME) and String(fac) == "tribe":
+			_tribe_deaths += 1
+
+
+## Сколько жителей племени погибло и ещё не восстановлено.
+func get_tribe_deaths() -> int:
+	return _tribe_deaths
+
+
+## Учесть восстановленного жителя (не больше одного в день на деревню).
+func consume_tribe_death() -> bool:
+	if _tribe_deaths <= 0:
+		return false
+	_tribe_deaths -= 1
+	return true
+
+
+# ---------------------------------------------------------------- Лимиты НПС
+
+func _register_npc(node: Node) -> void:
+	if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+		return
+	if not (node is Node3D):
+		return
+	if not node.is_in_group("npc"):
+		return
+	if not _npcs.has(node):
+		_npcs.append(node)
+
+
+func _sync_npcs() -> void:
+	_npcs_synced = true
+	if not is_inside_tree() or get_tree() == null:
+		_npcs = []
+		return
+	var fresh: Array = []
+	for node in get_tree().get_nodes_in_group("npc"):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if not (node is Node3D):
+			continue
+		fresh.append(node)
+	_npcs = fresh
+
+
+func get_limit_counts() -> Dictionary:
+	if not _npcs_synced or _npcs.is_empty():
+		_sync_npcs()
+	var active: int = 0
+	for node in _npcs:
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
+			active += 1
+	var sleeping: int = 0
+	for entry in _sleeping_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node2: Node = (entry as Dictionary).get("node") as Node
+		if node2 != null and is_instance_valid(node2) and not node2.is_queued_for_deletion():
+			sleeping += 1
+	return {"active": active, "sleeping": sleeping, "total": active + sleeping, "cap": get_npc_cap()}
+
+
+func get_limit_log() -> String:
+	return _limit_log_text
+
+
+func get_npc_cap() -> int:
+	var epoch_id: String = ""
+	if EpochManager != null:
+		epoch_id = String(EpochManager.get_current_id())
+	if _population == null:
+		_population = POPULATION_DATA.new()
+	return mini(int(_population.call("get_cap", epoch_id)), MAX_NPC)
+
+
+func apply_npc_limits() -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
+	_sync_npcs()
+	var cap: int = get_npc_cap()
+	var active_nodes: Array = []
+	for node in _npcs:
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if not (node is Node3D):
+			continue
+		active_nodes.append(node)
+	_prune_sleeping(cap, active_nodes.size())
+	var active_count: int = active_nodes.size()
+	if active_count > MAX_ACTIVE_NPC:
+		var need: int = active_count - MAX_ACTIVE_NPC
+		var victims: Dictionary = {}
+		for node in active_nodes:
+			if victims.size() >= need:
+				break
+			if node == _friend or node.is_in_group("colony_friend"):
+				continue
+			if node.is_in_group("raid_raider") or node.is_in_group("raid_burner") or node.has_meta("origin_raid"):
+				continue
+			if bool(node.get("trader")):
+				continue
+			victims[node] = true
+		var before_sleep: int = _sleeping_npcs.size()
+		if victims.size() < need:
+			for node in active_nodes:
+				if victims.size() >= need:
+					break
+				if victims.has(node):
+					continue
+				if node == _friend or node.is_in_group("colony_friend"):
+					continue
+				if node.is_in_group("raid_raider") or node.is_in_group("raid_burner") or node.has_meta("origin_raid"):
+					continue
+				victims[node] = true
+		for node in victims.keys():
+			if victims.has(node):
+				_put_npc_to_sleep(node as Node3D)
+		active_count -= _sleeping_npcs.size() - before_sleep
+	var free_active: int = MAX_ACTIVE_NPC - active_count
+	if free_active > 0 and not _sleeping_npcs.is_empty():
+		active_count += _wake_npcs(free_active)
+	var total: int = active_count + _sleeping_npcs.size()
+	_log_npc_limits(active_count, total, cap)
+
+
+func _prune_sleeping(cap: int, active_count: int) -> void:
+	if _sleeping_npcs.is_empty():
+		return
+	var kept: Array = []
+	for entry in _sleeping_npcs:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node: Node = (entry as Dictionary).get("node") as Node
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		kept.append(entry)
+	_sleeping_npcs = kept
+	var excess: int = active_count + _sleeping_npcs.size() - cap
+	while excess > 0 and not _sleeping_npcs.is_empty():
+		var entry: Variant = _sleeping_npcs.pop_back()
+		excess -= 1
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node2: Node = (entry as Dictionary).get("node") as Node
+		if node2 == null or not is_instance_valid(node2):
+			continue
+		var parent: Node = node2.get_parent()
+		if parent != null:
+			parent.remove_child(node2)
+		node2.queue_free()
+
+
+func _put_npc_to_sleep(node: Node3D) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	if node.is_queued_for_deletion():
+		return
+	var parent: Node = node.get_parent()
+	if parent == null or parent == self:
+		return
+	var offset: Vector3 = Vector3.ZERO
+	if parent is Node3D:
+		offset = node.global_position - (parent as Node3D).global_position
+	else:
+		offset = node.global_position
+	var faction: String = String(node.get("faction"))
+	var village_id: String = String(node.get("village_id"))
+	node.visible = false
+	node.process_mode = Node.PROCESS_MODE_DISABLED
+	node.remove_from_group("npc")
+	node.remove_from_group("npc_" + faction)
+	node.remove_from_group("keep_clear")
+	node.remove_from_group("village_resident")
+	node.remove_from_group("foreign_npc")
+	if village_id != "":
+		node.remove_from_group("fv_" + village_id)
+	node.remove_from_group("saveable")
+	_npcs.erase(node)
+	if node.has_method("set_physics_process"):
+		node.set_physics_process(false)
+	node.collision_layer = 0
+	node.collision_mask = 0
+	parent.remove_child(node)
+	add_child(node)
+	node.position = offset
+	_sleeping_npcs.append({"node": node, "parent": parent, "offset": offset})
+
+
+func _wake_npcs(count: int) -> int:
+	var woken: int = 0
+	while woken < count and not _sleeping_npcs.is_empty():
+		var entry: Variant = _sleeping_npcs.pop_front()
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		var saved_parent: Node = (entry as Dictionary).get("parent") as Node
+		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
+		var target_parent: Node = null
+		if saved_parent != null and is_instance_valid(saved_parent) and saved_parent.is_inside_tree():
+			target_parent = saved_parent
+		if target_parent == null:
+			var scene: Node = get_tree().current_scene if get_tree() != null else null
+			target_parent = scene
+		if target_parent == null:
+			target_parent = get_tree().root
+		var cur_parent: Node = node.get_parent()
+		if cur_parent != null and cur_parent != target_parent:
+			cur_parent.remove_child(node)
+		if node.get_parent() != target_parent:
+			target_parent.add_child(node)
+		var world_pos: Vector3 = Vector3.ZERO
+		if target_parent is Node3D:
+			world_pos = (target_parent as Node3D).global_position + offset
+		else:
+			world_pos = offset
+		node.global_position = Vector3(world_pos.x, Terrain.height_at(world_pos.x, world_pos.z), world_pos.z)
+		node.process_mode = Node.PROCESS_MODE_INHERIT
+		node.visible = true
+		node.collision_layer = 1
+		node.collision_mask = 1
+		if node.has_method("set_physics_process"):
+			node.set_physics_process(true)
+		var faction: String = String(node.get("faction"))
+		node.add_to_group("npc")
+		if faction != "":
+			node.add_to_group("npc_" + faction)
+		node.add_to_group("keep_clear")
+		if faction.begins_with("foreign_"):
+			node.add_to_group("foreign_npc")
+			var vid: String = String(node.get("village_id"))
+			if vid != "":
+				node.add_to_group("fv_" + vid)
+		elif faction == "tribe":
+			node.add_to_group("village_resident")
+		if not faction.begins_with("foreign_"):
+			node.add_to_group("saveable")
+		if node.has_method("set_home"):
+			node.call("set_home", node.global_position)
+		_register_npc(node)
+		woken += 1
+	return woken
+
+
+func _log_npc_limits(active_count: int, total: int, cap: int) -> void:
+	if active_count == _limit_log_active and total == _limit_log_total:
+		return
+	_limit_log_active = active_count
+	_limit_log_total = total
+	_limit_log_text = "ColonyManager: НПС активно %d/%d, всего %d/%d" % [active_count, MAX_ACTIVE_NPC, total, cap]
+	print(_limit_log_text)
 
 
 # ---------------------------------------------------------------- Сохранение

@@ -11,7 +11,7 @@ extends CanvasLayer
 const OTHER_GROUPS: Array[String] = [
 	"crafting_menu", "skills_panel", "quest_panel",
 	"dialog_panel", "trade_panel", "storage_panel",
-	"main_menu", "help_panel",
+	"main_menu", "help_panel", "inventory_panel", "map_panel",
 ]
 
 const SETTINGS_PATH: String = UiTheme.SETTINGS_PATH
@@ -95,7 +95,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(700, 0)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(700), 0)
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -108,7 +108,7 @@ func _build_ui() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.custom_minimum_size = Vector2(0, 420)
+	_scroll.custom_minimum_size = Vector2(0, UiTheme.px(420))
 	margin.add_child(_scroll)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
@@ -118,12 +118,12 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "Меню"
-	title.add_theme_font_size_override("font_size", 27)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(27))
 	vbox.add_child(title)
 
 	var settings_title: Label = Label.new()
 	settings_title.text = "Настройки"
-	settings_title.add_theme_font_size_override("font_size", 19)
+	settings_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
 	vbox.add_child(settings_title)
 
 	var sens_row: Array = _add_slider_row(vbox, "Чувствительность мыши", SENS_MIN, SENS_MAX, SENS_STEP, _mouse_sensitivity, _on_sensitivity_changed)
@@ -157,7 +157,7 @@ func _build_ui() -> void:
 	var theme_label: Label = Label.new()
 	theme_label.text = "Тема интерфейса"
 	theme_label.custom_minimum_size = Vector2(230, 0)
-	theme_label.add_theme_font_size_override("font_size", 16)
+	theme_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	theme_row.add_child(theme_label)
 	var theme_option: OptionButton = OptionButton.new()
 	_theme_option = theme_option
@@ -177,7 +177,7 @@ func _build_ui() -> void:
 	var invert_label: Label = Label.new()
 	invert_label.text = "Инверсия обзора по Y"
 	invert_label.custom_minimum_size = Vector2(230, 0)
-	invert_label.add_theme_font_size_override("font_size", 16)
+	invert_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	invert_row.add_child(invert_label)
 	_invert_btn = Button.new()
 	_invert_btn.custom_minimum_size = Vector2(110, 34)
@@ -188,7 +188,7 @@ func _build_ui() -> void:
 
 	var display_title: Label = Label.new()
 	display_title.text = "Экран"
-	display_title.add_theme_font_size_override("font_size", 19)
+	display_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
 	vbox.add_child(display_title)
 
 	_fullscreen_check = _add_check_row(vbox, "Полный экран", _fullscreen, _on_fullscreen_toggled)
@@ -200,7 +200,7 @@ func _build_ui() -> void:
 	var fps_label: Label = Label.new()
 	fps_label.text = "Лимит FPS"
 	fps_label.custom_minimum_size = Vector2(230, 0)
-	fps_label.add_theme_font_size_override("font_size", 16)
+	fps_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	fps_row.add_child(fps_label)
 	_fps_option = OptionButton.new()
 	_fps_option.custom_minimum_size = Vector2(240, 32)
@@ -216,8 +216,8 @@ func _build_ui() -> void:
 	_help_label = Label.new()
 	_help_label.text = HelpPanel.single_line()
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_help_label.custom_minimum_size = Vector2(640, 0)
-	_help_label.add_theme_font_size_override("font_size", 14)
+	_help_label.custom_minimum_size = Vector2(UiTheme.px(640), 0)
+	_help_label.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	_help_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_help_label)
 
@@ -251,13 +251,13 @@ func _build_ui() -> void:
 
 	var load_title: Label = Label.new()
 	load_title.text = "Загрузка"
-	load_title.add_theme_font_size_override("font_size", 19)
+	load_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
 	vbox.add_child(load_title)
 
 	_continue_slot_btn = Button.new()
 	_continue_slot_btn.custom_minimum_size = Vector2(0, 38)
 	_continue_slot_btn.focus_mode = Control.FOCUS_NONE
-	_continue_slot_btn.add_theme_font_size_override("font_size", 16)
+	_continue_slot_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	_continue_slot_btn.pressed.connect(_on_continue_pressed)
 	vbox.add_child(_continue_slot_btn)
 
@@ -267,7 +267,7 @@ func _build_ui() -> void:
 		var slot_btn: Button = Button.new()
 		slot_btn.custom_minimum_size = Vector2(0, 36)
 		slot_btn.focus_mode = Control.FOCUS_NONE
-		slot_btn.add_theme_font_size_override("font_size", 16)
+		slot_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		slot_btn.pressed.connect(_on_load_slot_pressed.bind(s))
 		vbox.add_child(slot_btn)
 		_slot_buttons.append(slot_btn)
@@ -276,14 +276,14 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Esc — закрыть меню. «Выйти из мира» сохраняет игру в текущий слот и начинает новый мир с нуля: деревня, задания, время и профессии сбросятся."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	_status_label = Label.new()
 	_status_label.text = ""
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status_label.add_theme_font_size_override("font_size", 15)
+	_status_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_status_label.modulate = Color(0.16, 0.45, 0.18)
 	vbox.add_child(_status_label)
 
@@ -297,10 +297,10 @@ func _apply_viewport_fit() -> void:
 	if _panel == null or _scroll == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size.x = maxf(minf(700.0, vp.x - 48.0), 240.0)
-	_scroll.custom_minimum_size.y = clampf(vp.y - 180.0, 180.0, 520.0)
+	_panel.custom_minimum_size.x = maxf(UiTheme.fit_rect(vp, Vector2(UiTheme.px(700), 0.0)).x, 240.0)
+	_scroll.custom_minimum_size.y = UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(420))
 	if _help_label != null:
-		_help_label.custom_minimum_size.x = _panel.custom_minimum_size.x - 48.0
+		_help_label.custom_minimum_size.x = minf(UiTheme.px(640), _panel.custom_minimum_size.x - 2.0 * UiTheme.px(24))
 
 
 func _add_slider_row(parent: VBoxContainer, title: String, min_value: float, max_value: float, step: float, value: float, on_changed: Callable) -> Array:
@@ -311,7 +311,7 @@ func _add_slider_row(parent: VBoxContainer, title: String, min_value: float, max
 	var label: Label = Label.new()
 	label.text = title
 	label.custom_minimum_size = Vector2(230, 0)
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	row.add_child(label)
 
 	var slider: HSlider = HSlider.new()
@@ -327,7 +327,7 @@ func _add_slider_row(parent: VBoxContainer, title: String, min_value: float, max
 
 	var value_label: Label = Label.new()
 	value_label.custom_minimum_size = Vector2(64, 0)
-	value_label.add_theme_font_size_override("font_size", 16)
+	value_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	row.add_child(value_label)
 	return [slider, value_label]
 
@@ -340,7 +340,7 @@ func _add_check_row(parent: VBoxContainer, title: String, value: bool, on_toggle
 	var label: Label = Label.new()
 	label.text = title
 	label.custom_minimum_size = Vector2(230, 0)
-	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	row.add_child(label)
 
 	var check: CheckButton = CheckButton.new()
@@ -693,6 +693,8 @@ func _on_exit_world_pressed() -> void:
 		QuestManager.reset_for_new_world()
 	if RaidManager != null:
 		RaidManager.reset_for_new_world()
+	if DinoManager != null:
+		DinoManager.reset_for_new_world()
 	if ProfessionDB != null:
 		ProfessionDB.reset()
 	if EpochManager != null:

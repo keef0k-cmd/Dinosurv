@@ -7,11 +7,17 @@ extends CanvasLayer
 
 const COLUMNS: int = 6
 const SLOT_BUTTON_SIZE: Vector2 = Vector2(118, 70)
+const SLOT_MIN_HEIGHT: float = 60.0
 const SLOT_ICON_SIZE: float = 52.0
+const SlotDragButton = preload("res://modules/ui/slot_drag_button.gd")
 
 enum Tab { INVENTORY, HERO, CRAFT }
 
 var _root: Control = null
+var _main_panel: PanelContainer = null
+var _inv_scroll: ScrollContainer = null
+var _hero_left: VBoxContainer = null
+var _craft_scroll: ScrollContainer = null
 var _grid: GridContainer = null
 var _capacity_label: Label = null
 var _tab_bar: HBoxContainer = null
@@ -36,6 +42,7 @@ var _player: Actor = null
 func _ready() -> void:
 	layer = 15
 	visible = false
+	add_to_group("inventory_panel")
 	_build_ui()
 	Events.inventory_changed.connect(_on_inventory_changed)
 	Events.skill_level_changed.connect(_on_skill_level_changed)
@@ -46,7 +53,7 @@ func _ready() -> void:
 
 func _find_player() -> void:
 	_player = get_tree().get_first_node_in_group("player") as Actor
-	if _open:
+	if _open and _player != null and is_instance_valid(_player):
 		_refresh()
 
 
@@ -69,8 +76,9 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	var panel: PanelContainer = PanelContainer.new()
-	panel.custom_minimum_size = Vector2(900, 620)
+	panel.custom_minimum_size = Vector2(UiTheme.px(900), UiTheme.px(620))
 	center.add_child(panel)
+	_main_panel = panel
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.add_theme_constant_override("margin_left", 20)
@@ -88,12 +96,12 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "Снаряжение"
-	title.add_theme_font_size_override("font_size", 26)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(26))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	_capacity_label = Label.new()
-	_capacity_label.add_theme_font_size_override("font_size", 18)
+	_capacity_label.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_capacity_label.modulate = Color(0.42, 0.34, 0.26)
 	header.add_child(_capacity_label)
 
@@ -115,18 +123,35 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Tab / Esc / H — закрыть.   ЛКМ по предмету — использовать или надеть: одежда и украшения встают в свои ячейки, еда съедается, инструмент берётся в руки (слоты 1–9)."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
 	_set_tab(Tab.INVENTORY)
 	UiTheme.apply_window(_root, _tab_buttons, _tab_buttons[0] as Button if _tab_buttons.size() > 0 else null)
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
+
+
+func _apply_viewport_fit() -> void:
+	if _main_panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_main_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(900), UiTheme.px(620)))
+	var scroll_size: Vector2 = Vector2(0.0, UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(430)))
+	if _inv_scroll != null:
+		_inv_scroll.custom_minimum_size = scroll_size
+	if _craft_scroll != null:
+		_craft_scroll.custom_minimum_size = scroll_size
+	if _hero_left != null:
+		_hero_left.custom_minimum_size = Vector2(minf(UiTheme.px(640), vp.x * 0.50), 0.0)
 
 
 func _add_tab_button(text: String, tab: Tab) -> void:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(180, 40)
+	btn.custom_minimum_size = Vector2(UiTheme.px(180), UiTheme.px(40))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(_set_tab.bind(tab))
 	_tab_buttons.append(btn)
@@ -144,7 +169,7 @@ func _build_inventory_page(parent: Control) -> Control:
 
 	var sort_btn: Button = Button.new()
 	sort_btn.text = "Сортировать"
-	sort_btn.custom_minimum_size = Vector2(150, 40)
+	sort_btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(40))
 	sort_btn.focus_mode = Control.FOCUS_NONE
 	sort_btn.pressed.connect(_on_sort_pressed)
 	sort_row.add_child(sort_btn)
@@ -153,6 +178,7 @@ func _build_inventory_page(parent: Control) -> Control:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
+	_inv_scroll = scroll
 
 	_grid = GridContainer.new()
 	_grid.columns = COLUMNS
@@ -172,13 +198,14 @@ func _build_hero_page(parent: Control) -> Control:
 	parent.add_child(page)
 
 	var left: VBoxContainer = VBoxContainer.new()
-	left.custom_minimum_size = Vector2(640, 0)
+	left.custom_minimum_size = Vector2(UiTheme.px(640), 0)
+	_hero_left = left
 	left.add_theme_constant_override("separation", 8)
 	page.add_child(left)
 
 	_hero_title = Label.new()
 	_hero_title.text = "Экипировка"
-	_hero_title.add_theme_font_size_override("font_size", 22)
+	_hero_title.add_theme_font_size_override("font_size", UiTheme.fs(22))
 	left.add_child(_hero_title)
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -193,7 +220,7 @@ func _build_hero_page(parent: Control) -> Control:
 	scroll.add_child(_equip_grid)
 
 	var right_box: PanelContainer = PanelContainer.new()
-	right_box.custom_minimum_size = Vector2(230, 0)
+	right_box.custom_minimum_size = Vector2(UiTheme.px(230), 0)
 	right_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(right_box)
 
@@ -219,10 +246,10 @@ func _refresh_hero() -> void:
 		child.queue_free()
 	for row in _player.get_hero_rows():
 		var cell: Button = Button.new()
-		cell.custom_minimum_size = Vector2(150, 66)
+		cell.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(66))
 		cell.focus_mode = Control.FOCUS_NONE
 		cell.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		cell.add_theme_font_size_override("font_size", 13)
+		cell.add_theme_font_size_override("font_size", UiTheme.fs(13))
 		var item_id: StringName = StringName(String(row.get("item", "")))
 		if item_id == &"":
 			cell.text = "%s\n—" % String(row.get("title", ""))
@@ -238,32 +265,32 @@ func _refresh_hero() -> void:
 			child.queue_free()
 		var st_title: Label = Label.new()
 		st_title.text = "Характеристики"
-		st_title.add_theme_font_size_override("font_size", 20)
+		st_title.add_theme_font_size_override("font_size", UiTheme.fs(20))
 		_stats_box.add_child(st_title)
 		var hp_label: Label = Label.new()
 		hp_label.text = "Здоровье: %d / %d" % [int(round(_player.get_health_current())), int(round(_player.get_health_max()))]
-		hp_label.add_theme_font_size_override("font_size", 16)
+		hp_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		_stats_box.add_child(hp_label)
 		var dmg_label: Label = Label.new()
 		dmg_label.text = "Урон в руке: %.0f   Крит: %d%%" % [_player.get_attack_damage(), int(round(_player.get_crit_chance() * 100.0))]
-		dmg_label.add_theme_font_size_override("font_size", 16)
+		dmg_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		_stats_box.add_child(dmg_label)
 		var reduc_label: Label = Label.new()
 		reduc_label.text = "Снижение урона бронёй: −%d%%" % int(round(_player.get_armor_reduction() * 100.0))
-		reduc_label.add_theme_font_size_override("font_size", 16)
+		reduc_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		_stats_box.add_child(reduc_label)
 		for line in _player.get_stat_lines():
 			if String(line.get("key", "")) == "armor" or String(line.get("key", "")) == "crit":
 				continue
 			var l: Label = Label.new()
 			l.text = String(line.get("text", ""))
-			l.add_theme_font_size_override("font_size", 15)
+			l.add_theme_font_size_override("font_size", UiTheme.fs(15))
 			_stats_box.add_child(l)
 		_stats_box.add_child(_make_separator())
 		var hint: Label = Label.new()
 		hint.text = "Нажмите на ячейку, чтобы снять вещь. Надеть: ЛКМ по вещи на вкладке «Инвентарь»."
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		hint.add_theme_font_size_override("font_size", 13)
+		hint.add_theme_font_size_override("font_size", UiTheme.fs(13))
 		hint.modulate = Color(0.42, 0.34, 0.26)
 		_stats_box.add_child(hint)
 
@@ -297,6 +324,7 @@ func _build_craft_page(parent: Control) -> Control:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	page.add_child(scroll)
+	_craft_scroll = scroll
 
 	_craft_list = VBoxContainer.new()
 	_craft_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -305,7 +333,7 @@ func _build_craft_page(parent: Control) -> Control:
 
 	_craft_feedback = Label.new()
 	_craft_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_craft_feedback.add_theme_font_size_override("font_size", 17)
+	_craft_feedback.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	page.add_child(_craft_feedback)
 
 	return page
@@ -329,7 +357,7 @@ func _rebuild_craft_tabs() -> void:
 			active_exists = true
 		var btn: Button = Button.new()
 		btn.text = String(tab.get("title", "Обычные"))
-		btn.custom_minimum_size = Vector2(150, 36)
+		btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(36))
 		btn.focus_mode = Control.FOCUS_NONE
 		btn.disabled = bool(tab.get("locked", false))
 		btn.pressed.connect(_on_craft_tab_pressed.bind(group_id))
@@ -396,7 +424,10 @@ func get_current_tab() -> int:
 # ---------------------------------------------------------------- Ввод
 
 func _is_other_menu_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "pause_menu", "help_panel"]:
+	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	if rig != null and rig.is_ui_mode():
+		return true
+	for group in ["storage_panel", "crafting_menu", "skills_panel", "pause_menu", "help_panel", "map_panel", "quest_panel", "dialog_panel", "trade_panel", "main_menu"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return true
@@ -427,9 +458,10 @@ func _set_open(value: bool) -> void:
 		else:
 			rig.release_ui(self)
 	if _open:
-		if _player == null:
+		if _player == null or not is_instance_valid(_player):
 			_find_player()
-		_refresh()
+		else:
+			_refresh()
 
 
 func _is_crafting_open() -> bool:
@@ -463,8 +495,7 @@ func _on_profession_changed() -> void:
 func _refresh() -> void:
 	if _player == null or not is_instance_valid(_player):
 		_find_player()
-		if _player == null:
-			return
+		return
 	var inv: InventoryComponent = _player.inventory
 	if inv == null:
 		return
@@ -487,11 +518,21 @@ func _refresh() -> void:
 
 
 func _build_slot_button(index: int) -> Button:
-	var button: Button = Button.new()
-	button.custom_minimum_size = SLOT_BUTTON_SIZE
+	var button: SlotDragButton = SlotDragButton.new()
+	button.custom_minimum_size = Vector2(UiTheme.px(SLOT_BUTTON_SIZE.x), maxf(UiTheme.px(SLOT_BUTTON_SIZE.y), SLOT_MIN_HEIGHT))
 	button.focus_mode = Control.FOCUS_NONE
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	var inv: InventoryComponent = _player.inventory
+	button.drag_payload = func() -> Variant:
+		return SlotDragButton.make_payload(inv, index)
+	button.drop_checker = func(data: Variant) -> bool:
+		return SlotDragButton.can_drop_slot(inv, index, data)
+	button.drop_handler = func(data: Variant) -> void:
+		_drop_on_slot(inv, index, data)
+	button.click_handler = func(action: String, shift: bool) -> void:
+		_on_slot_action(action, shift, index)
 
-	var slot: Dictionary = _player.inventory.get_slot(index)
+	var slot: Dictionary = inv.get_slot(index)
 	if slot.is_empty():
 		button.text = "%d\n—" % (index + 1)
 		button.disabled = true
@@ -537,7 +578,7 @@ func _build_slot_button(index: int) -> Button:
 	var num: Label = Label.new()
 	num.text = str(index + 1)
 	num.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	num.add_theme_font_size_override("font_size", 11)
+	num.add_theme_font_size_override("font_size", UiTheme.fs(11))
 	num.modulate = UiTheme.palette()["font_soft"]
 	num.offset_left = 4.0
 	num.offset_top = 2.0
@@ -555,8 +596,8 @@ func _build_slot_button(index: int) -> Button:
 	count_label.text = badge
 	count_label.visible = badge != ""
 	count_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	count_label.add_theme_font_size_override("font_size", 12)
-	count_label.custom_minimum_size = Vector2(56, 0)
+	count_label.add_theme_font_size_override("font_size", UiTheme.fs(12))
+	count_label.custom_minimum_size = Vector2(UiTheme.px(56), 0)
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	count_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	count_label.anchor_left = 1.0
@@ -571,6 +612,12 @@ func _build_slot_button(index: int) -> Button:
 	return button
 
 
+func _drop_on_slot(inv: InventoryComponent, index: int, data: Variant) -> void:
+	if inv == null or _player == null:
+		return
+	SlotDragButton.drop_slot(inv, index, data)
+
+
 func _on_slot_pressed(index: int) -> void:
 	if _player == null:
 		return
@@ -583,6 +630,49 @@ func _on_slot_pressed(index: int) -> void:
 	else:
 		_player.use_inventory_slot(index)
 	_refresh()
+
+
+func _on_slot_action(action: String, shift: bool, index: int) -> void:
+	if _player == null:
+		return
+	var inv: InventoryComponent = _player.inventory
+	if inv == null:
+		return
+	var slot: Dictionary = inv.get_slot(index)
+	if slot.is_empty():
+		return
+	if action == "rmb":
+		if int(slot.get("count", 0)) > 1:
+			if not inv.split_stack(index):
+				Events.action_failed.emit("Инвентарь полон")
+		else:
+			_player.use_inventory_slot(index)
+	elif action == "dbl":
+		if shift:
+			_on_slot_shift_double(inv, index, slot)
+		else:
+			SlotDragButton.merge_into_slot(inv, index)
+	elif action == "shift":
+		var chest_inv: InventoryComponent = SlotDragButton.open_chest_inventory(self)
+		if chest_inv != null:
+			if not inv.transfer_slot_to(chest_inv, index):
+				Events.action_failed.emit("В сундуке нет места")
+		elif int(slot.get("count", 0)) > 1:
+			if not inv.split_stack(index):
+				Events.action_failed.emit("Инвентарь полон")
+		else:
+			_player.use_inventory_slot(index)
+	_refresh()
+
+
+func _on_slot_shift_double(inv: InventoryComponent, index: int, slot: Dictionary) -> void:
+	var chest_inv: InventoryComponent = SlotDragButton.open_chest_inventory(self)
+	if chest_inv == null:
+		SlotDragButton.merge_into_slot(inv, index)
+		return
+	var id: StringName = slot["id"]
+	if SlotDragButton.transfer_all_of_type(inv, chest_inv, id) <= 0:
+		Events.action_failed.emit("В сундуке нет места")
 
 
 func _on_sort_pressed() -> void:
@@ -614,9 +704,9 @@ func _refresh_craft() -> void:
 func _build_group_header(title: String) -> Control:
 	var label: Label = Label.new()
 	label.text = title
-	label.custom_minimum_size = Vector2(0, 28)
+	label.custom_minimum_size = Vector2(0, UiTheme.px(28))
 	label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	label.add_theme_font_size_override("font_size", 17)
+	label.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	label.modulate = Color(0.45, 0.30, 0.12)
 	return label
 
@@ -639,7 +729,7 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	var out_count: int = int(out["count"])
 	var out_icon: TextureRect = TextureRect.new()
 	out_icon.texture = UiTheme.item_icon(out_id)
-	out_icon.custom_minimum_size = Vector2(48, 48)
+	out_icon.custom_minimum_size = Vector2(UiTheme.px(48), UiTheme.px(48))
 	out_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	out_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -661,7 +751,7 @@ func _build_recipe_row(r: Dictionary) -> Control:
 		inputs_box.add_child(cell)
 		var in_icon: TextureRect = TextureRect.new()
 		in_icon.texture = UiTheme.item_icon(in_id)
-		in_icon.custom_minimum_size = Vector2(32, 32)
+		in_icon.custom_minimum_size = Vector2(UiTheme.px(32), UiTheme.px(32))
 		in_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		in_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		in_icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -670,7 +760,7 @@ func _build_recipe_row(r: Dictionary) -> Control:
 		var count_label: Label = Label.new()
 		count_label.text = "×%d" % qty
 		count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		count_label.add_theme_font_size_override("font_size", 10)
+		count_label.add_theme_font_size_override("font_size", UiTheme.fs(10))
 		count_label.modulate = soft
 		cell.add_child(count_label)
 
@@ -681,8 +771,8 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	hbox.add_child(actions)
 	var button: Button = Button.new()
 	button.text = "Создать"
-	button.custom_minimum_size = Vector2(84, 32)
-	button.add_theme_font_size_override("font_size", 14)
+	button.custom_minimum_size = Vector2(UiTheme.px(84), UiTheme.px(32))
+	button.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	button.focus_mode = Control.FOCUS_NONE
 	button.disabled = (reason != "")
 	button.tooltip_text = reason
@@ -691,9 +781,9 @@ func _build_recipe_row(r: Dictionary) -> Control:
 	if reason != "":
 		var block_label: Label = Label.new()
 		block_label.text = reason
-		block_label.add_theme_font_size_override("font_size", 12)
+		block_label.add_theme_font_size_override("font_size", UiTheme.fs(12))
 		block_label.modulate = Color(0.62, 0.20, 0.14)
-		block_label.custom_minimum_size = Vector2(84, 0)
+		block_label.custom_minimum_size = Vector2(UiTheme.px(84), 0)
 		block_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		actions.add_child(block_label)
 
@@ -717,12 +807,32 @@ func _on_craft_pressed(recipe_id: StringName) -> void:
 	if _player != null and _player.skills != null:
 		quality = clampi(60 + _player.skills.get_level(&"survival") * 2, 0, 100)
 
-	var ok: bool = RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, "hand", quality)
-	if not ok:
+	var count: int = 1
+	if Input.is_key_pressed(KEY_SHIFT):
+		count = 99
+		var inputs: Dictionary = r.get("inputs", {})
+		for in_id in inputs.keys():
+			var need: int = maxi(1, int(inputs[in_id]))
+			var have: int = _player.inventory.get_count(in_id) if _player != null and _player.inventory != null else 0
+			count = mini(count, int(floor(float(have) / float(need))))
+		if count <= 0:
+			_craft_feedback.text = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, "hand")
+			_craft_feedback.modulate = Color(0.62, 0.20, 0.14)
+			return
+
+	var made: int = 0
+	for i in range(count):
+		if not RecipeDB.craft_with_quality(recipe_id, _player.inventory, _player.skills, "hand", quality):
+			break
+		made += 1
+	if made <= 0:
 		_craft_feedback.text = RecipeDB.get_block_reason(recipe_id, _player.inventory, _player.skills, "hand")
 		_craft_feedback.modulate = Color(0.62, 0.20, 0.14)
 		_refresh()
 		return
-	_craft_feedback.text = "Создано: %s — качество %d%%" % [ItemDB.get_item_name(item_id), quality]
+	if made == 1:
+		_craft_feedback.text = "Создано: %s — качество %d%%" % [ItemDB.get_item_name(item_id), quality]
+	else:
+		_craft_feedback.text = "Создано: %s ×%d — качество %d%%" % [ItemDB.get_item_name(item_id), made, quality]
 	_craft_feedback.modulate = Color(0.16, 0.45, 0.18)
 	_refresh()

@@ -1,0 +1,11 @@
+Модели динозавров ORIGIN (assets/models/dinosaurs)
+Формат: <файл> — источник — автор/лицензия — уточнить
+
+triceratops.glb — источник не указан — уточнить
+stegosaurus.glb — источник не указан — уточнить
+brachiosaurus.glb — источник не указан — уточнить
+parasaurolophus.glb — источник не указан — уточнить
+raptor.glb — источник не указан — уточнить
+tyrannosaurus.glb — источник не указан — уточнить
+compsognathus.glb — источник не указан — уточнить
+pteranodon.glb — источник не указан — уточнить

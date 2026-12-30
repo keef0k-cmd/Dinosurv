@@ -54,17 +54,64 @@ static func validate(
 	occupied: Dictionary,
 	pieces_by_cell: Dictionary,
 	player_pos: Vector3,
-	has_item: Callable
+	has_item: Callable,
+	edge_occupied: Dictionary = {},
+	anchor: Dictionary = {}
 ) -> Dictionary:
 	if not aim_point.is_finite():
 		return _fail("Нет цели")
-	if player_pos.distance_to(aim_point) > PLACE_DISTANCE:
-		return _fail("Слишком далеко")
-	if absf(aim_point.y - Terrain.height_at(aim_point.x, aim_point.z)) > MAX_AIM_HEIGHT_DELTA:
-		return _fail("Слишком высоко")
 	var element: Dictionary = BuildData.get_element(piece_id)
 	if element.is_empty():
 		return _fail("Нет элемента")
+	var attach: String = String(element.get("attach", ""))
+	if attach == "top" and anchor.is_empty():
+		return _fail("Нет опоры — нужны стены")
+	if player_pos.distance_to(aim_point) > PLACE_DISTANCE:
+		return _fail("Слишком далеко")
+	if attach == "top":
+		var top_pos: Vector3 = anchor.get("pos", Vector3.ZERO)
+		var top_key_v: Variant = anchor.get("key", null)
+		if top_key_v != null and edge_occupied.has(top_key_v):
+			return _fail(_busy_edge_reason(edge_occupied[top_key_v]))
+		var top_ground: float = Terrain.height_at(top_pos.x, top_pos.z)
+		var top_ground_pos: Vector3 = Vector3(top_pos.x, top_ground, top_pos.z)
+		if top_ground < Terrain.SEA_LEVEL or _is_underwater(top_ground_pos):
+			return _fail("Вода")
+		if Terrain.river_mask_at(top_pos.x, top_pos.z) > 0.1:
+			return _fail("Русло реки")
+		if _has_resource_near(top_ground_pos, 1.0, 0.0):
+			return _fail("Здесь дерево/камень")
+		if _is_in_obstacle(top_pos, BuildGridScript.GRID * 0.5):
+			return _fail("Рядом деревня")
+		if _is_in_keep_clear(top_pos, 0.0):
+			return _fail("Рядом деревня")
+		if not _has_cost(element, has_item):
+			return _fail("Не хватает материалов")
+		return {"ok": true, "reason": ""}
+	if attach != "edge" and attach != "top" and absf(aim_point.y - Terrain.height_at(aim_point.x, aim_point.z)) > MAX_AIM_HEIGHT_DELTA:
+		return _fail("Слишком высоко")
+	if attach == "edge":
+		if anchor.is_empty():
+			return _fail("Нет опоры — поставьте на край фундамента")
+		var edge_pos: Vector3 = anchor.get("pos", Vector3.ZERO)
+		var occupied_at_edge: bool = anchor.has("key") and edge_occupied.has(anchor["key"])
+		if occupied_at_edge:
+			return _fail(_busy_edge_reason(edge_occupied[anchor["key"]]))
+		var edge_ground: float = Terrain.height_at(edge_pos.x, edge_pos.z)
+		var edge_ground_pos: Vector3 = Vector3(edge_pos.x, edge_ground, edge_pos.z)
+		if edge_ground < Terrain.SEA_LEVEL or _is_underwater(edge_ground_pos):
+			return _fail("Вода")
+		if Terrain.river_mask_at(edge_pos.x, edge_pos.z) > 0.1:
+			return _fail("Русло реки")
+		if _has_resource_near(edge_pos, 1.0, 0.0):
+			return _fail("Здесь дерево/камень")
+		if _is_in_obstacle(edge_pos, BuildGridScript.GRID * 0.5):
+			return _fail("Рядом деревня")
+		if _is_in_keep_clear(edge_pos, 0.0):
+			return _fail("Рядом деревня")
+		if not _has_cost(element, has_item):
+			return _fail("Не хватает материалов")
+		return {"ok": true, "reason": ""}
 	var socket_kind: String = String(element.get("socket", ""))
 	var ground_piece: bool = BuildManager.GROUND_SCENES.has(piece_id)
 	if ground_piece:
@@ -122,6 +169,19 @@ static func validate(
 	return {"ok": true, "reason": ""}
 
 
+static func _busy_edge_reason(occupant: Variant) -> String:
+	var occ_node: Variant = occupant
+	if occupant is Dictionary:
+		occ_node = (occupant as Dictionary).get("node", null)
+	if occ_node is BuildPiece:
+		var occ_id: StringName = (occ_node as BuildPiece).piece_id
+		var occ_el: Dictionary = BuildData.get_element(occ_id)
+		var title: String = String(occ_el.get("title", ""))
+		if title != "":
+			return "Занято: " + title
+	return "Занято"
+
+
 static func _fail(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
 
@@ -160,7 +220,7 @@ static func _has_resource_near(point: Vector3, factor: float, extra: float) -> b
 		var res_node: Node3D = node as Node3D
 		var res_scale: Vector3 = res_node.global_transform.basis.get_scale()
 		var radius: float = factor * maxf(res_scale.x, res_scale.z) + extra
-		if res_node.global_position.distance_to(point) <= radius:
+		if res_node.global_position.distance_squared_to(point) <= radius * radius:
 			return true
 	return false
 

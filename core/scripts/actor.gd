@@ -56,6 +56,11 @@ var _fall_speed: float = 0.0
 var _swim_velocity: float = 0.0
 ## Была ли земля под ногами в прошлом физическом кадре.
 var _was_on_floor: bool = true
+var _water_this_frame: Node3D = null
+var _water_frame: int = -1
+
+static var _waters_cache: Array[Node] = []
+static var _waters_ms: int = -1
 
 
 func _enter_tree() -> void:
@@ -202,12 +207,10 @@ func apply_gravity(delta: float) -> void:
 
 ## Ближайшая вода под точкой. null, если сухо.
 func get_water_at(point: Vector3) -> Node3D:
-	var tree: SceneTree = get_tree()
-	if tree == null:
-		return null
+	var waters: Array[Node] = _waters()
 	var best: Node3D = null
 	var best_depth: float = 0.0
-	for node in tree.get_nodes_in_group("water"):
+	for node in waters:
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var water: Node3D = node as Node3D
@@ -222,13 +225,39 @@ func get_water_at(point: Vector3) -> Node3D:
 	return best
 
 
+static func _waters() -> Array[Node]:
+	var now: int = Time.get_ticks_msec()
+	if _waters_ms < 0 or now - _waters_ms > 500 or _waters_cache.is_empty():
+		_waters_cache.clear()
+		var loop: SceneTree = Engine.get_main_loop() as SceneTree
+		if loop == null:
+			return _waters_cache
+		for node in loop.get_nodes_in_group("water"):
+			if is_instance_valid(node):
+				_waters_cache.append(node)
+		_waters_ms = now
+		return _waters_cache
+	for i in range(_waters_cache.size() - 1, -1, -1):
+		if not is_instance_valid(_waters_cache[i]):
+			_waters_cache.remove_at(i)
+	return _waters_cache
+
+
+func _water_here() -> Node3D:
+	var frame: int = Engine.get_physics_frames()
+	if frame != _water_frame:
+		_water_frame = frame
+		_water_this_frame = get_water_at(global_position)
+	return _water_this_frame
+
+
 func is_in_water() -> bool:
-	return get_water_at(global_position) != null
+	return _water_here() != null
 
 
 ## Умножение скорости для воды: на суше 1.0, в воде всегда медленнее.
 func get_environment_speed_multiplier() -> float:
-	var water: Node3D = get_water_at(global_position)
+	var water: Node3D = _water_here()
 	if water == null:
 		return 1.0
 	var depth: float = float(water.call("depth_at", global_position))
@@ -242,7 +271,7 @@ func get_environment_speed_multiplier() -> float:
 ## Гравитация с учётом воды. Плавание вверх — по кнопке прыжка, вниз — по нырянию.
 ## Плавность: в воде скорость всплытия/погружения меняется постепенно.
 func apply_physics_vertical(delta: float, want_up: bool = false, want_down: bool = false) -> void:
-	var water: Node3D = get_water_at(global_position)
+	var water: Node3D = _water_here()
 	if water == null:
 		apply_gravity(delta)
 		_swim_velocity = 0.0

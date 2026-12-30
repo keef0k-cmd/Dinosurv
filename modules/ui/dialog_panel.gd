@@ -36,6 +36,7 @@ var _speech_label: Label = null
 var _talk_btn: Button = null
 var _gift_btn: Button = null
 var _trade_btn: Button = null
+var _village_btn: Button = null
 var _quest_title: Label = null
 var _quest_box: VBoxContainer = null
 var _train_title: Label = null
@@ -48,6 +49,7 @@ var _special_hint: Label = null
 var _open: bool = false
 var _npc: Npc = null
 var _player: Actor = null
+var _fit_w: float = 0.0
 
 
 func _ready() -> void:
@@ -104,7 +106,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(760, 0)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(760.0), 0)
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -117,7 +119,7 @@ func _build_ui() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_scroll.custom_minimum_size = Vector2(0, 420)
+	_scroll.custom_minimum_size = Vector2(0, UiTheme.px(420.0))
 	margin.add_child(_scroll)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
@@ -126,16 +128,16 @@ func _build_ui() -> void:
 	_scroll.add_child(vbox)
 
 	_name_label = Label.new()
-	_name_label.add_theme_font_size_override("font_size", 28)
+	_name_label.add_theme_font_size_override("font_size", UiTheme.fs(28))
 	vbox.add_child(_name_label)
 
 	_info_label = Label.new()
-	_info_label.add_theme_font_size_override("font_size", 16)
+	_info_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	_info_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_info_label)
 
 	_bio_label = Label.new()
-	_bio_label.add_theme_font_size_override("font_size", 15)
+	_bio_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_bio_label.modulate = Color(0.42, 0.34, 0.26)
 	_bio_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_bio_label)
@@ -146,11 +148,11 @@ func _build_ui() -> void:
 
 	var att_title: Label = Label.new()
 	att_title.text = "Отношение:"
-	att_title.add_theme_font_size_override("font_size", 16)
+	att_title.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	att_row.add_child(att_title)
 
 	_attitude_bar = ProgressBar.new()
-	_attitude_bar.custom_minimum_size = Vector2(300, 18)
+	_attitude_bar.custom_minimum_size = Vector2(UiTheme.px(300.0), UiTheme.px(18.0))
 	_attitude_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_attitude_bar.min_value = -100.0
 	_attitude_bar.max_value = 100.0
@@ -167,26 +169,26 @@ func _build_ui() -> void:
 	att_row.add_child(_attitude_bar)
 
 	_attitude_label = Label.new()
-	_attitude_label.add_theme_font_size_override("font_size", 16)
+	_attitude_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	att_row.add_child(_attitude_label)
 
 	_desc_label = Label.new()
 	_desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_desc_label.add_theme_font_size_override("font_size", 15)
+	_desc_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_desc_label.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_desc_label)
 
 	_speech_label = Label.new()
 	_speech_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_speech_label.custom_minimum_size = Vector2(0, 66)
-	_speech_label.add_theme_font_size_override("font_size", 19)
+	_speech_label.custom_minimum_size = Vector2(0, UiTheme.px(66.0))
+	_speech_label.add_theme_font_size_override("font_size", UiTheme.fs(19))
 	_speech_label.modulate = Color(0.30, 0.20, 0.12)
 	vbox.add_child(_speech_label)
 
 	# Задания от этого жителя: взять новое или сдать выполненное.
 	_quest_title = Label.new()
 	_quest_title.text = "Задания"
-	_quest_title.add_theme_font_size_override("font_size", 17)
+	_quest_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	_quest_title.modulate = Color(0.50, 0.32, 0.06)
 	_quest_title.visible = false
 	vbox.add_child(_quest_title)
@@ -200,7 +202,7 @@ func _build_ui() -> void:
 	if TRAINING_ENABLED:
 		_train_title = Label.new()
 		_train_title.text = "Профессии"
-		_train_title.add_theme_font_size_override("font_size", 17)
+		_train_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 		_train_title.modulate = Color(0.50, 0.32, 0.06)
 		_train_title.visible = false
 		vbox.add_child(_train_title)
@@ -212,7 +214,7 @@ func _build_ui() -> void:
 		_train_hint = Label.new()
 		_train_hint.text = ""
 		_train_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_train_hint.add_theme_font_size_override("font_size", 14)
+		_train_hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 		_train_hint.modulate = Color(0.42, 0.34, 0.26)
 		vbox.add_child(_train_hint)
 
@@ -220,7 +222,7 @@ func _build_ui() -> void:
 	# Сами жители профессиям не учатся — только от игрока.
 	_teach_title = Label.new()
 	_teach_title.text = "Передать знание"
-	_teach_title.add_theme_font_size_override("font_size", 17)
+	_teach_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	_teach_title.modulate = Color(0.50, 0.32, 0.06)
 	_teach_title.visible = false
 	vbox.add_child(_teach_title)
@@ -232,14 +234,14 @@ func _build_ui() -> void:
 	_teach_hint = Label.new()
 	_teach_hint.text = ""
 	_teach_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_teach_hint.add_theme_font_size_override("font_size", 14)
+	_teach_hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	_teach_hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_teach_hint)
 
 	# Особые действия: научить Ура огню (первый огонь колонии), решить судьбу путника.
 	_special_title = Label.new()
 	_special_title.text = "Огонь и путники"
-	_special_title.add_theme_font_size_override("font_size", 17)
+	_special_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	_special_title.modulate = Color(0.50, 0.32, 0.06)
 	_special_title.visible = false
 	vbox.add_child(_special_title)
@@ -251,7 +253,7 @@ func _build_ui() -> void:
 	_special_hint = Label.new()
 	_special_hint.text = ""
 	_special_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_special_hint.add_theme_font_size_override("font_size", 14)
+	_special_hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	_special_hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(_special_hint)
 
@@ -265,6 +267,8 @@ func _build_ui() -> void:
 	buttons.add_child(_gift_btn)
 	_trade_btn = _make_button("Торговать", _on_trade_pressed)
 	buttons.add_child(_trade_btn)
+	_village_btn = _make_button("Спросить о деревне", _on_village_pressed)
+	buttons.add_child(_village_btn)
 
 	var spacer: Control = Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -276,7 +280,7 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Esc / Tab — закрыть.  «Подарить еду» — отдать 1 еду из инвентаря, житель подобреет."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
@@ -290,14 +294,35 @@ func _apply_viewport_fit() -> void:
 	if _panel == null or _scroll == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size.x = maxf(minf(760.0, vp.x - 48.0), 240.0)
-	_scroll.custom_minimum_size.y = clampf(vp.y - 200.0, 180.0, 560.0)
+	_fit_w = maxf(UiTheme.fit_rect(vp, Vector2(UiTheme.px(760.0), 0.0)).x, UiTheme.px(240.0))
+	_panel.custom_minimum_size.x = _fit_w
+	_scroll.custom_minimum_size.y = UiTheme.fit_height(vp)
+	_fit_children(_scroll)
+
+
+func _fitted_width(base: float) -> float:
+	var base_w: float = UiTheme.px(base)
+	if _fit_w <= 0.0:
+		return base_w
+	return minf(base_w, _fit_w - 2.0 * UiTheme.px(24.0))
+
+
+func _set_btn_size(btn: Button, base_w: float, base_h: float) -> void:
+	btn.set_meta("fit_w", base_w)
+	btn.custom_minimum_size = Vector2(_fitted_width(base_w), UiTheme.px(base_h))
+
+
+func _fit_children(node: Node) -> void:
+	for child in node.get_children():
+		if child is Button and child.has_meta("fit_w"):
+			(child as Button).custom_minimum_size.x = _fitted_width(float(child.get_meta("fit_w")))
+		_fit_children(child)
 
 
 func _make_button(text: String, handler: Callable) -> Button:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(150, 40)
+	_set_btn_size(btn, 150.0, 40.0)
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(handler)
 	return btn
@@ -377,6 +402,103 @@ func _on_trade_pressed() -> void:
 		Events.action_failed.emit("Торговля скоро появится")
 
 
+func _on_village_pressed() -> void:
+	if _npc == null or not is_instance_valid(_npc):
+		return
+	_speech_label.text = _village_line()
+	_refresh(false)
+
+
+func _village_line() -> String:
+	var vid: String = String(_npc.village_id)
+	if vid == "":
+		vid = String(_npc.home_id)
+	var village: Node3D = null
+	if vid != "" and ForeignVillages != null:
+		village = ForeignVillages.get_village(vid)
+	if village == null and _npc.has_method("_find_village"):
+		var found: Variant = _npc.call("_find_village")
+		if found is Node3D and is_instance_valid(found):
+			village = found as Node3D
+	if village == null and (vid == "" or VillagesDB == null or not VillagesDB.has_village(vid)):
+		return "Он не из здешней деревни."
+	var village_name: String = ""
+	if village != null:
+		if village.has_method("get_village_name"):
+			village_name = String(village.call("get_village_name"))
+		else:
+			var raw_name: Variant = village.get("village_name")
+			if raw_name != null:
+				village_name = String(raw_name)
+		if vid == "" and village.has_method("get_village_id"):
+			vid = String(village.call("get_village_id"))
+	elif VillagesDB != null:
+		village_name = VillagesDB.get_village_name(vid)
+	var residents: Array = []
+	if village != null and village.has_method("get_residents"):
+		var raw_residents: Variant = village.call("get_residents")
+		if raw_residents is Array:
+			residents = raw_residents as Array
+	var population: int = _village_population(village, vid, residents)
+	var guards: int = _village_guards(village, vid, residents)
+	var rep: int = Economy.get_reputation(vid) if vid != "" and Economy != null else 0
+	return "Деревня: %s\nЖителей: %d  ·  Стража: %d  ·  Репутация: %d" % [village_name, population, guards, rep]
+
+
+func _is_guard_node(node: Variant) -> bool:
+	if node == null:
+		return false
+	return String(node.get("role")) == "guard" or String(node.get("job")) == "guard"
+
+
+func _village_population(village: Node3D, vid: String, residents: Array = []) -> int:
+	if village != null:
+		if village.has_method("get_residents"):
+			var alive: int = 0
+			for node in residents:
+				if is_instance_valid(node):
+					alive += 1
+			return alive
+		if village.has_method("_count_tribe_residents"):
+			return int(village.call("_count_tribe_residents"))
+	if vid == "" or VillagesDB == null:
+		return 0
+	var data: Dictionary = VillagesDB.get_village(vid)
+	var plan: Variant = data.get("residents", [])
+	return (plan as Array).size() if plan is Array else 0
+
+
+func _village_guards(village: Node3D, vid: String, residents: Array = []) -> int:
+	if village != null and village.has_method("get_residents"):
+		var guards: int = 0
+		for node in residents:
+			if is_instance_valid(node) and _is_guard_node(node):
+				guards += 1
+		if guards > 0 or not residents.is_empty():
+			return guards
+	if vid != "" and get_tree() != null:
+		var in_group: int = 0
+		for node in get_tree().get_nodes_in_group("fv_" + vid):
+			if is_instance_valid(node) and _is_guard_node(node):
+				in_group += 1
+		if in_group > 0:
+			return in_group
+	if vid == "" or VillagesDB == null:
+		return 0
+	var data: Dictionary = VillagesDB.get_village(vid)
+	var plan: Variant = data.get("residents", [])
+	if not (plan is Array):
+		return 0
+	var count: int = 0
+	for entry in (plan as Array):
+		if entry is Dictionary:
+			var job: String = String((entry as Dictionary).get("job", ""))
+			var role_id: String = String((entry as Dictionary).get("role", ""))
+			if job == "guard" or role_id == "guard":
+				count += 1
+	return count
+
+
 func _on_bye_pressed() -> void:
 	_set_open(false)
 
@@ -415,7 +537,10 @@ func _refresh(first: bool) -> void:
 	_trade_btn.visible = _npc.is_trader()
 	_gift_btn.disabled = _find_food_in_inventory() == &""
 	if first:
-		_speech_label.text = "«%s»" % _npc.get_greeting()
+		var opening: String = _npc.get_greeting()
+		if _npc.has_method("get_dialog_line"):
+			opening = String(_npc.call("get_dialog_line"))
+		_speech_label.text = "«%s»" % opening
 		var quest_hint: String = _quest_greeting_hint()
 		if quest_hint != "":
 			_speech_label.text = quest_hint
@@ -454,13 +579,13 @@ func _refresh_teaching() -> void:
 				has_any = true
 				var lbl: Label = Label.new()
 				lbl.text = "✓ %s — %d / %d" % [ProfessionDB.get_profession_name(id_str), _npc.get_profession_skill(id_str), ProfessionDB.MAX_SKILL]
-				lbl.add_theme_font_size_override("font_size", 16)
+				lbl.add_theme_font_size_override("font_size", UiTheme.fs(16))
 				lbl.modulate = Color(0.16, 0.45, 0.18)
 				_teach_box.add_child(lbl)
 			else:
 				has_any = true
 				var btn: Button = _make_button("Научить: %s (%d)" % [ProfessionDB.get_profession_name(id_str), ProfessionDB.get_skill(id_str)], _on_teach_pressed.bind(id_str))
-				btn.custom_minimum_size = Vector2(360, 40)
+				_set_btn_size(btn, 360.0, 40.0)
 				btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 				btn.tooltip_text = ProfessionDB.get_desc(id_str)
 				_teach_box.add_child(btn)
@@ -504,7 +629,7 @@ func _refresh_special() -> void:
 		var sticks: int = _inv_count(&"sticks")
 		var wood: int = _inv_count(&"wood")
 		var btn: Button = _make_button("Научить добывать огонь (%d палочек + %d древесины)" % [FIRE_STICKS, FIRE_WOOD], _on_teach_fire_pressed)
-		btn.custom_minimum_size = Vector2(460, 40)
+		_set_btn_size(btn, 460.0, 40.0)
 		btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		btn.disabled = sticks < FIRE_STICKS or wood < FIRE_WOOD
 		btn.tooltip_text = "Житель сам сложит костёр и зажжёт его — колония будет основана."
@@ -517,16 +642,16 @@ func _refresh_special() -> void:
 		has_any = true
 		var hint_lbl: Label = Label.new()
 		hint_lbl.text = "Путник забрёл на свет. Он боится огня, но голод сильнее."
-		hint_lbl.add_theme_font_size_override("font_size", 15)
+		hint_lbl.add_theme_font_size_override("font_size", UiTheme.fs(15))
 		hint_lbl.modulate = Color(0.30, 0.20, 0.12)
 		_special_box.add_child(hint_lbl)
 		var accept_btn: Button = _make_button("Принять в племя", _on_wanderer_accept_pressed)
-		accept_btn.custom_minimum_size = Vector2(240, 40)
+		_set_btn_size(accept_btn, 240.0, 40.0)
 		accept_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		accept_btn.tooltip_text = "Путник станет жителем деревни и будет собирать ресурсы."
 		_special_box.add_child(accept_btn)
 		var release_btn: Button = _make_button("Отпустить", _on_wanderer_release_pressed)
-		release_btn.custom_minimum_size = Vector2(240, 40)
+		_set_btn_size(release_btn, 240.0, 40.0)
 		release_btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		release_btn.tooltip_text = "Путник уйдёт в лес и больше не вернётся."
 		_special_box.add_child(release_btn)
@@ -628,18 +753,18 @@ func _refresh_training() -> void:
 				var row: HBoxContainer = HBoxContainer.new()
 				var lbl: Label = Label.new()
 				lbl.text = "✓ %s — %d / %d (%s)" % [ProfessionDB.get_profession_name(id_str), lvl, ProfessionDB.MAX_SKILL, rank_name]
-				lbl.add_theme_font_size_override("font_size", 16)
+				lbl.add_theme_font_size_override("font_size", UiTheme.fs(16))
 				lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				lbl.modulate = Color(0.16, 0.45, 0.18)
 				row.add_child(lbl)
 				var forget_btn: Button = _make_button("Забыть", _on_forget_pressed.bind(id_str))
-				forget_btn.custom_minimum_size = Vector2(90, 30)
+				_set_btn_size(forget_btn, 90.0, 30.0)
 				row.add_child(forget_btn)
 				_train_box.add_child(row)
 			else:
 				var reason: String = ProfessionDB.get_learn_reason(id_str)
 				var btn: Button = _make_button("Обучиться: %s" % ProfessionDB.get_profession_name(id_str), _on_learn_pressed.bind(id_str))
-				btn.custom_minimum_size = Vector2(360, 40)
+				_set_btn_size(btn, 360.0, 40.0)
 				btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 				btn.disabled = (reason != "")
 				btn.tooltip_text = "%s" % ProfessionDB.get_desc(id_str)
@@ -717,7 +842,7 @@ func _refresh_quests() -> void:
 		for qid in turnin:
 			var q: Dictionary = QuestManager.get_quest(qid)
 			var btn: Button = _make_button("✓ Сдать: %s" % String(q.get("name", qid)), _on_quest_turnin_pressed.bind(qid))
-			btn.custom_minimum_size = Vector2(420, 36)
+			_set_btn_size(btn, 420.0, 36.0)
 			btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			btn.modulate = Color(0.16, 0.45, 0.18)
 			btn.tooltip_text = "Награда: %s" % QuestManager.get_rewards_text(qid)
@@ -727,7 +852,7 @@ func _refresh_quests() -> void:
 		for qid in avail:
 			var q2: Dictionary = QuestManager.get_quest(qid)
 			var btn2: Button = _make_button("! Взять: %s" % String(q2.get("name", qid)), _on_quest_accept_pressed.bind(qid))
-			btn2.custom_minimum_size = Vector2(420, 36)
+			_set_btn_size(btn2, 420.0, 36.0)
 			btn2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 			btn2.modulate = Color(1.0, 0.92, 0.6)
 			btn2.tooltip_text = String(q2.get("desc", ""))

@@ -88,7 +88,7 @@ func _ensure_assets() -> void:
 			var rec: Variant = FloraModels.get_model(key)
 			if not (rec is Dictionary):
 				continue
-			var info: Dictionary = FloraVisual.mesh_for(String((rec as Dictionary)["file"]), String((rec as Dictionary)["node"]), float((rec as Dictionary)["height"]))
+			var info: Dictionary = FloraVisual.mesh_for(String((rec as Dictionary)["file"]), String((rec as Dictionary)["node"]), float((rec as Dictionary)["height"]), bool((rec as Dictionary).get("card", false)) or cat == "grass" or cat == "flower")
 			if info.is_empty():
 				continue
 			var mesh: Mesh = (info["mesh"] as Mesh).duplicate() as Mesh
@@ -165,11 +165,19 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.mesh = info["mesh"] as Mesh
 			mm.instance_count = arr.size()
+			var box: AABB = AABB()
 			var base_xf: Transform3D = info["xform"] as Transform3D
+			var mesh_box: AABB = (info["mesh"] as Mesh).get_aabb()
 			for i in arr.size():
-				mm.set_instance_transform(i, (arr[i] as Transform3D) * base_xf)
+				var xf_i: Transform3D = (arr[i] as Transform3D) * base_xf
+				mm.set_instance_transform(i, xf_i)
+				if i == 0:
+					box = xf_i * mesh_box
+				else:
+					box = box.merge(xf_i * mesh_box)
 			var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 			mmi.multimesh = mm
+			mmi.custom_aabb = box.grow(0.5)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.name = "Decor_%s_%d_%d" % [String(key), coord.x, coord.y]
 			add_child(mmi)

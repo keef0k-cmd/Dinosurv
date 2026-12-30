@@ -63,7 +63,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(960, 580)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(960), UiTheme.px(580))
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -79,7 +79,7 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "Дерево навыков"
-	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(28))
 	vbox.add_child(title)
 
 	_mode_bar = HBoxContainer.new()
@@ -91,7 +91,7 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Опыт даёт добыча ресурсов, охота и бой. Уровни растут сами, бонусы вступают в силу сразу.  H / Esc / Tab — закрыть."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 15)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
@@ -115,13 +115,15 @@ func _apply_viewport_fit() -> void:
 	if _panel == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size = Vector2(maxf(minf(960.0, vp.x - 48.0), 240.0), maxf(minf(580.0, vp.y - 48.0), 240.0))
+	_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(960), UiTheme.px(580)))
+	if _scroll != null:
+		_scroll.custom_minimum_size = Vector2(0.0, UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(420)))
 
 
 func _add_mode_button(text: String, mode: String) -> void:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(150, 36)
+	btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(36))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(_set_mode.bind(mode))
 	_mode_bar.add_child(btn)
@@ -154,7 +156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _can_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "quest_panel", "dialog_panel", "trade_panel", "main_menu", "pause_menu", "help_panel"]:
+	for group in ["inventory_panel", "storage_panel", "crafting_menu", "quest_panel", "dialog_panel", "trade_panel", "main_menu", "pause_menu", "help_panel", "map_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return false
@@ -234,7 +236,7 @@ func _build_professions() -> void:
 
 	var head: Label = Label.new()
 	head.text = "Ваши профессии"
-	head.add_theme_font_size_override("font_size", 20)
+	head.add_theme_font_size_override("font_size", UiTheme.fs(20))
 	head.modulate = Color(0.45, 0.30, 0.12)
 	page.add_child(head)
 
@@ -245,14 +247,14 @@ func _build_professions() -> void:
 		slot_label.text = "Все ремёсла изучены (%d из %d)" % [slots_used, total_crafts]
 	else:
 		slot_label.text = "Изучено ремёсел: %d из %d" % [slots_used, total_crafts]
-	slot_label.add_theme_font_size_override("font_size", 14)
+	slot_label.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	slot_label.modulate = Color(0.42, 0.34, 0.26)
 	page.add_child(slot_label)
 
 	var hint: Label = Label.new()
 	hint.text = "Нажмите на профессию — рецепты, шаги и навык"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 13)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(13))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	page.add_child(hint)
 
@@ -260,7 +262,7 @@ func _build_professions() -> void:
 		var none: Label = Label.new()
 		none.text = "Пока ничего не изучено."
 		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		none.add_theme_font_size_override("font_size", 13)
+		none.add_theme_font_size_override("font_size", UiTheme.fs(13))
 		none.modulate = Color(0.42, 0.34, 0.26)
 		page.add_child(none)
 
@@ -311,7 +313,7 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 
 	var icon: TextureRect = TextureRect.new()
 	icon.texture = UiTheme.item_icon(_prof_icon_item(profession_id))
-	icon.custom_minimum_size = Vector2(44, 44)
+	icon.custom_minimum_size = Vector2(UiTheme.px(44), UiTheme.px(44))
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -325,14 +327,14 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 
 	var name_label: Label = Label.new()
 	name_label.text = prof_name
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	vbox.add_child(name_label)
 
 	var learned: bool = ProfessionDB.is_learned(profession_id)
 	var skill: int = ProfessionDB.get_skill(profession_id) if learned else 0
 	var sub: Label = Label.new()
-	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	sub.modulate = Color(0.42, 0.34, 0.26)
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if learned:
@@ -344,7 +346,7 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 
 	var bar: ProgressBar = ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 10)
+	bar.custom_minimum_size = Vector2(0, UiTheme.px(10))
 	bar.max_value = float(ProfessionDB.MAX_SKILL)
 	bar.value = float(skill)
 	bar.show_percentage = false
@@ -374,13 +376,13 @@ func _build_profession_detail(profession_id: String) -> void:
 
 	var back: Button = Button.new()
 	back.text = "← Назад"
-	back.custom_minimum_size = Vector2(110, 32)
+	back.custom_minimum_size = Vector2(UiTheme.px(110), UiTheme.px(32))
 	back.pressed.connect(_on_prof_back_pressed)
 	top.add_child(back)
 
 	var icon: TextureRect = TextureRect.new()
 	icon.texture = UiTheme.item_icon(_prof_icon_item(profession_id))
-	icon.custom_minimum_size = Vector2(40, 40)
+	icon.custom_minimum_size = Vector2(UiTheme.px(40), UiTheme.px(40))
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	top.add_child(icon)
@@ -392,7 +394,7 @@ func _build_profession_detail(profession_id: String) -> void:
 
 	var trainer_label: Label = Label.new()
 	trainer_label.text = "Мастер: %s" % (ProfessionDB.get_trainer_name(profession_id) if ProfessionDB.get_trainer_name(profession_id) != "" else "—")
-	trainer_label.add_theme_font_size_override("font_size", 13)
+	trainer_label.add_theme_font_size_override("font_size", UiTheme.fs(13))
 	trainer_label.modulate = Color(0.42, 0.34, 0.26)
 	titles.add_child(trainer_label)
 
@@ -427,17 +429,17 @@ func _build_learned_card(profession_id: String) -> Control:
 	vbox.add_child(row)
 	var name_label: Label = Label.new()
 	name_label.text = ProfessionDB.get_profession_name(profession_id)
-	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
 	var rank_label: Label = Label.new()
 	rank_label.text = "%s  ·  %d/%d" % [rank, skill, ProfessionDB.MAX_SKILL]
-	rank_label.add_theme_font_size_override("font_size", 14)
+	rank_label.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	rank_label.modulate = Color(0.16, 0.45, 0.18)
 	row.add_child(rank_label)
 
 	var bar: ProgressBar = ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 12)
+	bar.custom_minimum_size = Vector2(0, UiTheme.px(12))
 	bar.show_percentage = false
 	bar.min_value = 0.0
 	bar.max_value = float(ProfessionDB.MAX_SKILL)
@@ -448,14 +450,14 @@ func _build_learned_card(profession_id: String) -> Control:
 	var desc: Label = Label.new()
 	desc.text = ProfessionDB.get_desc(profession_id)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_size_override("font_size", 12)
+	desc.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	desc.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(desc)
 
 	var how: Label = Label.new()
 	how.text = "Навык растёт с каждым созданным предметом этой профессии (оранжевые рецепты — всегда, жёлтые и зелёные — медленнее, серые — уже не растут). Крафт — на станции этого ремесла, вкладка «%s»." % ProfessionDB.get_profession_name(profession_id)
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	how.add_theme_font_size_override("font_size", 12)
+	how.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	how.modulate = Color(0.16, 0.32, 0.50)
 	vbox.add_child(how)
 
@@ -464,14 +466,14 @@ func _build_learned_card(profession_id: String) -> Control:
 		var band_rank: Dictionary = band.get("rank", {})
 		var band_head: Label = Label.new()
 		band_head.text = "%s  ·  %d–%d" % [String(band_rank.get("name", "")), int(band_rank.get("min", 1)), int(band_rank.get("max", 75))]
-		band_head.add_theme_font_size_override("font_size", 14)
+		band_head.add_theme_font_size_override("font_size", UiTheme.fs(14))
 		band_head.modulate = Color(0.45, 0.30, 0.12)
 		vbox.add_child(band_head)
 		# Внутри ранга — подзаголовки по группам рецептов («Материалы», «Одежда и броня»…).
 		for group_entry in RecipeDB.get_grouped(band.get("recipes", []) as Array):
 			var sub_head: Label = Label.new()
 			sub_head.text = "  " + String(group_entry.get("group", ""))
-			sub_head.add_theme_font_size_override("font_size", 13)
+			sub_head.add_theme_font_size_override("font_size", UiTheme.fs(13))
 			sub_head.modulate = Color(0.42, 0.34, 0.26)
 			vbox.add_child(sub_head)
 			for r in (group_entry.get("recipes", []) as Array):
@@ -483,7 +485,7 @@ func _build_learned_card(profession_id: String) -> Control:
 				var out_count: int = int(out.get("count", 1))
 				var out_icon: TextureRect = TextureRect.new()
 				out_icon.texture = UiTheme.item_icon(out_id)
-				out_icon.custom_minimum_size = Vector2(26, 26)
+				out_icon.custom_minimum_size = Vector2(UiTheme.px(26), UiTheme.px(26))
 				out_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 				out_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				out_icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -495,7 +497,7 @@ func _build_learned_card(profession_id: String) -> Control:
 					var in_id: String = String(item_id)
 					var in_icon: TextureRect = TextureRect.new()
 					in_icon.texture = UiTheme.item_icon(in_id)
-					in_icon.custom_minimum_size = Vector2(18, 18)
+					in_icon.custom_minimum_size = Vector2(UiTheme.px(18), UiTheme.px(18))
 					in_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 					in_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 					in_icon.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -511,7 +513,7 @@ func _build_learned_card(profession_id: String) -> Control:
 					RecipeDB.get_station_name(String(r.get("station", "hand"))),
 					int(r.get("prof_skill", 0))
 				]
-				caption.add_theme_font_size_override("font_size", 12)
+				caption.add_theme_font_size_override("font_size", UiTheme.fs(12))
 				caption.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 				caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -544,20 +546,20 @@ func _build_profession_card(profession_id: StringName) -> Control:
 
 	var name_label: Label = Label.new()
 	name_label.text = ProfessionDB.get_profession_name(id_str)
-	name_label.add_theme_font_size_override("font_size", 16)
+	name_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
 
 	var state: Label = Label.new()
 	state.text = "изучено"
-	state.add_theme_font_size_override("font_size", 13)
+	state.add_theme_font_size_override("font_size", UiTheme.fs(13))
 	state.modulate = Color(0.16, 0.45, 0.18)
 	row.add_child(state)
 
 	var desc: Label = Label.new()
 	desc.text = ProfessionDB.get_desc(id_str)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_size_override("font_size", 12)
+	desc.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	desc.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(desc)
 
@@ -574,7 +576,7 @@ func _build_profession_card(profession_id: StringName) -> Control:
 	var recipes_label: Label = Label.new()
 	recipes_label.text = "Рецептов: %d%s" % [total, ("  ·  навык: " + ", ".join(ranks_needed)) if not ranks_needed.is_empty() else ""]
 	recipes_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	recipes_label.add_theme_font_size_override("font_size", 12)
+	recipes_label.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	recipes_label.modulate = Color(0.16, 0.32, 0.50)
 	vbox.add_child(recipes_label)
 
@@ -582,7 +584,7 @@ func _build_profession_card(profession_id: StringName) -> Control:
 		var lvl: int = ProfessionDB.get_skill(id_str)
 		var lvl_label: Label = Label.new()
 		lvl_label.text = "%s: %d / %d" % [ProfessionDB.get_rank_name(id_str), lvl, ProfessionDB.MAX_SKILL]
-		lvl_label.add_theme_font_size_override("font_size", 13)
+		lvl_label.add_theme_font_size_override("font_size", UiTheme.fs(13))
 		lvl_label.modulate = Color(0.16, 0.45, 0.18)
 		vbox.add_child(lvl_label)
 
@@ -591,12 +593,12 @@ func _build_profession_card(profession_id: StringName) -> Control:
 
 func _build_branch(branch: Dictionary) -> Control:
 	var box: VBoxContainer = VBoxContainer.new()
-	box.custom_minimum_size = Vector2(212, 0)
+	box.custom_minimum_size = Vector2(UiTheme.px(212), 0)
 	box.add_theme_constant_override("separation", 8)
 
 	var head: Label = Label.new()
 	head.text = String(branch.get("title", ""))
-	head.add_theme_font_size_override("font_size", 21)
+	head.add_theme_font_size_override("font_size", UiTheme.fs(21))
 	head.modulate = Color(0.45, 0.30, 0.12)
 	box.add_child(head)
 
@@ -634,18 +636,18 @@ func _build_skill_card(skill_id: StringName) -> Control:
 
 	var name_label: Label = Label.new()
 	name_label.text = SkillDB.get_skill_name(skill_id)
-	name_label.add_theme_font_size_override("font_size", 17)
+	name_label.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(name_label)
 
 	var level_label: Label = Label.new()
 	level_label.text = "ур. %d / %d" % [level, max_level]
-	level_label.add_theme_font_size_override("font_size", 15)
+	level_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	level_label.modulate = Color(0.16, 0.45, 0.18) if level > 0 else Color(0.45, 0.38, 0.30)
 	row.add_child(level_label)
 
 	var bar: ProgressBar = ProgressBar.new()
-	bar.custom_minimum_size = Vector2(0, 12)
+	bar.custom_minimum_size = Vector2(0, UiTheme.px(12))
 	bar.show_percentage = false
 	bar.min_value = 0.0
 	bar.max_value = 1.0
@@ -665,7 +667,7 @@ func _build_skill_card(skill_id: StringName) -> Control:
 	var effect: Label = Label.new()
 	effect.text = _describe_effect(skill_id, level)
 	effect.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	effect.add_theme_font_size_override("font_size", 13)
+	effect.add_theme_font_size_override("font_size", UiTheme.fs(13))
 	effect.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(effect)
 

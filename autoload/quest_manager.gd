@@ -31,6 +31,13 @@ var _by_id: Dictionary = {}
 var _scene_to_item: Dictionary = {}
 
 var _reach_timer: float = 0.0
+var _reach_targets: Array = []
+var _reach_dirty: bool = true
+var _cached_player: Node = null
+var _cached_player_frame: int = -1
+var _tracker_cache_lines: Array[String] = []
+var _tracker_cache_max: int = -1
+var _tracker_cache_valid: bool = false
 
 
 func _ready() -> void:
@@ -49,7 +56,64 @@ func _ready() -> void:
 	Events.hut_extinguished.connect(_on_hut_extinguished)
 	Events.colony_campfire_lit.connect(_on_colony_campfire_lit)
 	Events.fire_taught.connect(_on_fire_taught)
+	Events.quest_progress.connect(_invalidate_tracker_cache)
+	Events.quest_accepted.connect(_invalidate_tracker_cache)
+	Events.quest_completed.connect(_invalidate_tracker_cache)
+	Events.inventory_changed.connect(_invalidate_tracker_cache)
+	Events.skill_level_changed.connect(_invalidate_tracker_cache)
+	Events.epoch_changed.connect(_invalidate_tracker_cache)
+	Events.colony_stage_changed.connect(_invalidate_tracker_cache)
+	Events.day_started.connect(_invalidate_tracker_cache)
 	print("QuestManager: загружено заданий: %d" % _quests.size())
+
+
+func _exit_tree() -> void:
+	if Events.recipe_crafted.is_connected(_on_recipe_crafted):
+		Events.recipe_crafted.disconnect(_on_recipe_crafted)
+	if Events.creature_killed.is_connected(_on_creature_killed):
+		Events.creature_killed.disconnect(_on_creature_killed)
+	if Events.npc_died.is_connected(_on_npc_died):
+		Events.npc_died.disconnect(_on_npc_died)
+	if Events.trade_completed.is_connected(_on_trade_completed):
+		Events.trade_completed.disconnect(_on_trade_completed)
+	if Events.building_placed.is_connected(_on_building_placed):
+		Events.building_placed.disconnect(_on_building_placed)
+	if Events.building_removed.is_connected(_on_building_removed):
+		Events.building_removed.disconnect(_on_building_removed)
+	if Events.npc_talked.is_connected(_on_npc_talked):
+		Events.npc_talked.disconnect(_on_npc_talked)
+	if Events.game_loaded.is_connected(_on_game_loaded):
+		Events.game_loaded.disconnect(_on_game_loaded)
+	if Events.player_slept.is_connected(_on_player_slept):
+		Events.player_slept.disconnect(_on_player_slept)
+	if Events.raid_ended.is_connected(_on_raid_ended):
+		Events.raid_ended.disconnect(_on_raid_ended)
+	if Events.siege_ended.is_connected(_on_siege_ended):
+		Events.siege_ended.disconnect(_on_siege_ended)
+	if Events.hut_extinguished.is_connected(_on_hut_extinguished):
+		Events.hut_extinguished.disconnect(_on_hut_extinguished)
+	if Events.colony_campfire_lit.is_connected(_on_colony_campfire_lit):
+		Events.colony_campfire_lit.disconnect(_on_colony_campfire_lit)
+	if Events.fire_taught.is_connected(_on_fire_taught):
+		Events.fire_taught.disconnect(_on_fire_taught)
+	if Events.quest_progress.is_connected(_invalidate_tracker_cache):
+		Events.quest_progress.disconnect(_invalidate_tracker_cache)
+	if Events.quest_accepted.is_connected(_invalidate_tracker_cache):
+		Events.quest_accepted.disconnect(_invalidate_tracker_cache)
+	if Events.quest_completed.is_connected(_invalidate_tracker_cache):
+		Events.quest_completed.disconnect(_invalidate_tracker_cache)
+	if Events.inventory_changed.is_connected(_invalidate_tracker_cache):
+		Events.inventory_changed.disconnect(_invalidate_tracker_cache)
+	if Events.skill_level_changed.is_connected(_invalidate_tracker_cache):
+		Events.skill_level_changed.disconnect(_invalidate_tracker_cache)
+	if Events.epoch_changed.is_connected(_invalidate_tracker_cache):
+		Events.epoch_changed.disconnect(_invalidate_tracker_cache)
+	if Events.colony_stage_changed.is_connected(_invalidate_tracker_cache):
+		Events.colony_stage_changed.disconnect(_invalidate_tracker_cache)
+	if Events.day_started.is_connected(_invalidate_tracker_cache):
+		Events.day_started.disconnect(_invalidate_tracker_cache)
+	_cached_player = null
+	_cached_player_frame = -1
 
 
 # ---------------------------------------------------------------- Загрузка данных
@@ -280,6 +344,7 @@ func debug_mark_completed(quest_id) -> bool:
 	if not _by_id.has(qid) or _completed.has(qid):
 		return false
 	_active.erase(qid)
+	_reach_dirty = true
 	_completed.append(qid)
 	Events.quest_completed.emit(qid)
 	Events.quest_progress.emit(qid)
@@ -302,7 +367,12 @@ func get_giver_text(quest_id) -> String:
 func _get_player() -> Node:
 	if get_tree() == null:
 		return null
-	return get_tree().get_first_node_in_group("player")
+	var frame: int = Engine.get_process_frames()
+	if frame == _cached_player_frame and _cached_player != null and is_instance_valid(_cached_player):
+		return _cached_player
+	_cached_player = get_tree().get_first_node_in_group("player")
+	_cached_player_frame = frame
+	return _cached_player
 
 
 func are_requirements_met(quest_id) -> bool:
@@ -447,6 +517,7 @@ func accept_quest(quest_id) -> bool:
 	var q: Dictionary = get_quest(qid)
 	_relocate_reach_to_colony(q)
 	_active.append(qid)
+	_reach_dirty = true
 	var prog: Array = []
 	for i in range((q.get("objectives", []) as Array).size()):
 		prog.append(0)
@@ -520,6 +591,7 @@ func complete_quest(quest_id, npc: Node = null) -> bool:
 	_active.erase(qid)
 	if not _completed.has(qid):
 		_completed.append(qid)
+	_reach_dirty = true
 	Events.quest_completed.emit(qid)
 	Events.quest_progress.emit(qid)
 	return true
@@ -626,7 +698,8 @@ func _dec(quest_id: String, index: int, amount: int = 1) -> void:
 		Events.quest_progress.emit(quest_id)
 
 
-func _advance_matching(otype: String, key_name: String, key_value: String) -> void:
+func _advance_matching(otype: String, key_name: String, key_value: String, night_only: bool = false) -> void:
+	var night: bool = _is_night_now()
 	for qid in _active:
 		var q: Dictionary = get_quest(qid)
 		var objectives: Array = q.get("objectives", [])
@@ -635,6 +708,8 @@ func _advance_matching(otype: String, key_name: String, key_value: String) -> vo
 			if String(obj.get("type", "")) != otype:
 				continue
 			if String(obj.get(key_name, "")) != key_value:
+				continue
+			if night_only and bool(obj.get("at_night", false)) and not night:
 				continue
 			_inc(qid, i, 1)
 
@@ -695,24 +770,8 @@ func _on_fire_taught(_npc: Node) -> void:
 func _on_raid_ended(_raid_index: int, repelled: bool, _killed: int, _lost: int) -> void:
 	if not repelled:
 		return
-	var player: Node = _get_player()
-	if player == null or not (player is Node3D):
-		return
-	var pos: Vector3 = (player as Node3D).global_position
-	var village: Node = get_tree().get_first_node_in_group("village")
-	var center: Vector3 = Vector3(13.0, 0.0, 13.0)
-	var radius: float = 40.0
-	if village != null and village is Node3D:
-		center = (village as Node3D).global_position
-		if village.has_method("get_radius"):
-			radius = maxf(radius, float(village.call("get_radius")) + 20.0)
-	if Vector2(pos.x - center.x, pos.z - center.z).length() <= radius:
-		for qid in _active:
-			var q: Dictionary = get_quest(qid)
-			var objectives: Array = q.get("objectives", [])
-			for i in range(objectives.size()):
-				if String(objectives[i].get("type", "")) == "raid_defend":
-					_inc(qid, i, 1)
+	if _player_near_village():
+		_advance_matching("raid_defend", "", "")
 
 
 ## Осада отбита — засчитываем условие siege_defend, если игрок был рядом с деревней.
@@ -756,12 +815,7 @@ func _on_npc_died(npc: Node, killer: Node) -> void:
 
 
 func _on_trade_completed(_npc: Node, _item_id: StringName, _count: int, _bought: bool) -> void:
-	for qid in _active:
-		var q: Dictionary = get_quest(qid)
-		var objectives: Array = q.get("objectives", [])
-		for i in range(objectives.size()):
-			if String(objectives[i].get("type", "")) == "trade":
-				_inc(qid, i, 1)
+	_advance_matching("trade", "", "")
 
 
 func _building_item_id(building: Node) -> String:
@@ -785,20 +839,7 @@ func _on_building_placed(node: Node) -> void:
 	if item_id == "":
 		return
 	_advance_matching("build", "item", item_id)
-	# Условие «поставить ночью» (например, факел).
-	var night: bool = _is_night_now()
-	for qid in _active:
-		var q: Dictionary = get_quest(qid)
-		var objectives: Array = q.get("objectives", [])
-		for i in range(objectives.size()):
-			var obj: Dictionary = objectives[i]
-			if String(obj.get("type", "")) != "place":
-				continue
-			if String(obj.get("item", "")) != item_id:
-				continue
-			if bool(obj.get("at_night", false)) and not night:
-				continue
-			_inc(qid, i, 1)
+	_advance_matching("place", "item", item_id, true)
 
 
 func _on_building_removed(node: Node) -> void:
@@ -828,16 +869,10 @@ func _on_npc_talked(npc: Node, _player: Node) -> void:
 		return
 	var disp: String = String(npc.get("display_name")) if npc.get("display_name") != null else ""
 	var nid: String = String(npc.get("npc_id")) if npc.get("npc_id") != null else ""
-	for qid in _active:
-		var q: Dictionary = get_quest(qid)
-		var objectives: Array = q.get("objectives", [])
-		for i in range(objectives.size()):
-			var obj: Dictionary = objectives[i]
-			if String(obj.get("type", "")) != "talk":
-				continue
-			var want: String = String(obj.get("npc", ""))
-			if want != "" and (want == disp or want == nid):
-				_inc(qid, i, 1)
+	if disp != "":
+		_advance_matching("talk", "npc", disp)
+	if nid != "" and nid != disp:
+		_advance_matching("talk", "npc", nid)
 
 
 func _is_player(node: Node) -> bool:
@@ -851,6 +886,10 @@ func _is_player(node: Node) -> bool:
 func _process(delta: float) -> void:
 	if _active.is_empty():
 		return
+	if _reach_dirty:
+		_rebuild_reach_targets()
+	if _reach_targets.is_empty():
+		return
 	_reach_timer -= delta
 	if _reach_timer > 0.0:
 		return
@@ -859,19 +898,34 @@ func _process(delta: float) -> void:
 	if player == null or not (player is Node3D):
 		return
 	var pos: Vector3 = (player as Node3D).global_position
+	for pair in _reach_targets:
+		var qid: String = String(pair[0])
+		var i: int = int(pair[1])
+		var q: Dictionary = get_quest(qid)
+		var objectives: Array = q.get("objectives", [])
+		if i < 0 or i >= objectives.size():
+			continue
+		var obj: Dictionary = objectives[i]
+		if String(obj.get("type", "")) != "reach":
+			continue
+		if is_objective_done(qid, i):
+			continue
+		var point: Vector2 = obj.get("point", Vector2.ZERO)
+		var radius: float = float(obj.get("radius", 6.0))
+		if Vector2(pos.x - point.x, pos.z - point.y).length() <= radius:
+			_inc(qid, i, 1)
+
+
+func _rebuild_reach_targets() -> void:
+	_reach_targets.clear()
 	for qid in _active:
 		var q: Dictionary = get_quest(qid)
 		var objectives: Array = q.get("objectives", [])
 		for i in range(objectives.size()):
-			var obj: Dictionary = objectives[i]
-			if String(obj.get("type", "")) != "reach":
+			if String((objectives[i] as Dictionary).get("type", "")) != "reach":
 				continue
-			if is_objective_done(qid, i):
-				continue
-			var point: Vector2 = obj.get("point", Vector2.ZERO)
-			var radius: float = float(obj.get("radius", 6.0))
-			if Vector2(pos.x - point.x, pos.z - point.y).length() <= radius:
-				_inc(qid, i, 1)
+			_reach_targets.append([qid, i])
+	_reach_dirty = false
 
 
 ## Колония переехала: условия «дойти до места» у активных заданий, которые вели к старой
@@ -889,6 +943,7 @@ func relocate_reach(from_point: Vector2, to_point: Vector2, margin: float = 80.0
 			var p: Vector2 = obj.get("point", Vector2.ZERO)
 			if p.distance_to(from_point) <= margin:
 				obj["point"] = to_point
+				_reach_dirty = true
 				Events.quest_progress.emit(qid)
 
 
@@ -896,6 +951,20 @@ func relocate_reach(from_point: Vector2, to_point: Vector2, margin: float = 80.0
 
 ## Короткие строки для подсказки в HUD: что делать прямо сейчас.
 func get_tracker_lines(max_lines: int = 3) -> Array[String]:
+	if _tracker_cache_valid and _tracker_cache_max == max_lines:
+		return _tracker_cache_lines.duplicate()
+	var built: Array[String] = _build_tracker_lines(max_lines)
+	_tracker_cache_lines = built.duplicate()
+	_tracker_cache_max = max_lines
+	_tracker_cache_valid = true
+	return built
+
+
+func _invalidate_tracker_cache(_arg1: Variant = null, _arg2: Variant = null, _arg3: Variant = null) -> void:
+	_tracker_cache_valid = false
+
+
+func _build_tracker_lines(max_lines: int) -> Array[String]:
 	var lines: Array[String] = []
 	for qid in _active:
 		if lines.size() >= max_lines:
@@ -910,9 +979,9 @@ func get_tracker_lines(max_lines: int = 3) -> Array[String]:
 			break
 		var objectives: Array = q.get("objectives", [])
 		for i in range(objectives.size()):
-			if is_objective_done(qid, i):
-				continue
 			var p: Vector2i = get_objective_progress(qid, i)
+			if p.y > 0 and p.x >= p.y:
+				continue
 			lines.append("  • %s  (%d/%d)" % [String(objectives[i].get("text", "")), p.x, p.y])
 			break
 	if lines.is_empty():
@@ -995,6 +1064,8 @@ func load_save_data(data: Dictionary) -> void:
 		for i in range(mini(objectives.size(), raw_prog.size())):
 			prog[i] = clampi(int(raw_prog[i]), 0, int(objectives[i].get("count", 1)))
 		_progress[qid] = prog
+	_reach_dirty = true
+	_reach_timer = 0.0
 	Events.quest_progress.emit("")
 
 
@@ -1003,6 +1074,7 @@ func reset_for_new_world() -> void:
 	_active.clear()
 	_completed.clear()
 	_progress.clear()
+	_reach_dirty = true
 	_reach_timer = 0.0
 	Events.quest_progress.emit("")
 

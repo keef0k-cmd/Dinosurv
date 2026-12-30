@@ -7,6 +7,15 @@ const KEY_ITEM := "hint_item"
 const KEY_CRAFT := "hint_craft"
 const KEY_BUILD := "hint_build"
 const KEY_FIRE := "hint_fire"
+const LORE_HINT_SECONDS := 12.0
+const LORE_QUESTS := {
+	"q27_giant_track": "lore_1",
+	"q28_find_nest": "lore_2",
+	"q29_get_egg": "lore_3",
+	"q30_bone_trophy": "lore_4",
+	"q31_survive_night": "lore_3",
+	"q32_make_peace": "lore_4",
+}
 
 const INTRO_CARDS: Array[Dictionary] = [
 	{"title": "Добро пожаловать в ORIGIN", "body": "Собирайте ресурсы и стройте: B — строительство, ПКМ — взаимодействие."},
@@ -27,6 +36,9 @@ var _intro_active: bool = false
 var _intro_index: int = 0
 var _hint_mode: bool = false
 var _hint_token: int = 0
+var _lore_data: RefCounted = null
+var _lore_pending: String = ""
+var _lore_retries: int = 0
 
 
 func _enter_tree() -> void:
@@ -37,6 +49,7 @@ func _enter_tree() -> void:
 	Events.epoch_changed.connect(_on_epoch_changed)
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.player_respawned.connect(_on_player_respawned)
+	Events.quest_accepted.connect(_on_quest_lore)
 
 
 func _exit_tree() -> void:
@@ -47,6 +60,7 @@ func _exit_tree() -> void:
 	Events.epoch_changed.disconnect(_on_epoch_changed)
 	Events.game_loaded.disconnect(_on_game_loaded)
 	Events.player_respawned.disconnect(_on_player_respawned)
+	Events.quest_accepted.disconnect(_on_quest_lore)
 
 
 func _ready() -> void:
@@ -66,7 +80,7 @@ func _ready() -> void:
 
 	_panel = PanelContainer.new()
 	_panel.visible = false
-	_panel.custom_minimum_size = Vector2(520, 0)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(520), 0)
 	_center.add_child(_panel)
 
 	_vbox = VBoxContainer.new()
@@ -80,17 +94,28 @@ func _ready() -> void:
 	_vbox.add_child(_body_label)
 
 	_footer_label = Label.new()
-	_footer_label.add_theme_font_size_override("font_size", 12)
+	_footer_label.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	_vbox.add_child(_footer_label)
 
 	if UiTheme != null:
 		UiTheme.apply_window(_root)
+
+	_apply_viewport_fit()
+	if not get_viewport().size_changed.is_connected(_apply_viewport_fit):
+		get_viewport().size_changed.connect(_apply_viewport_fit)
 
 	set_process(false)
 	await get_tree().process_frame
 	if not is_inside_tree():
 		return
 	_try_show_intro_if_ready()
+
+
+func _apply_viewport_fit() -> void:
+	if _panel == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_panel.custom_minimum_size.x = maxf(UiTheme.fit_rect(vp, Vector2(UiTheme.px(520), 0.0)).x, 240.0)
 
 
 func _on_player_respawned() -> void:
@@ -183,6 +208,67 @@ func _show_hint(key: String, title: String, body: String, seconds: float = 5.0) 
 	_footer_label.text = ""
 	_panel.visible = true
 	_start_hint_timeout(seconds)
+
+
+func _on_quest_lore(quest_id: String) -> void:
+	call_deferred("show_lore_for_quest", quest_id)
+
+
+func _get_lore_data() -> RefCounted:
+	if _lore_data == null:
+		_lore_data = load("res://data/lore/lore_data.gd").new()
+	return _lore_data
+
+
+func _is_card_busy() -> bool:
+	return _intro_active or _hint_mode or _is_menu_visible()
+
+
+func show_lore_for_quest(quest_id: String) -> bool:
+	if not LORE_QUESTS.has(quest_id):
+		return false
+	if _title_label == null or not is_inside_tree():
+		return false
+	var card: Dictionary = _get_lore_data().get_card(String(LORE_QUESTS[quest_id]))
+	if card.is_empty():
+		return false
+	var title: String = str(card.get("title", ""))
+	var body: String = str(card.get("body", ""))
+	if title.is_empty() or body.is_empty():
+		return false
+	var key: String = "lore_" + quest_id
+	if _cfg_get_bool(key):
+		return false
+	if _is_card_busy():
+		_lore_pending = quest_id
+		_lore_retries = 0
+		_retry_lore_pending()
+		return true
+	_cfg_set_bool(key, true)
+	_hint_mode = true
+	_hint_token += 1
+	_title_label.text = title
+	_body_label.text = body
+	_footer_label.text = ""
+	_panel.visible = true
+	_start_hint_timeout(LORE_HINT_SECONDS)
+	return true
+
+
+func _retry_lore_pending() -> void:
+	if _lore_pending.is_empty() or not is_inside_tree():
+		return
+	if _lore_retries >= 40:
+		_lore_pending = ""
+		return
+	if _is_card_busy():
+		_lore_retries += 1
+		var timer: SceneTreeTimer = get_tree().create_timer(0.5)
+		timer.timeout.connect(_retry_lore_pending)
+		return
+	var qid: String = _lore_pending
+	_lore_pending = ""
+	show_lore_for_quest(qid)
 
 
 func _on_item_added(_id: StringName, _amount: int) -> void:

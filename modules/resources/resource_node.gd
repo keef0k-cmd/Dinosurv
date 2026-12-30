@@ -17,6 +17,7 @@ extends Interactable
 @export var depleted_scale: float = 0.35
 @export var foliage_key: String = ""
 @export var flora_key: String = ""
+@export var flora_biome: String = ""
 @export var soft: bool = false
 
 const TREE_TRUNK_SEGMENTS: int = 8
@@ -410,14 +411,46 @@ func _add_flora_model(key: String) -> Node3D:
 	var rot_y: float = float(_tree_seed_value() % 360)
 	var sway: float = 0.0
 	var cat: String = String(m.get("category", ""))
+	var wind: bool = false
 	if cat == "tree":
-		sway = 0.015
+		wind = true
 	elif cat == "bush":
 		sway = 0.025
-	var model: Node3D = FloraVisual.add(visual, String(m["file"]), String(m["node"]), float(m["height"]), rot_y, sway)
+	var model: Node3D = FloraVisual.add_tinted(visual, String(m["file"]), String(m["node"]), float(m["height"]), rot_y, sway, _flora_tint(m, cat), wind)
 	if model == null:
 		return null
 	return model
+
+
+## Цвет для моделей без текстуры: ключ данных tint, иначе цвет травы
+## по биому точки. Модели с текстурой tint не применяют.
+func _flora_tint(info: Dictionary, category: String = "") -> Color:
+	var raw: Variant = info.get("tint", null)
+	if raw is Color:
+		return raw as Color
+	if raw is String:
+		return Color(String(raw))
+	var cat: String = category if category != "" else String(info.get("category", ""))
+	if cat == "grass":
+		return _biome_grass_tint(flora_biome)
+	return Color(-1.0, -1.0, -1.0, 0.0)
+
+
+## Оттенок травы под биом: луг — базовый зелёный, лес — темнее, грунт —
+## суше и желтее, камень — серо-зелёный, песок — песочный, снег — бледный.
+func _biome_grass_tint(biome: String) -> Color:
+	var base: Color = Terrain.GRASS_COLOR
+	if biome == "forest":
+		return base * 0.78
+	if biome == "dirt":
+		return base.lerp(Color(0.45, 0.42, 0.2, 1.0), 0.35)
+	if biome == "stone":
+		return base.lerp(Color(0.44, 0.5, 0.38, 1.0), 0.55)
+	if biome == "sand":
+		return Color(0.55, 0.5, 0.25, 1.0)
+	if biome == "snow":
+		return base.lerp(Color(0.78, 0.87, 0.78, 1.0), 0.5)
+	return base
 
 
 func _build_stump(model: Node3D) -> void:

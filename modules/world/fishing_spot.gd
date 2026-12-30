@@ -24,7 +24,7 @@ func _ready() -> void:
 	super._ready()
 	_build_visual()
 	_rng.randomize()
-	set_process(true)
+	set_process(false)
 
 
 func _build_visual() -> void:
@@ -79,18 +79,23 @@ func _on_interact(actor: Node) -> void:
 		return
 	_angler = actor
 	_timer = CAST_TIME
+	set_process(true)
 	Events.notice.emit("Заброшена удочка…")
 
 
 func _process(delta: float) -> void:
 	_cooldown = maxf(0.0, _cooldown - delta)
 	if _timer < 0.0:
+		if _cooldown <= 0.0:
+			set_process(false)
 		return
 	_timer -= delta
 	if _timer > 0.0:
 		return
 	_timer = -1.0
 	_resolve()
+	if _timer < 0.0 and _cooldown <= 0.0:
+		set_process(false)
 
 
 func _resolve() -> void:

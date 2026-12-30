@@ -20,10 +20,17 @@ const GROWTH_HUT_OFFSETS: Array[Vector3] = [
 ]
 ## Сколько монет торговец добирает за день (до стартового запаса).
 const DAILY_COINS_REFILL: int = 25
+## Содержание деревни: монет в день на одного жителя.
+const DAILY_UPKEEP_PER_RESIDENT: int = 1
 ## Рынок деревни (0v): потолок запаса спроса на один товар и надбавки к цене.
 const MARKET_STOCK_CAP: int = 6
 const MARKET_BUY_MULT: float = 0.9
 const MARKET_SELL_MULT: float = 1.25
+const MARKET_BUY_MIN: float = 0.5
+const MARKET_BUY_MAX: float = 1.0
+const MARKET_SELL_MIN: float = 1.0
+const MARKET_SELL_MAX: float = 1.25
+const MARKET_STEP: float = 0.25
 
 # --- Что за деревня (задаётся из villages_data.gd до add_child) ---
 var village_id: String = ""
@@ -39,7 +46,7 @@ var growth_mult: float = 0.7
 var learning_mult: float = 0.7
 var work_mult: float = 0.7
 var max_epochs: int = 3
-var starting_coins: int = 100
+var starting_coins: int = 120
 var grow_huts: bool = true
 ## Кто живёт в деревне: {"npc_id", "name", "job", "offset": Vector3, "trader": bool}.
 var resident_plan: Array = []
@@ -47,6 +54,9 @@ var resident_plan: Array = []
 var _trader: Node3D = null
 var _residents: Array = []
 var _spawned: bool = false
+var _last_fv_respawn_day: int = -1
+var _fire_t: float = 0.0
+var _npc_packed: PackedScene = null
 var _bought_today: Dictionary = {}
 ## Запас спроса: товар → сколько штук деревня ещё купит с надбавкой (0…MARKET_STOCK_CAP).
 var market_stock: Dictionary = {}
@@ -67,7 +77,7 @@ func setup(id: String, data: Dictionary) -> void:
 	learning_mult = float(data.get("learning_mult", 0.7))
 	work_mult = float(data.get("work_mult", 0.7))
 	max_epochs = clampi(int(data.get("epochs", 3)), 0, 9)
-	starting_coins = int(data.get("coins", 100))
+	starting_coins = int(data.get("coins", Economy.DEFAULT_TRADER_COINS))
 	resident_plan = (data.get("residents", []) as Array).duplicate(true)
 
 	if village_name == "Племя у Большой скалы" or village_name == "":
@@ -93,9 +103,18 @@ func _ready() -> void:
 	_build_stations()
 	_spawn_residents()
 	_spawned = true
+	if _campfire == null:
+		set_process(false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if _campfire == null or not is_instance_valid(_campfire):
+		set_process(false)
+		return
+	if _fire_t > 0.0:
+		_fire_t -= delta
+		return
+	_fire_t = 0.5
 	_keep_campfire_lit()
 
 
@@ -123,6 +142,7 @@ func _build_campfire() -> void:
 	if fire.has_method("_update_visual"):
 		fire.call("_update_visual")
 	_campfire = fire
+	set_process(true)
 
 
 ## Склад жителей: чужие носят туда добычу, но игрок его не открывает.
@@ -167,12 +187,13 @@ func _spawn_residents() -> void:
 
 
 func _spawn_resident(parent: Node, info: Dictionary) -> bool:
-	if not ResourceLoader.exists(NPC_SCENE):
+	if _npc_packed == null:
+		if not ResourceLoader.exists(NPC_SCENE):
+			return false
+		_npc_packed = load(NPC_SCENE) as PackedScene
+	if _npc_packed == null:
 		return false
-	var packed: PackedScene = load(NPC_SCENE) as PackedScene
-	if packed == null:
-		return false
-	var npc: Node3D = packed.instantiate() as Node3D
+	var npc: Node3D = _npc_packed.instantiate() as Node3D
 	if npc == null:
 		return false
 	var nm: String = String(info.get("name", "Чужак"))
@@ -211,8 +232,10 @@ func tick(day: int, player_epoch: int) -> void:
 	if not _spawned:
 		return
 	_bought_today.clear()
-	_sync_coins()
-	if _trader != null and is_instance_valid(_trader) and _trader.has_method("refill_stock"):
+	_prune_residents()
+	_respawn_resident(day)
+	_daily_coins()
+	if _trader != null and is_instance_valid(_trader) and _trader.has_method("refill_stock") and int(_trader.get("trader_coins")) > 0:
 		_trader.call("refill_stock")
 	var target: int = mini(max_epochs, int(floor(float(maxi(0, player_epoch)) * growth_mult)))
 	if target > grown_epoch:
@@ -232,12 +255,62 @@ func _grow_foreign(target_epoch: int) -> void:
 			_add_hut(GROWTH_HUT_OFFSETS[idx])
 
 
-func _sync_coins() -> void:
+func _prune_residents() -> void:
+	var keep: Array = []
+	for node in _residents:
+		if is_instance_valid(node):
+			keep.append(node)
+	_residents = keep
+
+
+## Не больше одного жителя в день: вернуть погибшего до штата resident_plan.
+func _respawn_resident(day: int) -> void:
+	if day == _last_fv_respawn_day:
+		return
+	if _residents.size() >= resident_plan.size():
+		return
+	var parent: Node = get_parent()
+	if parent == null:
+		parent = self
+	var taken: Dictionary = {}
+	for node in _residents:
+		taken[String(node.get("display_name"))] = true
+	for raw in resident_plan:
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var info: Dictionary = raw as Dictionary
+		if taken.has(String(info.get("name", ""))):
+			continue
+		if _spawn_resident(parent, info):
+			_last_fv_respawn_day = day
+			return
+
+
+func _daily_coins() -> void:
 	if _trader == null or not is_instance_valid(_trader):
 		return
+	var coins: int = maxi(0, int(_trader.get("trader_coins")))
+	coins = mini(starting_coins, coins + DAILY_COINS_REFILL)
+	var upkeep: int = DAILY_UPKEEP_PER_RESIDENT * maxi(1, _residents.size())
+	_trader.set("trader_coins", maxi(0, coins - upkeep))
+
+
+func get_trader_coins() -> int:
+	if _trader == null or not is_instance_valid(_trader):
+		return 0
+	return maxi(0, int(_trader.get("trader_coins")))
+
+
+func spend_coins(amount: int) -> bool:
+	if amount <= 0:
+		return true
+	if _trader == null or not is_instance_valid(_trader):
+		return false
 	var coins: int = int(_trader.get("trader_coins"))
-	if coins < starting_coins:
-		_trader.set("trader_coins", mini(starting_coins, coins + DAILY_COINS_REFILL))
+	if coins < amount:
+		return false
+	_trader.set("trader_coins", maxi(0, coins - amount))
+	return true
 
 
 func _keep_campfire_lit() -> void:
@@ -391,18 +464,21 @@ func add_exported_today(item_id: StringName, count: int) -> void:
 	_bought_today[key] = int(_bought_today.get(key, 0)) + count
 
 
-## Множитель цены покупки у торговца: свой товар (produce) дешевле на 10%.
 func get_buy_market_mult(item_id: StringName) -> float:
-	if _has_in_list(produce, item_id):
-		return MARKET_BUY_MULT
-	return 1.0
+	var base: float = MARKET_BUY_MULT if _has_in_list(produce, item_id) else 1.0
+	return clampf(base * _stock_price_coeff(item_id), MARKET_BUY_MIN, MARKET_BUY_MAX)
 
 
-## Множитель цены продажи: товар из goods с остатком спроса дороже на 25%.
 func get_sell_market_mult(item_id: StringName) -> float:
 	if get_market_stock(item_id) > 0 and _has_in_list(goods, item_id):
-		return MARKET_SELL_MULT
-	return 1.0
+		return clampf(MARKET_SELL_MULT * _stock_price_coeff(item_id), MARKET_SELL_MIN, MARKET_SELL_MAX)
+	return MARKET_SELL_MIN
+
+
+func _stock_price_coeff(item_id: StringName) -> float:
+	var norm: float = float(MARKET_STOCK_CAP) * 0.5
+	var t: float = clampf(float(get_market_stock(item_id)) / norm - 1.0, -1.0, 1.0)
+	return 1.0 - t * MARKET_STEP
 
 
 func _has_in_list(list: Array, item_id: StringName) -> bool:
@@ -441,10 +517,7 @@ func get_market_summary() -> Dictionary:
 # ---------------------------------------------------------------- Сохранение
 
 func get_save_data() -> Dictionary:
-	_sync_coins()
-	var coins: int = 0
-	if _trader != null and is_instance_valid(_trader):
-		coins = int(_trader.get("trader_coins"))
+	var coins: int = get_trader_coins()
 	return {
 		"grown_epoch": grown_epoch,
 		"radius": village_radius,
@@ -457,7 +530,7 @@ func get_save_data() -> Dictionary:
 func load_save_data(data: Dictionary) -> void:
 	grown_epoch = clampi(int(data.get("grown_epoch", grown_epoch)), 0, max_epochs)
 	village_radius = maxf(float(data.get("radius", village_radius)), 12.0)
-	var saved_coins: int = int(data.get("coins", starting_coins))
+	var saved_coins: int = maxi(0, int(data.get("coins", starting_coins)))
 	if _trader != null and is_instance_valid(_trader):
 		_trader.set("trader_coins", saved_coins)
 	_bought_today.clear()

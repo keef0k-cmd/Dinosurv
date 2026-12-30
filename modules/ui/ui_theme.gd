@@ -14,6 +14,8 @@ const DIR: String = "res://assets/ui/cozy/"
 const ICON_DIR: String = "res://assets/ui/icons/"
 const ICON_SIZE: int = 64
 const CORNER: int = 16
+const UI_SCALE: float = 0.72
+const FONT_MIN: int = 12
 const FONT: String = "#3B2A1E"
 const FONT_SOFT: String = "#6B5140"
 const FONT_ACCENT: String = "#FFF8E8"
@@ -110,6 +112,22 @@ static func tex(name: String) -> Texture2D:
 	return t
 
 
+static func px(base: float) -> float:
+	return maxf(1.0, roundf(base * UI_SCALE))
+
+
+static func fs(base: int) -> int:
+	return maxi(FONT_MIN, roundi(base * UI_SCALE))
+
+
+static func fit_rect(vp: Vector2, base: Vector2, margin: float = 24.0) -> Vector2:
+	return Vector2(maxf(base.x if base.x < vp.x - margin * 2.0 else vp.x - margin * 2.0, 0.5), maxf(base.y if base.y < vp.y - margin * 2.0 else vp.y - margin * 2.0, 0.5))
+
+
+static func fit_height(vp: Vector2, keep: float = 200.0, floor_v: float = 180.0, ceil_v: float = 560.0) -> float:
+	return clampf(vp.y - keep, floor_v, ceil_v)
+
+
 static func style(name: String, margin: int = CORNER, pad_x: float = 0.0, pad_y: float = 0.0, tint_override: Variant = null) -> StyleBoxTexture:
 	ensure_theme()
 	var sb: StyleBoxTexture = StyleBoxTexture.new()
@@ -120,14 +138,15 @@ static func style(name: String, margin: int = CORNER, pad_x: float = 0.0, pad_y:
 		return sb
 	if margin == 0:
 		margin = CORNER
-	sb.texture_margin_left = margin
-	sb.texture_margin_top = margin
-	sb.texture_margin_right = margin
-	sb.texture_margin_bottom = margin
-	sb.content_margin_left = pad_x
-	sb.content_margin_right = pad_x
-	sb.content_margin_top = pad_y
-	sb.content_margin_bottom = pad_y
+	var m: float = px(float(margin))
+	sb.texture_margin_left = m
+	sb.texture_margin_top = m
+	sb.texture_margin_right = m
+	sb.texture_margin_bottom = m
+	sb.content_margin_left = px(pad_x)
+	sb.content_margin_right = px(pad_x)
+	sb.content_margin_top = px(pad_y)
+	sb.content_margin_bottom = px(pad_y)
 	return sb
 
 
@@ -141,7 +160,7 @@ static func get_theme() -> Theme:
 	var c_accent: Color = pal["font_accent"]
 	var c_disabled: Color = pal["font_disabled"]
 	var t: Theme = Theme.new()
-	t.default_font_size = 16
+	t.default_font_size = fs(16)
 
 	# --- Обычная кнопка ---
 	t.set_stylebox("normal", "Button", style("Button_Normal", CORNER, 12, 5))
@@ -172,7 +191,7 @@ static func get_theme() -> Theme:
 	# --- Прокрутка ---
 	var track: StyleBoxFlat = StyleBoxFlat.new()
 	track.bg_color = pal["scroll"]
-	track.set_corner_radius_all(4)
+	track.set_corner_radius_all(int(px(4)))
 	t.set_stylebox("scroll", "VScrollBar", track)
 	t.set_stylebox("grabber", "VScrollBar", style("Button_Normal", 8))
 	t.set_stylebox("grabber_highlight", "VScrollBar", style("Button_Hover", 8))

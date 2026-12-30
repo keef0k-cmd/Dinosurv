@@ -11,6 +11,8 @@ extends RefCounted
 ## hostile     — нападает ли сам, как только увидит игрока.
 ## job         — чем занят в деревне: "idle", "gatherer" (собирает руками),
 ##               "hunter", "worker" (работает на станции), "guard", "trader", "none".
+## role        — роль в общине: "head" (глава), "craftsman" (ремесленник),
+##               "guard" (страж), "child" (дитя), "elder" (старейшина).
 ## trader      — торгует ли с игроком. shop — что продаёт (id предметов).
 ## buys        — что покупает у игрока ("*" — всё сырьё).
 ## fears_fire  — боится ли горящего костра (отходит подальше).
@@ -28,6 +30,8 @@ extends RefCounted
 ##               и характеристики при появлении слегка меняются (см. npc.gd::_roll_traits).
 ##               Профессиям жители НЕ учатся сами: их учит только игрок (окно диалога).
 
+const ROLES := ["head", "craftsman", "guard", "child", "elder"]
+
 func get_npcs() -> Dictionary:
 	return {
 		# ------------------------------------------------------------ Племя
@@ -37,6 +41,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 20,
 			"hostile": false,
 			"job": "gatherer",
+			"role": "head",
 			"age": 28, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 60.0,
 			"damage": 5.0,
@@ -59,6 +64,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 8,
 			"hostile": false,
 			"job": "hunter",
+			"role": "craftsman",
 			"age": 30, "strength": 6, "dexterity": 7, "wit": 5,
 			"health": 75.0,
 			"damage": 9.0,
@@ -81,6 +87,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 32,
 			"hostile": false,
 			"job": "worker",
+			"role": "craftsman",
 			"age": 35, "strength": 7, "dexterity": 6, "wit": 5,
 			"health": 80.0,
 			"damage": 7.0,
@@ -103,6 +110,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 25,
 			"hostile": false,
 			"job": "idle",
+			"role": "elder",
 			"age": 52, "strength": 3, "dexterity": 4, "wit": 8,
 			"health": 55.0,
 			"damage": 4.0,
@@ -125,6 +133,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 30,
 			"hostile": false,
 			"job": "trader",
+			"role": "craftsman",
 			"age": 41, "strength": 4, "dexterity": 5, "wit": 6,
 			"trader": true,
 			"shop": ["rope", "meat", "berry", "hide", "stone_axe", "stone_pickaxe", "torch", "backpack", "flint", "fat", "stone_lamp"],
@@ -151,6 +160,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 15,
 			"hostile": false,
 			"job": "guard",
+			"role": "guard",
 			"age": 28, "strength": 8, "dexterity": 6, "wit": 4,
 			"health": 110.0,
 			"damage": 12.0,
@@ -173,6 +183,7 @@ func get_npcs() -> Dictionary:
 			"attitude": 45,
 			"hostile": false,
 			"job": "idle",
+			"role": "elder",
 			"age": 64, "strength": 3, "dexterity": 3, "wit": 9,
 			"health": 50.0,
 			"damage": 0.0,
@@ -198,6 +209,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": true,
 			"job": "idle",
+			"role": "craftsman",
 			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 65.0,
 			"damage": 6.0,
@@ -224,6 +236,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": false,
 			"job": "idle",
+			"role": "head",
 			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 70.0,
 			"damage": 6.0,
@@ -248,6 +261,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": false,
 			"job": "idle",
+			"role": "head",
 			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 70.0,
 			"damage": 6.0,
@@ -272,6 +286,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": false,
 			"job": "idle",
+			"role": "head",
 			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 70.0,
 			"damage": 6.0,
@@ -296,6 +311,7 @@ func get_npcs() -> Dictionary:
 			"hostile": false,
 			"fears_fire": false,
 			"job": "idle",
+			"role": "head",
 			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
 			"health": 70.0,
 			"damage": 6.0,
@@ -312,6 +328,56 @@ func get_npcs() -> Dictionary:
 			"greet_angry": "Уходи, пока цел.",
 			"desc": "Житель берегового лагеря. Общительный народ у самой воды.",
 		},
+		"foreign_cave": {
+			"name": "Пещерный житель",
+			"faction": "strangers",
+			"race_id": "cave",
+			"attitude": 0,
+			"hostile": false,
+			"fears_fire": false,
+			"job": "idle",
+			"role": "head",
+			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
+			"health": 70.0,
+			"damage": 6.0,
+			"attack_interval": 1.4,
+			"speed": 3.6,
+			"sight": 11.0,
+			"color": "6E5C4A",
+			"skin": "C9B49A",
+			"inventory_size": 28,
+			"xp": 5.0,
+			"greet": "Тише. В пещере громкие голоса слышно далеко. Торгуешь — подходи.",
+			"greet_friend": "Своим у нас всегда место у очага. Смотри, что принесли.",
+			"greet_neutral": "Мы с тобой не из одной пещеры.",
+			"greet_angry": "Уходи, пока цел.",
+			"desc": "Житель пещерного убежища. Кости, каменные лампы и самоцветы — его промысел.",
+		},
+		"foreign_deep_cave": {
+			"name": "Глубинный житель",
+			"faction": "strangers",
+			"race_id": "deep_cave",
+			"attitude": 0,
+			"hostile": false,
+			"fears_fire": false,
+			"job": "idle",
+			"role": "head",
+			"age": 30, "strength": 5, "dexterity": 5, "wit": 4,
+			"health": 70.0,
+			"damage": 6.0,
+			"attack_interval": 1.4,
+			"speed": 3.6,
+			"sight": 11.0,
+			"color": "5C5648",
+			"skin": "B9A38C",
+			"inventory_size": 28,
+			"xp": 5.0,
+			"greet": "Глубина не любит суеты. Говори по делу, чужак.",
+			"greet_friend": "Для своих у нас и янтарь найдётся. Гляди, что принесли.",
+			"greet_neutral": "Мы с тобой из разных пещер.",
+			"greet_angry": "Уходи, пока цел.",
+			"desc": "Житель глубинного грота. Нелюдимый народ, знает уголь и костяное оружие.",
+		},
 
 		# ------------------------------------------------------------ Дикари (враждебные)
 		"raider": {
@@ -320,6 +386,7 @@ func get_npcs() -> Dictionary:
 			"attitude": -60,
 			"hostile": true,
 			"job": "none",
+			"role": "guard",
 			"age": 29, "strength": 7, "dexterity": 6, "wit": 3,
 			"health": 70.0,
 			"damage": 9.0,
@@ -343,6 +410,7 @@ func get_npcs() -> Dictionary:
 			"attitude": -80,
 			"hostile": true,
 			"job": "none",
+			"role": "guard",
 			"age": 33, "strength": 9, "dexterity": 4, "wit": 2,
 			"health": 120.0,
 			"damage": 15.0,
@@ -361,3 +429,18 @@ func get_npcs() -> Dictionary:
 			"desc": "Огромный налётчик. Опасен даже для воина с дубиной.",
 		},
 	}
+
+func get_role(role: String) -> String:
+	match role:
+		"head":
+			return "глава"
+		"craftsman":
+			return "ремесленник"
+		"guard":
+			return "страж"
+		"child":
+			return "дитя"
+		"elder":
+			return "старейшина"
+		_:
+			return "—"

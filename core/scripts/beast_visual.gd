@@ -4,6 +4,11 @@ extends RefCounted
 ## масштаб и посадка на землю — по AABB; если файла нет — примитив из боксов.
 
 const MODEL_DIR: String = "res://assets/models/animals/"
+const DINO_MODEL_DIR: String = "res://assets/models/dinosaurs/"
+const DINO_MODELS: Array = [
+	"triceratops", "stegosaurus", "brachiosaurus", "parasaurolophus",
+	"raptor", "tyrannosaurus", "compsognathus", "pteranodon",
+]
 const MODEL_FILES: Dictionary = {
 	"deer": "deer.glb",
 	"boar": "boar.glb",
@@ -15,6 +20,14 @@ const MODEL_FILES: Dictionary = {
 	"rabbit": "rabbit.glb",
 	"bear": "bear.glb",
 	"cave_bear": "bear.glb",
+	"triceratops": "triceratops.glb",
+	"stegosaurus": "stegosaurus.glb",
+	"brachiosaurus": "brachiosaurus.glb",
+	"parasaurolophus": "parasaurolophus.glb",
+	"raptor": "raptor.glb",
+	"tyrannosaurus": "tyrannosaurus.glb",
+	"compsognathus": "compsognathus.glb",
+	"pteranodon": "pteranodon.glb",
 }
 const MODEL_HEIGHTS: Dictionary = {
 	"deer": 1.6,
@@ -27,6 +40,14 @@ const MODEL_HEIGHTS: Dictionary = {
 	"rabbit": 0.45,
 	"bear": 1.2,
 	"cave_bear": 1.4,
+	"triceratops": 2.6,
+	"stegosaurus": 2.8,
+	"brachiosaurus": 6.0,
+	"parasaurolophus": 2.0,
+	"raptor": 1.4,
+	"tyrannosaurus": 4.2,
+	"compsognathus": 0.7,
+	"pteranodon": 1.8,
 }
 const MODEL_ROT_Y: Dictionary = {"mammoth": -90.0}
 const MODEL_TINTS: Dictionary = {"boar_angry": Color(0.9, 0.55, 0.45), "cave_bear": Color(0.55, 0.5, 0.48)}
@@ -102,7 +123,7 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 	var file: String = String(MODEL_FILES.get(species, ""))
 	if file == "":
 		return false
-	var path: String = MODEL_DIR + file
+	var path: String = (DINO_MODEL_DIR if species in DINO_MODELS else MODEL_DIR) + file
 	if not ResourceLoader.exists(path):
 		return false
 	var packed: PackedScene = load(path) as PackedScene

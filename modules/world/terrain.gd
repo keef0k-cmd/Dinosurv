@@ -66,6 +66,7 @@ const GRASS_COLOR: Color = Color(0.34, 0.58, 0.2, 1.0)
 var _chunks: Dictionary = {}
 var _pending: Array[Vector2i] = []
 var _center_coord: Vector2i = Vector2i(1 << 30, 1 << 30)
+var _player: Node3D = null
 
 
 static func set_world(seed_value: int, spawn: Vector3) -> void:
@@ -131,15 +132,16 @@ func _prewarm_materials() -> void:
 func _process(_delta: float) -> void:
 	if not is_inside_tree():
 		return
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
 	var p: Vector3 = spawn_center
-	var player: Node = get_tree().get_first_node_in_group("player")
-	if player != null and is_instance_valid(player) and player is Node3D:
-		p = (player as Node3D).global_position
+	if _player != null:
+		p = _player.global_position
 	var pco: Vector2i = Vector2i(floori(p.x / CHUNK_SIZE), floori(p.z / CHUNK_SIZE))
 	if pco != _center_coord:
 		_center_coord = pco
 		_rebuild_pending(pco)
-	_unload_far(pco)
+		_unload_far(pco)
 	_load_some()
 
 

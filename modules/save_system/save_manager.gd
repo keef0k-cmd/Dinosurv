@@ -15,7 +15,7 @@ signal loaded(slot: int)
 signal save_failed(slot: int, reason: String)
 signal load_failed(slot: int, reason: String)
 
-const SAVE_VERSION: int = 2
+const SAVE_VERSION: int = 3
 const SAVE_DIR: String = "user://saves"
 const DEFAULT_SLOT: int = 1
 const SLOT_COUNT: int = 3
@@ -236,6 +236,8 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		payload["world_clock"] = WorldClock.call("get_save_data")
 	if RaidManager != null and RaidManager.has_method("get_save_data"):
 		payload["raids"] = RaidManager.call("get_save_data")
+	if DinoManager != null and DinoManager.has_method("get_save_data"):
+		payload["dinosaurs"] = DinoManager.call("get_save_data")
 
 	# --- Профессии (изученные ремёсла и навык) ---
 	if ProfessionDB != null and ProfessionDB.has_method("get_save_data"):
@@ -247,6 +249,13 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 	# --- Чужие деревни и репутация у них ---
 	if ForeignVillages != null and ForeignVillages.has_method("get_save_data"):
 		payload["foreign_villages"] = ForeignVillages.call("get_save_data")
+
+	# --- Карта мира: метки и туман войны ---
+	var world_map: Node = get_tree().root.find_child("WorldMap", true, false)
+	if world_map != null and world_map.has_method("get_save_data"):
+		var wm_data: Variant = world_map.call("get_save_data")
+		if typeof(wm_data) == TYPE_DICTIONARY:
+			payload["world_map"] = wm_data
 
 	# --- Эпоха и тема интерфейса ---
 	if EpochManager != null and EpochManager.has_method("get_save_data"):
@@ -497,9 +506,20 @@ func load_game(slot: int = DEFAULT_SLOT) -> bool:
 		var raid_data: Variant = payload.get("raids", {})
 		if typeof(raid_data) == TYPE_DICTIONARY and not (raid_data as Dictionary).is_empty():
 			RaidManager.call("load_save_data", raid_data)
+	if DinoManager != null and DinoManager.has_method("load_save_data"):
+		var dino_data: Variant = payload.get("dinosaurs", {})
+		if typeof(dino_data) == TYPE_DICTIONARY and not (dino_data as Dictionary).is_empty():
+			DinoManager.call("load_save_data", dino_data)
 
 	if ForeignVillages != null and ForeignVillages.has_method("load_save_data") and not _last_foreign_data.is_empty():
 		ForeignVillages.call("load_save_data", _last_foreign_data)
+
+	# Метки и туман войны карты (старый сейв без раздела → пустая карта).
+	var world_map: Node = get_tree().root.find_child("WorldMap", true, false)
+	if world_map != null and world_map.has_method("apply_save_data"):
+		var wm_data: Variant = payload.get("world_map", {})
+		if typeof(wm_data) == TYPE_DICTIONARY:
+			world_map.call("apply_save_data", wm_data)
 
 	# 3.6) Эпоха и тема интерфейса (старый сейв без разделов → пропускаем).
 	var epoch_data: Variant = payload.get("epoch", null)
@@ -634,9 +654,50 @@ func _migrate(payload: Variant) -> Dictionary:
 		return {}
 	if version < SAVE_VERSION:
 		var migrated: Dictionary = data.duplicate(true)
+		if version < 3:
+			_migrate_foreign_v3(migrated)
 		migrated["version"] = SAVE_VERSION
 		return migrated
 	return data
+
+
+func _migrate_foreign_v3(migrated: Dictionary) -> void:
+	var raw_foreign: Variant = migrated.get("foreign_villages", null)
+	var foreign: Dictionary = {}
+	if typeof(raw_foreign) == TYPE_DICTIONARY:
+		foreign = raw_foreign as Dictionary
+	else:
+		migrated["foreign_villages"] = foreign
+	if typeof(foreign.get("villages")) != TYPE_DICTIONARY:
+		foreign["villages"] = {}
+	if typeof(foreign.get("reputation")) != TYPE_DICTIONARY:
+		foreign["reputation"] = {}
+	if not foreign.has("last_day"):
+		foreign["last_day"] = 0
+	if not foreign.has("last_trade_day"):
+		foreign["last_trade_day"] = 0
+	if typeof(foreign.get("regions")) != TYPE_ARRAY:
+		foreign["regions"] = []
+	if typeof(foreign.get("caravans")) != TYPE_ARRAY:
+		foreign["caravans"] = []
+	var villages: Dictionary = foreign["villages"]
+	for id in villages.keys():
+		if typeof(villages[id]) != TYPE_DICTIONARY:
+			continue
+		var v: Dictionary = villages[id]
+		if not v.has("grown_epoch"):
+			v["grown_epoch"] = 0
+		if not v.has("radius"):
+			v["radius"] = 12.0
+		if not v.has("coins"):
+			var coins: int = Economy.DEFAULT_TRADER_COINS if Economy != null else 120
+			if VillagesDB != null and VillagesDB.has_village(String(id)):
+				coins = int(VillagesDB.get_village(String(id)).get("coins", coins))
+			v["coins"] = coins
+		if typeof(v.get("bought_today")) != TYPE_DICTIONARY:
+			v["bought_today"] = {}
+		if typeof(v.get("market_stock")) != TYPE_DICTIONARY:
+			v["market_stock"] = {}
 
 
 func _fail_save(slot: int, reason: String) -> void:

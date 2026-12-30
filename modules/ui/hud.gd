@@ -16,7 +16,13 @@ var _need_titles: Dictionary = {}
 
 var _ui_refresh_timer: float = 0.0
 
+var _event_log: Control = null
+
 var _village_label: Label = null
+var _village_info_label: Label = null
+var _village_info_last_text: String = ""
+var _village_growth_summary: String = ""
+var _village_growth_time: String = ""
 var _effects_label: Label = null
 var _fps_label: Label = null
 
@@ -33,26 +39,110 @@ var _build_list: VBoxContainer = null
 var _build_rows: Array[Label] = []
 
 const BuildData := preload("res://data/build/build_data.gd")
+const EventLogScript := preload("res://modules/ui/event_log.gd")
+
+const TICK_SEC: float = 0.2
+
+var _village_ref: Node = null
+var _build_manager: BuildManager = null
+var _build_ids: Array = []
+var _build_meta: Array = []
+var _build_ui_active: StringName = &""
+var _npc_residents: int = 0
+var _npc_villagers: int = 0
+var _npc_guards: int = 0
+var _last_scan_frame: int = -1
+const NPC_CACHE_TTL: float = 1.0
+var _npc_cache_timer: float = 0.0
+var _npc_cache_dirty: bool = true
+var _quest_last_text: String = ""
+var _village_last_text: String = ""
+var _effects_last_text: String = ""
+var _fps_last_text: String = ""
+var _siege_last_text: String = ""
+var _viewport: Viewport = null
 
 
 func _ready() -> void:
-	Events.interact_target_changed.connect(_on_target_changed)
-	Events.action_failed.connect(_on_action_failed)
-	Events.tool_broken.connect(_on_tool_broken)
-	Events.skill_level_changed.connect(_on_skill_level_changed)
-	Events.notice.connect(_on_notice)
-	Events.epoch_changed.connect(_on_epoch_changed)
+	_connect_events()
 	prompt_label.text = ""
 	_build_message_label()
 	_build_needs_panel()
 	_build_village_panel()
+	_build_village_info_panel()
 	_build_effects_label()
 	_build_fps_label()
 	_build_quest_panel()
+	_build_event_log()
 	_build_siege_panel()
 	_build_build_panel()
 	apply_theme()
+	_connect_viewport()
 	call_deferred("_find_player")
+
+
+func _connect_events() -> void:
+	if not Events.interact_target_changed.is_connected(_on_target_changed):
+		Events.interact_target_changed.connect(_on_target_changed)
+	if not Events.action_failed.is_connected(_on_action_failed):
+		Events.action_failed.connect(_on_action_failed)
+	if not Events.tool_broken.is_connected(_on_tool_broken):
+		Events.tool_broken.connect(_on_tool_broken)
+	if not Events.skill_level_changed.is_connected(_on_skill_level_changed):
+		Events.skill_level_changed.connect(_on_skill_level_changed)
+	if not Events.notice.is_connected(_on_notice):
+		Events.notice.connect(_on_notice)
+	if not Events.village_grew.is_connected(_on_village_grew_record):
+		Events.village_grew.connect(_on_village_grew_record)
+	if not Events.player_respawned.is_connected(_on_player_respawned):
+		Events.player_respawned.connect(_on_player_respawned)
+	if not Events.npc_died.is_connected(_on_npc_died_cache):
+		Events.npc_died.connect(_on_npc_died_cache)
+	if not Events.game_loaded.is_connected(_on_game_loaded_cache):
+		Events.game_loaded.connect(_on_game_loaded_cache)
+
+
+func _exit_tree() -> void:
+	_disconnect_events()
+	if _viewport != null and is_instance_valid(_viewport) and _viewport.size_changed.is_connected(_relayout_all):
+		_viewport.size_changed.disconnect(_relayout_all)
+	_viewport = null
+
+
+func _disconnect_events() -> void:
+	if Events.interact_target_changed.is_connected(_on_target_changed):
+		Events.interact_target_changed.disconnect(_on_target_changed)
+	if Events.action_failed.is_connected(_on_action_failed):
+		Events.action_failed.disconnect(_on_action_failed)
+	if Events.tool_broken.is_connected(_on_tool_broken):
+		Events.tool_broken.disconnect(_on_tool_broken)
+	if Events.skill_level_changed.is_connected(_on_skill_level_changed):
+		Events.skill_level_changed.disconnect(_on_skill_level_changed)
+	if Events.notice.is_connected(_on_notice):
+		Events.notice.disconnect(_on_notice)
+	if Events.village_grew.is_connected(_on_village_grew_record):
+		Events.village_grew.disconnect(_on_village_grew_record)
+	if Events.player_respawned.is_connected(_on_player_respawned):
+		Events.player_respawned.disconnect(_on_player_respawned)
+	if Events.npc_died.is_connected(_on_npc_died_cache):
+		Events.npc_died.disconnect(_on_npc_died_cache)
+	if Events.game_loaded.is_connected(_on_game_loaded_cache):
+		Events.game_loaded.disconnect(_on_game_loaded_cache)
+
+
+func _connect_viewport() -> void:
+	_viewport = get_viewport()
+	if _viewport != null and not _viewport.size_changed.is_connected(_relayout_all):
+		_viewport.size_changed.connect(_relayout_all)
+	_relayout_all()
+
+
+func _relayout_all() -> void:
+	_layout_needs_panel()
+	_layout_quest_label()
+	_layout_status_labels()
+	_layout_event_log()
+	_layout_village_info()
 
 
 ## Панель строительства: название элемента, стоимость и подсказки. Видна только в режиме строительства.
@@ -62,12 +152,12 @@ func _build_build_panel() -> void:
 	_build_label.anchor_right = 0.5
 	_build_label.anchor_top = 1.0
 	_build_label.anchor_bottom = 1.0
-	_build_label.offset_left = -420.0
-	_build_label.offset_right = 420.0
-	_build_label.offset_top = -150.0
-	_build_label.offset_bottom = -90.0
+	_build_label.offset_left = -UiTheme.px(420.0)
+	_build_label.offset_right = UiTheme.px(420.0)
+	_build_label.offset_top = -UiTheme.px(150.0)
+	_build_label.offset_bottom = -UiTheme.px(90.0)
 	_build_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_build_label.add_theme_font_size_override("font_size", 18)
+	_build_label.add_theme_font_size_override("font_size", UiTheme.fs(18))
 	_build_label.add_theme_constant_override("outline_size", 5)
 	_build_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 	_build_label.add_theme_color_override("font_color", Color(0.94, 0.94, 0.88))
@@ -75,22 +165,36 @@ func _build_build_panel() -> void:
 	_build_label.visible = false
 	add_child(_build_label)
 	_build_list = VBoxContainer.new()
-	_build_list.anchor_left = 1.0
-	_build_list.anchor_right = 1.0
-	_build_list.anchor_top = 1.0
-	_build_list.anchor_bottom = 1.0
-	_build_list.offset_left = -330.0
-	_build_list.offset_right = -16.0
-	_build_list.offset_top = -470.0
-	_build_list.offset_bottom = -170.0
+	_build_list.anchor_left = 0.0
+	_build_list.anchor_right = 0.0
+	_build_list.anchor_top = 0.0
+	_build_list.anchor_bottom = 0.0
+	_build_list.offset_left = UiTheme.px(20.0)
+	_build_list.offset_right = UiTheme.px(350.0)
+	_build_list.offset_top = UiTheme.px(210.0)
+	_build_list.offset_bottom = UiTheme.px(510.0)
 	_build_list.add_theme_constant_override("separation", 1)
 	_build_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_list.visible = false
 	add_child(_build_list)
 	_build_rows.clear()
-	for id in BuildData.get_ids():
+	_build_ids = BuildData.get_ids()
+	_build_meta.clear()
+	for id in _build_ids:
+		var el: Dictionary = BuildData.get_element(id)
+		var hotkey: int = int(el.get("hotkey", 0))
+		var prefix: String = "%d. " % hotkey if hotkey > 0 else "   "
+		var cost: String = BuildData.cost_text(el)
+		var title: String = String(el.get("title", ""))
+		var body: String = "%s — %s" % [title, cost] if cost != "" else title
+		_build_meta.append({
+			"id": id,
+			"prefix": prefix,
+			"base": body,
+			"cost": el.get("cost", {}),
+		})
 		var row: Label = Label.new()
-		row.add_theme_font_size_override("font_size", 14)
+		row.add_theme_font_size_override("font_size", UiTheme.fs(14))
 		row.add_theme_constant_override("outline_size", 4)
 		row.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 		row.add_theme_color_override("font_color", Color(0.82, 0.82, 0.78))
@@ -104,24 +208,17 @@ func _update_build_ui() -> void:
 	if _build_label == null:
 		return
 	var player: Node = _player
-	if player == null or not is_instance_valid(player):
-		player = get_tree().get_first_node_in_group("player")
-	if player == null or not player.has_method("is_build_mode") or not bool(player.call("is_build_mode")):
-		_apply_build_label("", _build_last_color, false)
-		if _build_list != null:
-			_build_list.visible = false
+	var in_build: bool = false
+	if player != null and is_instance_valid(player) and player.has_method("is_build_mode"):
+		in_build = bool(player.call("is_build_mode"))
+	var manager: BuildManager = _build_manager
+	if not in_build or manager == null or not is_instance_valid(manager):
+		_hide_build_ui()
 		return
-	var manager: BuildManager = get_tree().get_first_node_in_group("build_manager") as BuildManager
-	if manager == null:
-		_apply_build_label("", _build_last_color, false)
-		if _build_list != null:
-			_build_list.visible = false
-		return
-	var element: Dictionary = BuildData.get_element(manager.active_id())
+	var active: StringName = manager.active_id()
+	var element: Dictionary = BuildData.get_element(active)
 	if element.is_empty():
-		_apply_build_label("", _build_last_color, false)
-		if _build_list != null:
-			_build_list.visible = false
+		_hide_build_ui()
 		return
 	var text: String = "Строительство: %s — %s\nЛКМ — повернуть · ПКМ — поставить · X — снести · колесо — элемент · 1–9 — выбор · Esc — выход" % [
 		String(element.get("title", "")), BuildData.cost_text(element)
@@ -135,14 +232,28 @@ func _update_build_ui() -> void:
 			text += "\n⛔ " + reason
 		color = Color(1.0, 0.55, 0.45) if bool(pal["dark_fix"]) else Color(0.72, 0.22, 0.16)
 	_apply_build_label(text, color, true)
-	_update_build_list(manager.active_id(), player, pal)
+	var list_hidden: bool = _build_list != null and not _build_list.visible
+	if list_hidden:
+		_build_list.visible = true
+		_layout_village_info()
+	if active != _build_ui_active or list_hidden:
+		_build_ui_active = active
+		_update_build_list(active, player, pal)
+
+
+func _hide_build_ui() -> void:
+	_apply_build_label("", _build_last_color, false)
+	if _build_ui_active != &"":
+		_build_ui_active = &""
+	if _build_list != null and _build_list.visible:
+		_build_list.visible = false
+		_layout_village_info()
 
 
 func _update_build_list(active: StringName, player: Node, pal: Dictionary) -> void:
 	if _build_list == null:
 		return
 	_build_list.visible = true
-	var ids: Array = BuildData.get_ids()
 	var inv: Variant = player.get("inventory") if player != null else null
 	var active_color: Color = Color(pal["font"])
 	var normal_color: Color = Color(0.82, 0.82, 0.78)
@@ -151,24 +262,20 @@ func _update_build_list(active: StringName, player: Node, pal: Dictionary) -> vo
 		var row: Label = _build_rows[i]
 		if row == null:
 			continue
-		if i >= ids.size():
-			row.text = ""
+		if i >= _build_meta.size():
+			if row.text != "":
+				row.text = ""
 			continue
-		var id: StringName = ids[i]
-		var el: Dictionary = BuildData.get_element(id)
-		if el.is_empty():
-			row.text = ""
-			continue
-		var hotkey: int = int(el.get("hotkey", 0))
-		var prefix: String = "%d. " % hotkey if hotkey > 0 else "   "
-		var cost: String = BuildData.cost_text(el)
-		var title: String = String(el.get("title", ""))
-		var body: String = "%s — %s" % [title, cost] if cost != "" else title
-		var is_active: bool = id == active
-		row.text = ("▶ " + prefix + body) if is_active else (prefix + body)
+		var meta: Dictionary = _build_meta[i]
+		var is_active: bool = StringName(meta["id"]) == active
+		var prefix: String = String(meta["prefix"])
+		var body: String = String(meta["base"])
+		var new_text: String = ("▶ " + prefix + body) if is_active else (prefix + body)
+		if row.text != new_text:
+			row.text = new_text
 		var lack: bool = false
 		if inv != null:
-			var cost_map: Dictionary = el.get("cost", {})
+			var cost_map: Dictionary = meta["cost"]
 			for item_id in cost_map.keys():
 				if not bool(inv.call("has_item", item_id, int(cost_map[item_id]))):
 					lack = true
@@ -196,12 +303,12 @@ func _build_siege_panel() -> void:
 	_siege_label = Label.new()
 	_siege_label.anchor_left = 0.5
 	_siege_label.anchor_right = 0.5
-	_siege_label.offset_left = -360.0
-	_siege_label.offset_right = 360.0
-	_siege_label.offset_top = 34.0
-	_siege_label.offset_bottom = 62.0
+	_siege_label.offset_left = -UiTheme.px(360.0)
+	_siege_label.offset_right = UiTheme.px(360.0)
+	_siege_label.offset_top = UiTheme.px(34.0)
+	_siege_label.offset_bottom = UiTheme.px(62.0)
 	_siege_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_siege_label.add_theme_font_size_override("font_size", 22)
+	_siege_label.add_theme_font_size_override("font_size", UiTheme.fs(22))
 	_siege_label.add_theme_constant_override("outline_size", 6)
 	_siege_label.add_theme_color_override("font_outline_color", Color(0.12, 0.02, 0.02))
 	_siege_label.add_theme_color_override("font_color", Color(1.0, 0.55, 0.35))
@@ -214,17 +321,21 @@ func _update_siege_ui() -> void:
 	if _siege_label == null:
 		return
 	if RaidManager == null or not RaidManager.is_siege_active():
-		_siege_label.visible = false
+		if _siege_label.visible:
+			_siege_label.visible = false
 		return
 	var burning: int = 0
-	var village: Node = get_tree().get_first_node_in_group("village")
+	var village: Node = _village_ref
 	if village != null and is_instance_valid(village) and village.has_method("get_burning_huts"):
 		burning = int(village.call("get_burning_huts"))
+	var text: String = "ОСАДА! Дикари идут жечь деревню — бей их!"
 	if burning > 0:
-		_siege_label.text = "ОСАДА! Горит хижин: %d — туши пожар (ПКМ по огню)!" % burning
-	else:
-		_siege_label.text = "ОСАДА! Дикари идут жечь деревню — бей их!"
-	_siege_label.visible = true
+		text = "ОСАДА! Горит хижин: %d — туши пожар (ПКМ по огню)!" % burning
+	if text != _siege_last_text:
+		_siege_last_text = text
+		_siege_label.text = text
+	if not _siege_label.visible:
+		_siege_label.visible = true
 
 
 ## Строка о деревне: название, сколько жителей и сколько лежит на складе.
@@ -235,16 +346,14 @@ func _build_village_panel() -> void:
 	_village_label.anchor_right = 1.0
 	_village_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_village_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_village_label.add_theme_font_size_override("font_size", 15)
+	_village_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_village_label.add_theme_constant_override("outline_size", 4)
 	_village_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 	_village_label.modulate = Color(0.9, 0.93, 0.88)
+	_village_label.clip_text = false
 	_village_label.text = ""
 	add_child(_village_label)
 	_layout_status_labels()
-	var vp: Viewport = get_viewport()
-	if vp != null and not vp.size_changed.is_connected(_layout_status_labels):
-		vp.size_changed.connect(_layout_status_labels)
 
 
 ## Ширина и высота статуса справа сверху пересчитываются при ресайзе окна:
@@ -252,35 +361,178 @@ func _build_village_panel() -> void:
 func _layout_status_labels() -> void:
 	if _village_label == null:
 		return
-	var vp: Viewport = get_viewport()
-	var vp_w: float = vp.get_visible_rect().size.x if vp != null else 1280.0
-	var w: float = clampf(vp_w * 0.45, 240.0, 560.0)
-	var top: float = 14.0
-	_village_label.offset_left = -20.0 - w
-	_village_label.offset_right = -20.0
+	var vp: Viewport = _viewport if _viewport != null and is_instance_valid(_viewport) else get_viewport()
+	var vp_sz: Vector2 = vp.get_visible_rect().size if vp != null else Vector2(1280.0, 720.0)
+	var pad_x: float = UiTheme.px(20.0)
+	var w: float = clampf(vp_sz.x * 0.45, UiTheme.px(240.0), UiTheme.px(560.0))
+	var top: float = UiTheme.px(14.0)
+	_village_label.offset_left = -pad_x - w
+	_village_label.offset_right = -pad_x
 	_village_label.offset_top = top
-	_village_label.offset_bottom = top + clampf(w / 4.0, 96.0, 140.0)
+	_village_label.offset_bottom = top + clampf(w / 4.0, UiTheme.px(96.0), UiTheme.px(140.0))
 	if _effects_label != null:
-		var et: float = _village_label.offset_bottom + 4.0
+		var et: float = _village_label.offset_bottom + UiTheme.px(4.0)
+		_effects_label.offset_left = -minf(UiTheme.px(520.0), vp_sz.x - pad_x * 2.0)
 		_effects_label.offset_top = et
-		_effects_label.offset_bottom = et + 24.0
+		_effects_label.offset_bottom = et + UiTheme.px(24.0)
+		_effects_label.anchor_top = 0.0
+		_effects_label.anchor_bottom = 0.0
 		if _fps_label != null:
-			var ft: float = _effects_label.offset_bottom + 4.0
+			var ft: float = _effects_label.offset_bottom + UiTheme.px(4.0)
+			_fps_label.offset_left = -minf(UiTheme.px(160.0), vp_sz.x - pad_x * 2.0)
 			_fps_label.offset_top = ft
-			_fps_label.offset_bottom = ft + 24.0
+			_fps_label.offset_bottom = ft + UiTheme.px(24.0)
+			_fps_label.anchor_top = 0.0
+			_fps_label.anchor_bottom = 0.0
+	if _event_log != null:
+		_layout_event_log()
 
+
+## Панель деревни: имя, население, склад, стража и движение — короткими строками.
+## Слева между списком стройки и полосками потребностей, текст переносится без обрезки.
+func _build_village_info_panel() -> void:
+	_village_info_label = Label.new()
+	_village_info_label.anchor_left = 0.0
+	_village_info_label.anchor_right = 0.0
+	_village_info_label.anchor_top = 0.0
+	_village_info_label.anchor_bottom = 0.0
+	_village_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_village_info_label.clip_text = false
+	_village_info_label.add_theme_font_size_override("font_size", UiTheme.fs(16))
+	_village_info_label.add_theme_constant_override("outline_size", 4)
+	_village_info_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
+	_village_info_label.add_theme_color_override("font_color", Color(0.94, 0.92, 0.82))
+	_village_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_village_info_label.text = ""
+	_village_info_label.visible = false
+	add_child(_village_info_label)
+	_layout_village_info()
+
+
+## Левый столбец: под подсказкой задания. В режиме стройки список стройки занимает
+## px(210..510) — панель уходит под него, но не заходит на полоски потребностей.
+func _layout_village_info() -> void:
+	if _village_info_label == null:
+		return
+	var vp: Viewport = _viewport if _viewport != null and is_instance_valid(_viewport) else get_viewport()
+	var vp_sz: Vector2 = vp.get_visible_rect().size if vp != null else Vector2(1280.0, 720.0)
+	var margin: float = UiTheme.px(24.0)
+	var base_size: Vector2 = Vector2(UiTheme.px(400.0), UiTheme.px(140.0))
+	var fit: Vector2 = UiTheme.fit_rect(vp_sz, base_size, margin)
+	var left: float = UiTheme.px(20.0)
+	var top: float = UiTheme.px(210.0)
+	if _quest_label != null:
+		top = maxf(top, _quest_label.offset_bottom + UiTheme.px(8.0))
+	if _build_list != null and _build_list.visible:
+		var list_bottom: float = maxf(_build_list.offset_bottom, _build_list.position.y + _build_list.size.y)
+		top = maxf(top, list_bottom + UiTheme.px(6.0))
+	if _needs_box != null:
+		var limit: float = _needs_box.position.y - UiTheme.px(6.0)
+		fit.y = minf(fit.y, maxf(limit - top, UiTheme.px(40.0)))
+	_village_info_label.offset_left = left
+	_village_info_label.offset_right = left + fit.x
+	_village_info_label.offset_top = top
+	_village_info_label.offset_bottom = top + fit.y
+
+
+## Имя/ID, население/потолок, склад, стража и последнее движение деревни.
+## Скрыта, если рядом нет деревни или игрок вне её радиуса.
+func _update_village_info_ui() -> void:
+	if _village_info_label == null:
+		return
+	var village: Node = _village_ref
+	if village != null and not is_instance_valid(village):
+		_village_ref = null
+		village = null
+	if village == null:
+		_apply_village_info("", false)
+		return
+	var center: Vector3 = Vector3.ZERO
+	if village is Node3D:
+		center = (village as Node3D).global_position
+	if village.has_method("get_center"):
+		center = village.call("get_center")
+	var radius: float = 40.0
+	if village.has_method("get_radius"):
+		radius = maxf(float(village.call("get_radius")), 1.0)
+	var player: Node = _player
+	if player is Node3D:
+		var d: float = (player as Node3D).global_position.distance_to(center)
+		if d > radius * 1.6:
+			_apply_village_info("", false)
+			return
+	var title: String = "Деревня"
+	if village.has_method("get_village_name"):
+		title = String(village.call("get_village_name"))
+	var vid: String = ""
+	if village.has_method("get_village_id"):
+		vid = String(village.call("get_village_id"))
+	elif village.get("village_id") != null:
+		vid = String(village.get("village_id"))
+	var head: String = title if vid == "" else "%s  ·  ID: %s" % [title, vid]
+
+	var residents: int = _npc_residents
+	var guards: int = _npc_guards
+	var cap: int = 0
+	if village.has_method("get_total_beds"):
+		cap = int(village.call("get_total_beds"))
+	if cap <= 0:
+		cap = maxi(residents, 1)
+	var pop_line: String = "Население: %d/%d  ·  стража: %d" % [residents, cap, guards]
+
+	var stored: int = 0
+	if village.has_method("get_storage_total"):
+		stored = int(village.call("get_storage_total"))
+	var storage_cap: int = 0
+	if village.has_method("get_depot"):
+		var depot: Variant = village.call("get_depot")
+		if depot != null and is_instance_valid(depot) and depot.has_method("get_storage"):
+			var inv: Variant = depot.call("get_storage")
+			if inv != null and is_instance_valid(inv) and inv.has_method("get_capacity"):
+				storage_cap = int(inv.call("get_capacity"))
+	var store_line: String = ("Склад: %d/%d" % [stored, storage_cap]) if storage_cap > 0 else ("Склад: %d" % stored)
+
+	var move_line: String = "Движение: тихо"
+	if _village_growth_summary != "":
+		move_line = "Движение: %s" % _village_growth_summary
+	elif _village_growth_time != "":
+		move_line = "Движение: выросла, %s" % _village_growth_time
+	var lines: Array[String] = [head, pop_line, store_line, move_line]
+	_apply_village_info("\n".join(lines), true)
+
+
+func _apply_village_info(text: String, shown: bool) -> void:
+	if _village_info_label == null:
+		return
+	if _village_info_label.visible != shown:
+		_village_info_label.visible = shown
+	if shown and text != "" and text != _village_info_last_text:
+		_village_info_last_text = text
+		_village_info_label.text = text
+
+
+func _on_village_grew_record(_epoch_id: String, summary: String) -> void:
+	var s: String = summary.strip_edges()
+	_village_growth_summary = s if s != "" else "деревня выросла"
+	_village_growth_time = WorldClock.get_full_text() if WorldClock != null else ""
+	_layout_village_info()
+
+
+func _on_player_respawned() -> void:
+	_find_player()
+	_refresh_caches(true)
 
 ## Строка активных эффектов еды и лекарств: под счётчиком FPS, справа.
 func _build_effects_label() -> void:
 	_effects_label = Label.new()
 	_effects_label.anchor_left = 1.0
 	_effects_label.anchor_right = 1.0
-	_effects_label.offset_left = -520.0
-	_effects_label.offset_right = -20.0
-	_effects_label.offset_top = 114.0
-	_effects_label.offset_bottom = 138.0
+	_effects_label.offset_left = -UiTheme.px(520.0)
+	_effects_label.offset_right = -UiTheme.px(20.0)
+	_effects_label.offset_top = UiTheme.px(114.0)
+	_effects_label.offset_bottom = UiTheme.px(138.0)
 	_effects_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_effects_label.add_theme_font_size_override("font_size", 14)
+	_effects_label.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	_effects_label.add_theme_constant_override("outline_size", 4)
 	_effects_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 	_effects_label.modulate = Color(0.9, 0.93, 0.88)
@@ -293,12 +545,12 @@ func _build_fps_label() -> void:
 	_fps_label = Label.new()
 	_fps_label.anchor_left = 1.0
 	_fps_label.anchor_right = 1.0
-	_fps_label.offset_left = -160.0
-	_fps_label.offset_right = -20.0
-	_fps_label.offset_top = 142.0
-	_fps_label.offset_bottom = 166.0
+	_fps_label.offset_left = -UiTheme.px(160.0)
+	_fps_label.offset_right = -UiTheme.px(20.0)
+	_fps_label.offset_top = UiTheme.px(142.0)
+	_fps_label.offset_bottom = UiTheme.px(166.0)
 	_fps_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_fps_label.add_theme_font_size_override("font_size", 14)
+	_fps_label.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	_fps_label.add_theme_constant_override("outline_size", 4)
 	_fps_label.add_theme_color_override("font_outline_color", Color(0.9, 0.93, 0.88))
 	_fps_label.add_theme_color_override("font_color", Color(0.0, 0.0, 0.0))
@@ -310,7 +562,10 @@ func _build_fps_label() -> void:
 func _update_fps_ui() -> void:
 	if _fps_label == null:
 		return
-	_fps_label.text = "FPS: %d" % Engine.get_frames_per_second()
+	var text: String = "FPS: %d" % Engine.get_frames_per_second()
+	if text != _fps_last_text:
+		_fps_last_text = text
+		_fps_label.text = text
 
 
 ## Подсказка по текущему заданию: что делать прямо сейчас. Слева, под полосками.
@@ -319,24 +574,65 @@ func _build_quest_panel() -> void:
 	_quest_label.anchor_left = 0.0
 	_quest_label.anchor_right = 0.0
 	_quest_label.anchor_top = 0.0
-	_quest_label.offset_left = 20.0
-	_quest_label.offset_right = 420.0
-	_quest_label.offset_top = 60.0
-	_quest_label.offset_bottom = 200.0
+	_quest_label.anchor_bottom = 0.0
+	_quest_label.offset_left = UiTheme.px(20.0)
+	_quest_label.offset_right = UiTheme.px(420.0)
+	_quest_label.offset_top = UiTheme.px(60.0)
+	_quest_label.offset_bottom = UiTheme.px(200.0)
 	_quest_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_quest_label.add_theme_font_size_override("font_size", 15)
+	_quest_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_quest_label.add_theme_constant_override("outline_size", 5)
 	_quest_label.add_theme_color_override("font_outline_color", Color(0.06, 0.07, 0.08))
 	_quest_label.modulate = Color(1.0, 0.94, 0.72)
 	_quest_label.text = ""
 	add_child(_quest_label)
+	_layout_quest_label()
+
+
+func _layout_quest_label() -> void:
+	if _quest_label == null:
+		return
+	var vp: Viewport = _viewport if _viewport != null and is_instance_valid(_viewport) else get_viewport()
+	var vp_sz: Vector2 = vp.get_visible_rect().size if vp != null else Vector2(1280.0, 720.0)
+	var margin: float = UiTheme.px(24.0)
+	var size: Vector2 = UiTheme.fit_rect(vp_sz, Vector2(UiTheme.px(400.0), UiTheme.px(140.0)), margin)
+	var left: float = UiTheme.px(20.0)
+	var top: float = UiTheme.px(60.0)
+	_quest_label.offset_left = left
+	_quest_label.offset_right = left + size.x
+	_quest_label.offset_top = top
+	_quest_label.offset_bottom = top + size.y
+
+
+## Лог событий: 5 последних строк справа, под статусом/эффектами/FPS.
+func _build_event_log() -> void:
+	_event_log = EventLogScript.new()
+	_event_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_event_log)
+	_layout_event_log()
+
+
+func _layout_event_log() -> void:
+	if _event_log == null:
+		return
+	var vp: Viewport = _viewport if _viewport != null and is_instance_valid(_viewport) else get_viewport()
+	var vp_sz: Vector2 = vp.get_visible_rect().size if vp != null else Vector2(1280.0, 720.0)
+	var top: float = UiTheme.px(14.0)
+	if _fps_label != null:
+		top = _fps_label.offset_bottom + UiTheme.px(10.0)
+	elif _village_label != null:
+		top = _village_label.offset_bottom + UiTheme.px(10.0)
+	_event_log.call("place_view", vp_sz, top)
 
 
 func _update_quest_ui() -> void:
 	if _quest_label == null or QuestManager == null:
 		return
 	var lines: Array[String] = QuestManager.get_tracker_lines(4)
-	_quest_label.text = "\n".join(lines)
+	var text: String = "\n".join(lines)
+	if text != _quest_last_text:
+		_quest_last_text = text
+		_quest_label.text = text
 
 
 func _update_village_ui() -> void:
@@ -344,71 +640,76 @@ func _update_village_ui() -> void:
 		return
 	# Новое начало: пока колония не основана — вместо строки деревни показываем шаг колонии.
 	if ColonyManager != null and not ColonyManager.is_colony_founded():
-		_village_label.text = "%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()]
+		_set_village_text("%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()])
 		return
-	var village: Node = get_tree().get_first_node_in_group("village")
+	var village: Node = _village_ref
 	# Деревня может существовать только в колонии: пока её нет — показываем статус колонии.
 	if village == null or not is_instance_valid(village):
 		if ColonyManager != null:
-			_village_label.text = "%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()]
+			_set_village_text("%s  ·  %s" % [ColonyManager.get_stage_title(), ColonyManager.get_status_text()])
 		else:
-			_village_label.text = ""
+			_set_village_text("")
 		return
 	var title: String = "Деревня"
 	if ColonyManager != null and ColonyManager.get_stage() >= ColonyManager.Stage.COLONY and ColonyManager.get_stage() < ColonyManager.Stage.VILLAGE:
 		title = "Колония"
 	if village.has_method("get_village_name"):
 		title = String(village.call("get_village_name"))
-	var villagers: int = 0
-	for node in get_tree().get_nodes_in_group("npc"):
-		if node is Node3D and node.get("faction") == "tribe":
-			villagers += 1
+	var villagers: int = _npc_villagers
 	var stored: int = 0
 	if village.has_method("get_storage_total"):
 		stored = int(village.call("get_storage_total"))
-	_village_label.text = "%s  ·  жителей племени: %d  ·  на складе: %d" % [title, villagers, stored]
+	var text: String = "%s  ·  жителей племени: %d  ·  на складе: %d" % [title, villagers, stored]
 	if village.has_method("get_burning_huts"):
 		var burning: int = int(village.call("get_burning_huts"))
 		if burning > 0:
-			_village_label.text += "  ·  ПОДЖОГ: %d" % burning
+			text += "  ·  ПОДЖОГ: %d" % burning
 	if WorldClock != null:
-		_village_label.text += "  ·  %s" % WorldClock.get_full_text()
+		text += "  ·  %s" % WorldClock.get_full_text()
 	if Weather != null:
-		_village_label.text += "  ·  %s" % Weather.get_text()
+		text += "  ·  %s" % Weather.get_text()
+	_set_village_text(text)
+
+
+func _set_village_text(text: String) -> void:
+	if text == _village_last_text:
+		return
+	_village_last_text = text
+	_village_label.text = text
 
 
 func _update_effects_ui() -> void:
 	if _effects_label == null:
 		return
+	var text: String = ""
 	var fx: Node = null
 	if _player != null and is_instance_valid(_player):
 		var v: Variant = _player.get("effects")
 		if v is Node:
 			fx = v as Node
-	if fx == null or not is_instance_valid(fx):
-		_effects_label.text = ""
-		return
-	var ids: Array = fx.call("get_active_ids") if fx.has_method("get_active_ids") else []
-	if ids.is_empty():
-		_effects_label.text = ""
-		return
-	var parts: Array[String] = []
-	for id in ids:
-		var key: StringName = StringName(str(id))
-		var title: String = str(ItemDB.get_item_name(key)) if ItemDB != null else str(id)
-		if title == "":
-			title = str(id)
-		var remaining: int = int(ceil(float(fx.call("get_remaining", key))))
-		parts.append("%s %dс" % [title, remaining])
-	_effects_label.text = "Эффекты: " + ", ".join(parts)
+	if fx != null and is_instance_valid(fx):
+		var ids: Array = fx.call("get_active_ids") if fx.has_method("get_active_ids") else []
+		if not ids.is_empty():
+			var parts: Array[String] = []
+			for id in ids:
+				var key: StringName = StringName(str(id))
+				var title: String = str(ItemDB.get_item_name(key)) if ItemDB != null else str(id)
+				if title == "":
+					title = str(id)
+				var remaining: int = int(ceil(float(fx.call("get_remaining", key))))
+				parts.append("%s %dс" % [title, remaining])
+			text = "Эффекты: " + ", ".join(parts)
+	if text != _effects_last_text:
+		_effects_last_text = text
+		_effects_label.text = text
 
 
 func _build_message_label() -> void:
 	_message_label = Label.new()
-	_message_label.position = Vector2(340, 80)
-	_message_label.size = Vector2(600, 50)
+	_message_label.position = Vector2(UiTheme.px(340.0), UiTheme.px(80.0))
+	_message_label.size = Vector2(UiTheme.px(600.0), UiTheme.px(50.0))
 	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_message_label.add_theme_font_size_override("font_size", 26)
+	_message_label.add_theme_font_size_override("font_size", UiTheme.fs(26))
 	_message_label.add_theme_constant_override("outline_size", 6)
 	_message_label.add_theme_color_override("font_outline_color", Color(0.08, 0.08, 0.08))
 	_message_label.visible = false
@@ -417,42 +718,51 @@ func _build_message_label() -> void:
 
 func _build_needs_panel() -> void:
 	_needs_box = VBoxContainer.new()
-	_needs_box.position = Vector2(12, 548)
-	_needs_box.size = Vector2(280, 176)
-	_needs_box.add_theme_constant_override("separation", 3)
+	_needs_box.position = Vector2(UiTheme.px(12.0), UiTheme.px(548.0))
+	_needs_box.size = Vector2(UiTheme.px(280.0), UiTheme.px(176.0))
+	_needs_box.add_theme_constant_override("separation", int(UiTheme.px(3.0)))
 	# Кремовая подложка из набора Cozy Pixel UI: светлый текст «Здоровье 43» на ней читается.
 	var bg: Panel = Panel.new()
 	bg.show_behind_parent = true
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.add_theme_stylebox_override("panel", UiTheme.style("Panel_Inset", 16))
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg.offset_left = -10.0
-	bg.offset_top = -8.0
-	bg.offset_right = 10.0
-	bg.offset_bottom = 8.0
+	bg.offset_left = -UiTheme.px(10.0)
+	bg.offset_top = -UiTheme.px(8.0)
+	bg.offset_right = UiTheme.px(10.0)
+	bg.offset_bottom = UiTheme.px(8.0)
 	_needs_bg = bg
 	_needs_box.add_child(bg)
 	add_child(_needs_box)
-
 	_add_need_row(&"health", "Здоровье", Color("#D9534F"))
 	_add_need_row(&"hunger", "Голод", Color("#D9A441"))
-	_add_need_row(&"warmth", "Тепло", Color("#E0783C"))
+	_layout_needs_panel()
+
+
+func _layout_needs_panel() -> void:
+	if _needs_box == null:
+		return
+	var vp: Viewport = get_viewport()
+	var vp_sz: Vector2 = vp.get_visible_rect().size if vp != null else Vector2(1280.0, 720.0)
+	var box_size: Vector2 = Vector2(UiTheme.px(280.0), UiTheme.px(176.0))
+	_needs_box.size = UiTheme.fit_rect(vp_sz, box_size, UiTheme.px(24.0))
+	_needs_box.position = Vector2(UiTheme.px(12.0), vp_sz.y - _needs_box.size.y - UiTheme.px(4.0))
 
 
 func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	var row: HBoxContainer = HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", int(UiTheme.px(8.0)))
 	_needs_box.add_child(row)
 
 	var label: Label = Label.new()
-	label.custom_minimum_size = Vector2(122, 22)
-	label.add_theme_font_size_override("font_size", 15)
+	label.custom_minimum_size = Vector2(UiTheme.px(122.0), UiTheme.px(22.0))
+	label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	label.add_theme_color_override("font_color", _need_label_color(UiTheme.palette()))
 	label.text = "%s 100" % title
 	row.add_child(label)
 
 	var bar: ProgressBar = ProgressBar.new()
-	bar.custom_minimum_size = Vector2(126, 16)
+	bar.custom_minimum_size = Vector2(UiTheme.px(126.0), UiTheme.px(16.0))
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.min_value = 0.0
 	bar.max_value = 100.0
@@ -463,8 +773,8 @@ func _add_need_row(key: StringName, title: String, color: Color) -> void:
 	bar.add_theme_stylebox_override("background", UiTheme.style("Bar_Health_0", 8))
 	var fill: StyleBoxFlat = StyleBoxFlat.new()
 	fill.bg_color = color
-	fill.set_corner_radius_all(4)
-	fill.set_content_margin_all(-3.0)
+	fill.set_corner_radius_all(int(UiTheme.px(4.0)))
+	fill.set_content_margin_all(-UiTheme.px(3.0))
 	bar.add_theme_stylebox_override("fill", fill)
 
 	row.add_child(bar)
@@ -488,6 +798,7 @@ func apply_theme() -> void:
 			label.add_theme_color_override("font_color", _need_label_color(pal))
 	var night: bool = bool(pal["dark_fix"])
 	_tint_hud_label(_village_label, pal, night)
+	_tint_hud_label(_village_info_label, pal, night)
 	_tint_hud_label(_effects_label, pal, night)
 	_tint_hud_label(_quest_label, pal, night)
 	_tint_hud_label(_siege_label, pal, night)
@@ -496,6 +807,8 @@ func apply_theme() -> void:
 	_build_last_text = ""
 	_build_last_color = Color(0, 0, 0, 0)
 	_tint_hud_label(_build_label, pal, night)
+	if _event_log != null and _event_log.has_method("apply_theme"):
+		_event_log.call("apply_theme")
 
 
 func _need_label_color(pal: Dictionary) -> Color:
@@ -535,15 +848,72 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
 	_ui_refresh_timer -= delta
+	if _npc_cache_timer > 0.0:
+		_npc_cache_timer -= delta
 	if _ui_refresh_timer <= 0.0:
-		_ui_refresh_timer = 0.2
-		_update_needs_ui()
-		_update_build_ui()
-		_update_village_ui()
-		_update_effects_ui()
-		_update_quest_ui()
-		_update_siege_ui()
-		_update_fps_ui()
+		_ui_refresh_timer = TICK_SEC
+		_tick()
+
+
+func _tick() -> void:
+	_refresh_caches(false)
+	_update_needs_ui()
+	_update_build_ui()
+	_update_village_ui()
+	_update_village_info_ui()
+	_update_effects_ui()
+	_update_quest_ui()
+	_update_siege_ui()
+	_update_fps_ui()
+
+
+func _refresh_caches(force: bool) -> void:
+	if get_tree() == null:
+		return
+	var frame: int = Engine.get_process_frames()
+	if not force and frame == _last_scan_frame:
+		return
+	_last_scan_frame = frame
+	var player: Node = _player
+	if player == null or not is_instance_valid(player):
+		_player = get_tree().get_first_node_in_group("player") as Actor
+	var village: Node = _village_ref
+	if village == null or not is_instance_valid(village):
+		_village_ref = get_tree().get_first_node_in_group("village")
+	var manager: BuildManager = _build_manager
+	if manager == null or not is_instance_valid(manager):
+		_build_manager = get_tree().get_first_node_in_group("build_manager") as BuildManager
+	if not force and not _npc_cache_dirty and _npc_cache_timer > 0.0:
+		return
+	_npc_cache_timer = NPC_CACHE_TTL
+	_npc_cache_dirty = false
+	var residents: int = 0
+	var villagers: int = 0
+	var guards: int = 0
+	var npcs: Array[Node] = get_tree().get_nodes_in_group("npc")
+	for node in npcs:
+		if node == null or not is_instance_valid(node):
+			continue
+		if not (node is Npc):
+			continue
+		var npc: Npc = node as Npc
+		if npc.faction == "tribe":
+			residents += 1
+			if npc is Node3D:
+				villagers += 1
+			if npc.role == "guard" or npc.job == "guard":
+				guards += 1
+	_npc_residents = residents
+	_npc_villagers = villagers
+	_npc_guards = guards
+
+
+func _on_npc_died_cache(_npc: Node, _killer: Node) -> void:
+	_npc_cache_dirty = true
+
+
+func _on_game_loaded_cache(_slot: int) -> void:
+	_npc_cache_dirty = true
 
 
 func _update_needs_ui() -> void:
@@ -552,7 +922,6 @@ func _update_needs_ui() -> void:
 	var n: NeedsComponent = _player.needs
 	_set_need(&"health", n.health, n.max_health)
 	_set_need(&"hunger", n.hunger, n.max_hunger)
-	_set_need(&"warmth", n.warmth, n.max_warmth)
 
 
 func _set_need(key: StringName, value: float, maximum: float) -> void:
@@ -562,10 +931,14 @@ func _set_need(key: StringName, value: float, maximum: float) -> void:
 		return
 	bar.max_value = maximum
 	bar.value = value
-	label.text = "%s %d" % [String(_need_titles.get(key, "")), int(round(value))]
+	var text: String = "%s %d" % [String(_need_titles.get(key, "")), int(round(value))]
+	if label.text != text:
+		label.text = text
 
 
 func _find_player() -> void:
+	if get_tree() == null:
+		return
 	_player = get_tree().get_first_node_in_group("player") as Actor
 
 
@@ -605,7 +978,3 @@ func _on_tool_broken(item_id: StringName) -> void:
 
 func _on_skill_level_changed(skill_id: StringName, level: int) -> void:
 	_show_message("Навык повышен: %s — уровень %d" % [SkillDB.get_skill_name(skill_id), level], Color(0.8, 1.0, 0.75))
-
-
-func _on_epoch_changed(_epoch_id: String, _epoch_index: int, epoch_name: String) -> void:
-	_show_message("Новая эпоха: %s" % epoch_name, Color(1.0, 0.88, 0.5))

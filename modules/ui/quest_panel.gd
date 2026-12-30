@@ -83,7 +83,7 @@ func _build_ui() -> void:
 	_root.add_child(center)
 
 	_panel = PanelContainer.new()
-	_panel.custom_minimum_size = Vector2(1100, 620)
+	_panel.custom_minimum_size = Vector2(UiTheme.px(1100), UiTheme.px(620))
 	center.add_child(_panel)
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -102,13 +102,13 @@ func _build_ui() -> void:
 
 	var title: Label = Label.new()
 	title.text = "Журнал заданий"
-	title.add_theme_font_size_override("font_size", 27)
+	title.add_theme_font_size_override("font_size", UiTheme.fs(27))
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
 
 	var close_btn: Button = Button.new()
 	close_btn.text = "Закрыть (J)"
-	close_btn.custom_minimum_size = Vector2(150, 38)
+	close_btn.custom_minimum_size = Vector2(UiTheme.px(150), UiTheme.px(38))
 	close_btn.focus_mode = Control.FOCUS_NONE
 	close_btn.pressed.connect(close_panel)
 	header.add_child(close_btn)
@@ -122,7 +122,7 @@ func _build_ui() -> void:
 	var hint: Label = Label.new()
 	hint.text = "Задания берут и сдают в диалоге с жителем (ПКМ по нему). Зелёный значок над жителем — есть что сдать, жёлтый — есть новое задание."
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.add_theme_font_size_override("font_size", 14)
+	hint.add_theme_font_size_override("font_size", UiTheme.fs(14))
 	hint.modulate = Color(0.42, 0.34, 0.26)
 	vbox.add_child(hint)
 
@@ -133,7 +133,7 @@ func _build_ui() -> void:
 
 	# --- Левая колонка: список ---
 	_left_scroll = ScrollContainer.new()
-	_left_scroll.custom_minimum_size = Vector2(360, 430)
+	_left_scroll.custom_minimum_size = Vector2(UiTheme.px(360), UiTheme.px(430))
 	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	columns.add_child(_left_scroll)
@@ -156,24 +156,24 @@ func _build_ui() -> void:
 	right_scroll.add_child(right)
 
 	_detail_title = Label.new()
-	_detail_title.add_theme_font_size_override("font_size", 25)
+	_detail_title.add_theme_font_size_override("font_size", UiTheme.fs(25))
 	_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	right.add_child(_detail_title)
 
 	_detail_giver = Label.new()
-	_detail_giver.add_theme_font_size_override("font_size", 15)
+	_detail_giver.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_detail_giver.modulate = Color(0.50, 0.32, 0.06)
 	right.add_child(_detail_giver)
 
 	_detail_desc = Label.new()
 	_detail_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_desc.add_theme_font_size_override("font_size", 15)
+	_detail_desc.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_detail_desc.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_detail_desc)
 
 	var obj_title: Label = Label.new()
 	obj_title.text = "Что сделать:"
-	obj_title.add_theme_font_size_override("font_size", 17)
+	obj_title.add_theme_font_size_override("font_size", UiTheme.fs(17))
 	right.add_child(obj_title)
 
 	_detail_objectives = VBoxContainer.new()
@@ -182,24 +182,24 @@ func _build_ui() -> void:
 
 	_empty_label = Label.new()
 	_empty_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_empty_label.add_theme_font_size_override("font_size", 15)
+	_empty_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_empty_label.modulate = Color(0.42, 0.34, 0.26)
 	right.add_child(_empty_label)
 
 	_detail_rewards = Label.new()
 	_detail_rewards.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_rewards.add_theme_font_size_override("font_size", 15)
+	_detail_rewards.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	_detail_rewards.modulate = Color(0.16, 0.45, 0.18)
 	right.add_child(_detail_rewards)
 
 	_detail_status = Label.new()
 	_detail_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_detail_status.add_theme_font_size_override("font_size", 16)
+	_detail_status.add_theme_font_size_override("font_size", UiTheme.fs(16))
 	right.add_child(_detail_status)
 
 	_take_btn = Button.new()
 	_take_btn.text = "Взять задание"
-	_take_btn.custom_minimum_size = Vector2(200, 42)
+	_take_btn.custom_minimum_size = Vector2(UiTheme.px(200), UiTheme.px(42))
 	_take_btn.focus_mode = Control.FOCUS_NONE
 	_take_btn.pressed.connect(_on_take_pressed)
 	right.add_child(_take_btn)
@@ -214,15 +214,15 @@ func _apply_viewport_fit() -> void:
 	if _panel == null:
 		return
 	var vp: Vector2 = get_viewport().get_visible_rect().size
-	_panel.custom_minimum_size = Vector2(maxf(minf(1100.0, vp.x - 48.0), 240.0), maxf(minf(620.0, vp.y - 48.0), 240.0))
+	_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(1100), UiTheme.px(620)))
 	if _left_scroll != null:
-		_left_scroll.custom_minimum_size = Vector2(minf(360.0, vp.x * 0.30), minf(430.0, vp.y * 0.52))
+		_left_scroll.custom_minimum_size = Vector2(minf(UiTheme.px(360), vp.x * 0.30), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(430)))
 
 
 func _add_filter_button(text: String, index: int) -> void:
 	var btn: Button = Button.new()
 	btn.text = text
-	btn.custom_minimum_size = Vector2(160, 34)
+	btn.custom_minimum_size = Vector2(UiTheme.px(160), UiTheme.px(34))
 	btn.focus_mode = Control.FOCUS_NONE
 	btn.pressed.connect(_set_filter.bind(index))
 	_filter_bar.add_child(btn)
@@ -257,7 +257,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Не открываться поверх других окон.
 func _can_open() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel"]:
+	for group in ["inventory_panel", "storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel", "map_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return false
@@ -276,6 +276,7 @@ func _set_open(value: bool) -> void:
 		else:
 			rig.release_ui(self)
 	if _open:
+		_apply_viewport_fit()
 		if _player == null:
 			_find_player()
 		_repick_selection()
@@ -283,7 +284,7 @@ func _set_open(value: bool) -> void:
 
 
 func _open_other_panel() -> bool:
-	for group in ["storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel"]:
+	for group in ["inventory_panel", "storage_panel", "crafting_menu", "skills_panel", "dialog_panel", "trade_panel", "pause_menu", "help_panel", "map_panel"]:
 		for node in get_tree().get_nodes_in_group(group):
 			if node is CanvasLayer and (node as CanvasLayer).visible:
 				return true
@@ -337,7 +338,7 @@ func _rebuild() -> void:
 			Filter.DONE:
 				empty.text = "Пока ничего не сдано."
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		empty.add_theme_font_size_override("font_size", 15)
+		empty.add_theme_font_size_override("font_size", UiTheme.fs(15))
 		empty.modulate = Color(0.42, 0.34, 0.26)
 		_list_box.add_child(empty)
 		_selected = ""
@@ -355,9 +356,9 @@ func _build_list_row(quest_id: String) -> Button:
 	var q: Dictionary = QuestManager.get_quest(quest_id)
 	var btn: Button = Button.new()
 	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(340, 48)
+	btn.custom_minimum_size = Vector2(UiTheme.px(340), UiTheme.px(48))
 	btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	btn.add_theme_font_size_override("font_size", 15)
+	btn.add_theme_font_size_override("font_size", UiTheme.fs(15))
 
 	var mark: String = ""
 	var suffix: String = ""
@@ -423,7 +424,7 @@ func _refresh_details() -> void:
 		var prefix: String = "✓ " if done else "• "
 		row.text = "%s%s   (%d/%d)" % [prefix, String(line.get("text", "")), current, need]
 		row.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		row.add_theme_font_size_override("font_size", 16)
+		row.add_theme_font_size_override("font_size", UiTheme.fs(16))
 		row.modulate = Color(0.16, 0.45, 0.18) if done else Color(0.95, 0.95, 0.92)
 		_detail_objectives.add_child(row)
 

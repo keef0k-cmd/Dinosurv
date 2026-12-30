@@ -5,6 +5,10 @@ const MIN_DEPTH: float = 0.6
 const MAX_DEPTH: float = 1.8
 const SHORE_HEIGHT: float = 0.0
 const SEED_STREAM: int = 31
+const SHORE_DIRS: Array[Vector2] = [
+	Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0),
+	Vector2(1.0, 1.0), Vector2(1.0, -1.0), Vector2(-1.0, 1.0), Vector2(-1.0, -1.0),
+]
 
 var _terrain: Node = null
 var _spots: Dictionary = {}
@@ -16,6 +20,8 @@ func _enter_tree() -> void:
 
 
 func _bind_terrain() -> void:
+	if _terrain != null and not is_instance_valid(_terrain):
+		_terrain = null
 	var t: Node = get_tree().get_first_node_in_group("terrain")
 	if t == null or t == _terrain:
 		return
@@ -28,7 +34,7 @@ func _bind_terrain() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _terrain == null:
+	if _terrain == null or not is_instance_valid(_terrain):
 		_bind_terrain()
 		if _terrain == null:
 			return
@@ -45,7 +51,7 @@ func _process(_delta: float) -> void:
 
 
 func _on_chunk_loaded(coord: Vector2i) -> void:
-	if _spots.has(coord) or _terrain == null:
+	if _spots.has(coord) or _terrain == null or not is_instance_valid(_terrain):
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([coord.x, coord.y, Terrain.world_seed, SEED_STREAM])
@@ -61,12 +67,8 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 			if h < -MAX_DEPTH or h > -MIN_DEPTH:
 				continue
 			var shore: bool = false
-			var dirs: Array = [
-				Vector2(1.0, 0.0), Vector2(-1.0, 0.0), Vector2(0.0, 1.0), Vector2(0.0, -1.0),
-				Vector2(1.0, 1.0), Vector2(1.0, -1.0), Vector2(-1.0, 1.0), Vector2(-1.0, -1.0),
-			]
 			for dist in [step, step * 2.0]:
-				for dir in dirs:
+				for dir in SHORE_DIRS:
 					if Terrain.height_at(x + dir.x * dist, z + dir.y * dist) > SHORE_HEIGHT:
 						shore = true
 						break

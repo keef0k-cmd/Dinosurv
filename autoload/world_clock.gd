@@ -316,7 +316,11 @@ func get_time_text() -> String:
 
 ## «День 3 · 21:40 · ночь» — для HUD.
 func get_full_text() -> String:
-	var phase: String = "ночь" if is_night() else ("рассвет" if is_dawn_or_dusk() else "день")
+	var phase: String = "день"
+	if is_night():
+		phase = "ночь"
+	elif is_dawn_or_dusk():
+		phase = "рассвет"
 	return "День %d · %s · %s" % [_day, get_time_text(), phase]
 
 
@@ -333,7 +337,8 @@ func sleep_until_morning() -> int:
 		guard += 1
 		if guard > 48:
 			break
-	_apply_lighting()
+	if hours == 0:
+		_apply_lighting()
 	Events.notice.emit("Вы проснулись. %s" % get_full_text())
 	return hours
 

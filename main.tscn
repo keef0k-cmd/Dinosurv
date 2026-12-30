@@ -29,6 +29,7 @@
 [ext_resource type="Script" path="res://modules/world/underwater_population.gd" id="35_underwater"]
 [ext_resource type="Script" path="res://modules/world/ground_decor.gd" id="36_decor"]
 [ext_resource type="Script" path="res://modules/world/fishing_manager.gd" id="37_fishing"]
+[ext_resource type="PackedScene" path="res://modules/ui/world_map.tscn" id="38_world_map"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
@@ -96,6 +97,8 @@ light_energy = 1.25
 shadow_enabled = true
 shadow_normal_bias = 10.0
 directional_shadow_max_distance = 420.0
+directional_shadow_blend_splits = true
+directional_shadow_fade_start = 0.8
 light_volumetric_fog_energy = 1.0
 
 [node name="World" type="Node3D" parent="." unique_id=1566668124]
@@ -345,6 +348,8 @@ script = ExtResource("21_build")
 [node name="PauseMenu" parent="." instance=ExtResource("19_pause")]
 
 [node name="HelpPanel" parent="." instance=ExtResource("32_help")]
+
+[node name="WorldMap" parent="." instance=ExtResource("38_world_map")]
 
 [node name="MainMenu" type="CanvasLayer" parent="."]
 script = ExtResource("30_main_menu")

@@ -144,6 +144,14 @@ func get_raiders_alive() -> int:
 	return n
 
 
+func _alive_spawned() -> int:
+	var n: int = 0
+	for node in _raid_spawned:
+		if is_instance_valid(node) and node.get("_alive") != false:
+			n += 1
+	return n
+
+
 func get_raid_summary() -> String:
 	if not _raid_active:
 		return "Налётов нет"
@@ -371,7 +379,7 @@ func _process(delta: float) -> void:
 	_elapsed += delta
 	if _siege_active:
 		_siege_elapsed += delta
-	if get_raiders_alive() <= 0:
+	if _alive_spawned() <= 0:
 		if _waves_left > 0:
 			_next_wave_timer -= delta
 			if _next_wave_timer <= 0.0:

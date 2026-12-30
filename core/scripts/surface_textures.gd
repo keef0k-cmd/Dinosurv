@@ -209,8 +209,7 @@ static func apply_foliage_material(
 	mat.albedo_color = tint
 	mat.uv1_scale = Vector3(tile_u, tile_v, 1.0)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.45
+	_setup_foliage_alpha(mat, 0.45)
 	make_matte(mat)
 	var normal: Texture2D = _load_texture(key + "_normal")
 	if normal != null:
@@ -218,6 +217,13 @@ static func apply_foliage_material(
 		mat.normal_texture = normal
 		mat.normal_scale = 0.6
 	return true
+
+
+static func _setup_foliage_alpha(mat: StandardMaterial3D, alpha_threshold: float) -> void:
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.alpha_scissor_threshold = alpha_threshold
+	mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+	mat.alpha_antialiasing_edge = 0.45
 
 
 ## Материал карточки листвы (RGBA-атлас с прозрачностью, alpha-scissor, двусторонний).
@@ -230,8 +236,7 @@ static func make_foliage_card_material(key: String, tint: Color = Color(1.0, 1.0
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = albedo
 	mat.albedo_color = tint
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = alpha_threshold
+	_setup_foliage_alpha(mat, alpha_threshold)
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.vertex_color_use_as_albedo = true
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
