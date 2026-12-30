@@ -24,6 +24,36 @@ const FOV_MIN: float = 55.0
 const FOV_MAX: float = 100.0
 const VOLUME_DEFAULT: float = 80.0
 const FPS_LIMITS: Array[int] = [30, 60, 90, 120, 144, 0]
+const SHADOW_NAMES: Array[String] = ["Выкл", "Среднее", "Высокое"]
+const SHADOW_DISTANCES: Array[float] = [0.0, 260.0, 420.0]
+const MSAA_NAMES: Array[String] = ["Выкл", "2x", "4x"]
+const LOC_PATH: String = "res://data/loc/loc.gd"
+const LANG_IDS: Array[String] = ["ru", "en"]
+const LANG_NAMES: Array[String] = ["Русский", "English"]
+const ACTION_TITLES: Dictionary = {
+	"move_up": "Движение вперёд",
+	"move_down": "Движение назад",
+	"move_left": "Движение влево",
+	"move_right": "Движение вправо",
+	"jump": "Прыжок",
+	"dive": "Нырять",
+	"sprint": "Бег",
+	"interact": "Взаимодействие",
+	"attack": "Удар / применить",
+	"inventory": "Инвентарь",
+	"craft": "Крафт",
+	"craft_hit": "Удар по наковальне",
+	"eat": "Съесть",
+	"build": "Строительство",
+	"skills": "Навыки",
+	"quests": "Задания",
+	"map": "Карта",
+	"quick_save": "Быстрое сохранение",
+	"quick_load": "Быстрая загрузка",
+	"repair": "Починить",
+	"mount": "Сесть верхом",
+	"help": "Памятка",
+}
 
 var _root: Control = null
 var _panel: PanelContainer = null
@@ -58,6 +88,9 @@ var _sfx: float = VOLUME_DEFAULT
 var _fullscreen: bool = false
 var _vsync: bool = true
 var _fps_limit: int = 0
+var _shadow_quality: int = 2
+var _msaa_level: int = 2
+var _lang: String = "ru"
 
 
 func _ready() -> void:
@@ -69,6 +102,7 @@ func _ready() -> void:
 	_apply_volume()
 	_apply_audio_buses()
 	_apply_display()
+	_apply_graphics()
 	call_deferred("_apply_to_rig")
 
 
@@ -213,6 +247,52 @@ func _build_ui() -> void:
 	_fps_option.item_selected.connect(_on_fps_selected)
 	fps_row.add_child(_fps_option)
 
+	var graphics_title: Label = Label.new()
+	graphics_title.text = "Графика"
+	graphics_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
+	vbox.add_child(graphics_title)
+
+	var shadow_option: OptionButton = _add_option_row(vbox, "Качество теней")
+	for i in range(SHADOW_NAMES.size()):
+		shadow_option.add_item(SHADOW_NAMES[i], i)
+	shadow_option.selected = clampi(_shadow_quality, 0, SHADOW_NAMES.size() - 1)
+	shadow_option.item_selected.connect(_on_shadow_selected)
+
+	var msaa_option: OptionButton = _add_option_row(vbox, "Сглаживание (MSAA)")
+	for i in range(MSAA_NAMES.size()):
+		msaa_option.add_item(MSAA_NAMES[i], i)
+	msaa_option.selected = clampi(_msaa_level, 0, MSAA_NAMES.size() - 1)
+	msaa_option.item_selected.connect(_on_msaa_selected)
+
+	var lang_title: Label = Label.new()
+	lang_title.text = "Язык"
+	lang_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
+	vbox.add_child(lang_title)
+
+	var lang_option: OptionButton = _add_option_row(vbox, "Язык интерфейса")
+	for i in range(LANG_IDS.size()):
+		lang_option.add_item(LANG_NAMES[i] if i < LANG_NAMES.size() else LANG_IDS[i], i)
+	var lang_idx: int = LANG_IDS.find(_lang)
+	lang_option.selected = lang_idx if lang_idx >= 0 else 0
+	lang_option.item_selected.connect(_on_lang_selected)
+
+	var controls_title: Label = Label.new()
+	controls_title.text = "Управление"
+	controls_title.add_theme_font_size_override("font_size", UiTheme.fs(19))
+	vbox.add_child(controls_title)
+
+	GameInput.ensure_defaults()
+	for action_name in InputMap.get_actions():
+		var id: String = str(action_name)
+		if id.begins_with("ui_"):
+			continue
+		var keys_line: Label = Label.new()
+		keys_line.text = "%s — %s" % [_action_title(id), _action_keys_text(action_name)]
+		keys_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		keys_line.add_theme_font_size_override("font_size", UiTheme.fs(15))
+		keys_line.modulate = Color(0.42, 0.34, 0.26)
+		vbox.add_child(keys_line)
+
 	_help_label = Label.new()
 	_help_label.text = HelpPanel.single_line()
 	_help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -352,6 +432,40 @@ func _add_check_row(parent: VBoxContainer, title: String, value: bool, on_toggle
 	return check
 
 
+func _add_option_row(parent: VBoxContainer, title: String) -> OptionButton:
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	parent.add_child(row)
+
+	var label: Label = Label.new()
+	label.text = title
+	label.custom_minimum_size = Vector2(230, 0)
+	label.add_theme_font_size_override("font_size", UiTheme.fs(16))
+	row.add_child(label)
+
+	var option: OptionButton = OptionButton.new()
+	option.custom_minimum_size = Vector2(240, 32)
+	option.focus_mode = Control.FOCUS_NONE
+	row.add_child(option)
+	return option
+
+
+func _action_title(action_id: String) -> String:
+	return str(ACTION_TITLES.get(action_id, action_id))
+
+
+func _action_keys_text(action_name: StringName) -> String:
+	var events: Array = InputMap.action_get_events(action_name)
+	var parts: PackedStringArray = PackedStringArray()
+	for ev in events:
+		if ev == null:
+			continue
+		var text: String = ev.as_text()
+		if text != "":
+			parts.append(text)
+	return ", ".join(parts) if parts.size() > 0 else "—"
+
+
 # ---------------------------------------------------------------- Ввод
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -478,6 +592,32 @@ func _on_fps_selected(index: int) -> void:
 	_save_settings()
 
 
+func _on_shadow_selected(index: int) -> void:
+	if index < 0 or index >= SHADOW_NAMES.size():
+		return
+	_shadow_quality = index
+	_apply_graphics()
+	_save_settings()
+
+
+func _on_msaa_selected(index: int) -> void:
+	if index < 0 or index >= MSAA_NAMES.size():
+		return
+	_msaa_level = index
+	_apply_graphics()
+	_save_settings()
+
+
+func _on_lang_selected(index: int) -> void:
+	if index < 0 or index >= LANG_IDS.size():
+		return
+	_lang = LANG_IDS[index]
+	var loc: Script = load(LOC_PATH) as Script
+	if loc != null:
+		loc.set_language(_lang)
+	_save_settings()
+
+
 func _on_theme_selected(index: int) -> void:
 	if index < 0 or index >= UiTheme.THEMES.size():
 		return
@@ -548,6 +688,26 @@ func _apply_display() -> void:
 	Engine.max_fps = _fps_limit if _fps_limit > 0 else 0
 
 
+func _apply_graphics() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var scene: Node = get_tree().current_scene
+	var sun: DirectionalLight3D = null if scene == null else scene.find_child("Sun", true, false) as DirectionalLight3D
+	if sun != null:
+		sun.shadow_enabled = _shadow_quality > 0
+		if _shadow_quality > 0:
+			var idx: int = clampi(_shadow_quality, 0, SHADOW_DISTANCES.size() - 1)
+			sun.directional_shadow_max_distance = SHADOW_DISTANCES[idx]
+	var vp: Viewport = get_viewport()
+	if vp != null:
+		if _msaa_level <= 0:
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+		elif _msaa_level == 1:
+			vp.msaa_3d = Viewport.MSAA_2X
+		else:
+			vp.msaa_3d = Viewport.MSAA_4X
+
+
 func _apply_to_rig() -> void:
 	var rig: CameraRig = _find_rig()
 	if rig == null:
@@ -576,17 +736,29 @@ func _load_settings() -> void:
 	_fps_limit = int(cfg.get_value("video", "fps_limit", 0))
 	if not FPS_LIMITS.has(_fps_limit):
 		_fps_limit = 0
+	_shadow_quality = clampi(int(cfg.get_value("video", "shadow_quality", 2)), 0, SHADOW_NAMES.size() - 1)
+	_msaa_level = clampi(int(cfg.get_value("video", "msaa", 2)), 0, MSAA_NAMES.size() - 1)
+	_lang = String(cfg.get_value("ui", "lang", "ru"))
+	if not LANG_IDS.has(_lang):
+		_lang = LANG_IDS[0]
+	var loc: Script = load(LOC_PATH) as Script
+	if loc != null:
+		loc.set_language(_lang)
 	UiTheme.set_theme(String(cfg.get_value(UiTheme.SETTINGS_SECTION, UiTheme.SETTINGS_KEY, UiTheme.THEMES[0])))
 
 
 func _save_settings() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
 	cfg.set_value("controls", "mouse_sensitivity", _mouse_sensitivity)
 	cfg.set_value("controls", "invert_y", _invert_y)
 	cfg.set_value("video", "fov", _camera_fov)
 	cfg.set_value("video", "fullscreen", _fullscreen)
 	cfg.set_value("video", "vsync", _vsync)
 	cfg.set_value("video", "fps_limit", _fps_limit)
+	cfg.set_value("video", "shadow_quality", _shadow_quality)
+	cfg.set_value("video", "msaa", _msaa_level)
+	cfg.set_value("ui", "lang", _lang)
 	cfg.set_value("audio", "volume", _volume)
 	cfg.set_value("audio", "music", _music)
 	cfg.set_value("audio", "sfx", _sfx)
