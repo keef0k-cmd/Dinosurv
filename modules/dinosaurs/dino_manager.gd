@@ -589,12 +589,17 @@ func get_save_data() -> Dictionary:
 			var hv: Variant = node.get("health")
 			if hv != null:
 				hp = float(hv)
+			var tmd: bool = false
+			var tvv: Variant = node.get("tamed")
+			if tvv != null:
+				tmd = bool(tvv)
 			var n3: Node3D = node as Node3D
 			var pos: Vector3 = n3.global_position if n3.is_inside_tree() else n3.position
 			list.append({
 				"species": sp,
 				"position": [pos.x, pos.y, pos.z],
 				"health": hp,
+				"tamed": tmd,
 			})
 	return {"dinosaurs": list, "nests": _nests_save_list()}
 
@@ -677,6 +682,14 @@ func _restore_records(records: Array) -> int:
 					"alive": true,
 					"species": key,
 				})
+		if bool(rec.get("tamed", false)):
+			node.set("tamed", true)
+			var owner_node: Node = get_tree().get_first_node_in_group("player") if get_tree() != null else null
+			node.set("tame_owner", owner_node)
+			node.set("hostile", false)
+			node.remove_from_group("hostile_creature")
+			node.add_to_group("friendly_creature")
+			node.set("_home", Vector3(px, py, pz))
 		restored += 1
 	return restored
 

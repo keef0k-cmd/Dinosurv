@@ -10,6 +10,7 @@ const DINOS_PATH: String = "res://data/dinosaurs/dinosaurs_data.gd"
 const TAME_CHANCE: float = 0.3
 const TAME_FOLLOW_MAX: float = 15.0
 const TAME_FOLLOW_NEAR: float = 4.0
+const TAME_FOE_RADIUS: float = 11.0
 
 static var _aggression_flag: int = -1
 static var _species_cache: Dictionary = {}
@@ -31,6 +32,7 @@ var _village_logged: String = ""
 var _village_arrived: bool = false
 var tamed: bool = false
 var tame_owner: Node3D = null
+var ridden: bool = false
 var angry_at_player: bool = false
 var _tame_check_timer: float = 0.0
 var _egg_day: int = -1
@@ -182,6 +184,8 @@ func tame_with_meat(player: Node3D) -> bool:
 		tame_owner = player
 		angry_at_player = false
 		hostile = false
+		remove_from_group("hostile_creature")
+		add_to_group("friendly_creature")
 		_target = null
 		_home = global_position
 		_tame_check_timer = 0.0
@@ -200,6 +204,24 @@ func _tick_tamed(delta: float) -> void:
 	_tick_tamed_egg()
 	if _tame_check_timer > 0.0:
 		_tame_check_timer -= delta
+	if ridden:
+		return
+	var foe: Actor = _find_tamed_foe()
+	if foe != null:
+		_target = foe
+		var to_foe: Vector3 = foe.global_position - global_position
+		to_foe.y = 0.0
+		var fd: float = to_foe.length()
+		if fd <= attack_range:
+			_face(foe.global_position, delta)
+			_bite_foe(foe)
+			move_horizontal(Vector3.ZERO, delta)
+			return
+		if fd > 0.01:
+			_face(foe.global_position, delta)
+			move_horizontal(to_foe / fd, delta, float(_beh.get("follow_speed_mult", 1.05)))
+		return
+	_target = null
 	var to_owner: Vector3 = tame_owner.global_position - global_position
 	to_owner.y = 0.0
 	var d: float = to_owner.length()
@@ -216,6 +238,59 @@ func _tick_tamed(delta: float) -> void:
 			move_horizontal(to_owner / d, delta, 0.45)
 		return
 	_wander(delta)
+
+
+func _bite_foe(foe: Actor) -> void:
+	if damage <= 0.0 or _attack_timer > 0.0:
+		return
+	if foe == null or not is_instance_valid(foe):
+		return
+	_attack_timer = attack_interval
+	play_attack_anim()
+	_play_attack_anim_ext()
+	_play_sound(_sound_key(), -4.0)
+	if foe.has_method("take_damage"):
+		foe.call("take_damage", damage, self)
+		return
+	var n: Variant = foe.get("needs")
+	if n != null and n.has_method("damage"):
+		n.call("damage", damage)
+
+
+func _find_tamed_foe() -> Actor:
+	if get_tree() == null:
+		return null
+	var radius: float = TAME_FOE_RADIUS
+	var best: Actor = null
+	var best_d: float = radius * radius
+	var cands: Array = get_tree().get_nodes_in_group("hostile_creature")
+	cands.append_array(get_tree().get_nodes_in_group("npc"))
+	for n in cands:
+		if n == null or not is_instance_valid(n) or n == self or n == tame_owner:
+			continue
+		if not (n is Actor) or not (n is Node3D):
+			continue
+		if n.get("tamed") == true:
+			continue
+		var foe: Actor = n as Actor
+		if foe.has_method("is_hostile_now"):
+			if not bool(foe.call("is_hostile_now")):
+				continue
+		elif foe.has_method("_is_hostile_now"):
+			if not bool(foe.call("_is_hostile_now")):
+				continue
+		elif foe.get("hostile") != true:
+			continue
+		var alive: bool = bool(foe.call("is_alive")) if foe.has_method("is_alive") else float(foe.get("health") if foe.get("health") != null else 0.0) > 0.0
+		if not alive:
+			continue
+		var d: Vector3 = (foe as Node3D).global_position - global_position
+		d.y = 0.0
+		var ds: float = d.length_squared()
+		if ds <= best_d:
+			best_d = ds
+			best = foe
+	return best
 
 
 func _tick_tamed_egg() -> void:

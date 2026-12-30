@@ -44,6 +44,8 @@ var _sprint_blend: float = 0.0
 var _jump_rise_left: float = 0.0
 var _footstep_left: float = 0.0
 var _pickup_timer: float = 0.0
+var _mounted_dino: Node3D = null
+var _prev_first_person: bool = true
 
 
 func _ready() -> void:
@@ -139,32 +141,41 @@ func _physics_process(delta: float) -> void:
 			_smoothed_input = direction.normalized()
 	else:
 		_smoothed_input = _smoothed_input.move_toward(Vector3.ZERO, clampf(delta * 10.0, 0.0, 1.0))
-	move_horizontal(_smoothed_input, delta, speed_mult, false)
-	# Вода и бой: толчок от удара (в воде — тоже), гравитация и прыжок.
-	if in_water:
-		apply_physics_vertical(delta, want_up, want_down)
-		_jump_rise_left = 0.0
+	var riding: bool = _mounted_dino != null
+	if riding and (not is_instance_valid(_mounted_dino) or not _dino_is_alive(_mounted_dino)):
+		_try_mount_or_dismount()
+		riding = false
+	if riding:
+		_mounted_dino.call("move_horizontal", _smoothed_input, delta, 1.0)
+		global_position = _mounted_dino.global_position + Vector3(0.0, 1.2, 0.0)
+		velocity = Vector3.ZERO
 	else:
-		apply_gravity(delta)
-		# Прыжок «запоминает» нажатие чуть раньше приземления и прощает сход с края.
-		if not ui_mode and Input.is_action_just_pressed("jump"):
-			try_jump()
-			_jump_rise_left = 0.17
-		elif _jump_buffer_left > 0.0 and (is_on_floor() or _coyote_left > 0.0):
-			_consume_jump()
-			_jump_rise_left = 0.17
-		# Переменная высота прыжка: держишь пробел — летишь чуть выше,
-		# отпустил на подъёме — подъём мягко обрывается (как в современных играх).
-		if _jump_rise_left > 0.0:
-			_jump_rise_left = maxf(0.0, _jump_rise_left - delta)
-			if want_up and velocity.y > 0.0:
-				velocity.y += gravity * 0.12 * delta
-		elif not want_up and velocity.y > 2.5 and not is_on_floor():
-			# Отпустили пробел на подъёме — прыжок мягко «обрывается».
-			velocity.y = move_toward(velocity.y, 2.5, gravity * 2.0 * delta)
-	apply_knockback(delta)
-	move_and_slide()
-	update_movement_feel(delta, in_water)
+		move_horizontal(_smoothed_input, delta, speed_mult, false)
+		# Вода и бой: толчок от удара (в воде — тоже), гравитация и прыжок.
+		if in_water:
+			apply_physics_vertical(delta, want_up, want_down)
+			_jump_rise_left = 0.0
+		else:
+			apply_gravity(delta)
+			# Прыжок «запоминает» нажатие чуть раньше приземления и прощает сход с края.
+			if not ui_mode and Input.is_action_just_pressed("jump"):
+				try_jump()
+				_jump_rise_left = 0.17
+			elif _jump_buffer_left > 0.0 and (is_on_floor() or _coyote_left > 0.0):
+				_consume_jump()
+				_jump_rise_left = 0.17
+			# Переменная высота прыжка: держишь пробел — летишь чуть выше,
+			# отпустил на подъёме — подъём мягко обрывается (как в современных играх).
+			if _jump_rise_left > 0.0:
+				_jump_rise_left = maxf(0.0, _jump_rise_left - delta)
+				if want_up and velocity.y > 0.0:
+					velocity.y += gravity * 0.12 * delta
+			elif not want_up and velocity.y > 2.5 and not is_on_floor():
+				# Отпустили пробел на подъёме — прыжок мягко «обрывается».
+				velocity.y = move_toward(velocity.y, 2.5, gravity * 2.0 * delta)
+		apply_knockback(delta)
+		move_and_slide()
+		update_movement_feel(delta, in_water)
 
 	if _camera_rig != null and not _camera_rig.first_person:
 		var aim_point: Vector3 = _camera_rig.get_aim_point()
@@ -560,6 +571,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"repair") and not _build_mode and not _placing:
 		_try_repair_target()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"mount") and not _build_mode and not _placing:
+		_try_mount_or_dismount()
 		get_viewport().set_input_as_handled()
 		return
 	if _build_mode:
@@ -1057,6 +1072,76 @@ func _nearest_dinosaur(max_dist: float = 3.5) -> Node3D:
 			best_dist = dist
 			best = dino
 	return best
+
+
+func _set_camera_first_person(enabled: bool) -> void:
+	if _camera_rig == null or not is_instance_valid(_camera_rig):
+		return
+	_camera_rig.first_person = enabled
+	if _camera_rig.has_method("_apply_layout"):
+		_camera_rig.call("_apply_layout")
+
+
+func _dino_is_alive(dino: Node3D) -> bool:
+	if dino == null or not is_instance_valid(dino) or dino.is_queued_for_deletion():
+		return false
+	if dino.has_method("is_alive") and not bool(dino.call("is_alive")):
+		return false
+	var hp: Variant = dino.get("health")
+	if hp != null and float(hp) <= 0.0:
+		return false
+	return true
+
+
+func _nearest_tamed_dinosaur(max_dist: float = 3.5) -> Node3D:
+	if get_tree() == null:
+		return null
+	var best: Node3D = null
+	var best_dist: float = max_dist
+	for node in get_tree().get_nodes_in_group("dinosaur"):
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if not (node is Node3D):
+			continue
+		var dino: Node3D = node as Node3D
+		if not bool(dino.get("tamed")):
+			continue
+		if not _dino_is_alive(dino):
+			continue
+		if String(dino.get("_profile")) == "flyer":
+			continue
+		if absf(dino.global_position.y - global_position.y) > 2.5:
+			continue
+		var dx: float = dino.global_position.x - global_position.x
+		var dz: float = dino.global_position.z - global_position.z
+		var dist: float = sqrt(dx * dx + dz * dz)
+		if dist <= best_dist:
+			best_dist = dist
+			best = dino
+	return best
+
+
+func _try_mount_or_dismount() -> void:
+	if _mounted_dino != null:
+		var dino: Node3D = _mounted_dino
+		_mounted_dino = null
+		if is_instance_valid(dino):
+			dino.set("ridden", false)
+			global_position = dino.global_position + Vector3(1.5, 0.1, 0.0)
+		velocity = Vector3.ZERO
+		_set_camera_first_person(_prev_first_person)
+		Events.notice.emit("Спешились")
+		return
+	var target: Node3D = _nearest_tamed_dinosaur()
+	if target == null:
+		Events.action_failed.emit("Нет прирученного динозавра рядом")
+		return
+	if _camera_rig != null and is_instance_valid(_camera_rig):
+		_prev_first_person = _camera_rig.first_person
+	_mounted_dino = target
+	target.set("ridden", true)
+	_set_camera_first_person(false)
+	Events.notice.emit("Верхом")
 
 
 func _try_tame_with_meat(item_id: StringName) -> bool:

@@ -24,6 +24,7 @@ static func ensure_defaults() -> void:
 	_ensure(&"quick_save")
 	_ensure(&"quick_load")
 	_ensure(&"repair")
+	_ensure(&"mount")
 	_ensure(&"help")
 
 	# Движение
@@ -51,6 +52,7 @@ static func ensure_defaults() -> void:
 	_add_key(&"quick_save", KEY_F6)
 	_add_key(&"quick_load", KEY_F9)
 	_add_key(&"repair", KEY_R)
+	_add_key(&"mount", KEY_G)
 	_add_key(&"help", KEY_F1)
 
 	# ПКМ — универсальное взаимодействие.

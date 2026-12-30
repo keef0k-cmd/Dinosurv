@@ -15,7 +15,7 @@ const BRANCHES: Array = [
 	{"title": "Цивилизация", "skills": ["research", "trade"]},
 ]
 
-const PROF_ICONS: Dictionary = {"gathering": "berry", "woodcutting": "crude_axe", "mining": "stone_pickaxe", "hunting": "hunting_bow", "cooking": "stew", "leatherworking": "leather", "tailoring": "cloth", "blacksmithing": "iron_ingot", "carpentry": "plank", "engineering": "nails", "alchemy": "herbal_tea", "jewelcrafting": "gem", "survival": "campfire", "taming": "egg", "fishing": "fishing_rod"}
+const PROF_ICONS: Dictionary = {"gathering": "berry", "woodcutting": "crude_axe", "mining": "stone_pickaxe", "hunting": "hunting_bow", "cooking": "stew", "leatherworking": "leather", "tailoring": "cloth", "blacksmithing": "iron_ingot", "carpentry": "plank", "engineering": "nails", "alchemy": "herbal_tea", "jewelcrafting": "gem", "survival": "campfire", "taming": "egg", "dino_keeping": "dino_egg", "fishing": "fishing_rod"}
 
 const PROF_GROUPS: Array = [
 	{"category": "gathering", "title": "Добыча"},
