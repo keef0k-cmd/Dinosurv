@@ -31,7 +31,16 @@ const DRY_CELLS: int = 16
 const DRY_STEP: float = CHUNK_SIZE / float(DRY_CELLS)
 const CHUNK_MARGIN: float = 0.5
 const SPAWN_BUDGET_US: int = 9000
+const PLACE_EMA_MIN_US: int = 300
+const PLACE_EMA_MAX_US: int = 2000
+const PLACE_GUARD_MIN_US: int = 1500
+const PLACE_GUARD_MAX_US: int = 4500
+const PREPARE_EMA_MIN_US: int = 1500
+const PREPARE_EMA_MAX_US: int = 3500
+const PREPARE_GUARD_MIN_US: int = 3000
+const PREPARE_GUARD_MAX_US: int = 7000
 const MAX_OBJECTS: int = 2600
+const PLACE_MAX_COUNT: int = 24
 const SUMMARY_INTERVAL_US: int = 5000000
 const ZONES_REFRESH_MS: int = 1000
 const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
@@ -163,7 +172,10 @@ var _flora_cache: Dictionary = {}
 var _clear_zones_usec: int = 0
 var _sum_prepare_us: int = 0
 var _sum_place_us: int = 0
+var _place_unit_us: int = 600
+var _prepare_ema_us: int = 0
 var _budget_over: int = 0
+var _budget_over_single: int = 0
 var _chunks_spawned: int = 0
 var _summary_usec: int = 0
 var _pop_data: RefCounted = null
@@ -202,33 +214,44 @@ func _process(_delta: float) -> void:
 	var t0: int = Time.get_ticks_usec()
 	_refresh_clear_zones(false)
 	_refresh_population_log()
-	while true:
-		if _spawn_job.is_empty():
-			if _spawn_queue.is_empty():
-				break
+	var placed: int = 0
+	if not _spawn_job.is_empty() and _loaded_chunks.has(_spawn_job["coord"] as Vector2i):
+		_spawn_cancel()
+	if _spawn_job.is_empty():
+		while not _spawn_queue.is_empty():
 			var coord: Vector2i = _spawn_queue.pop_front()
 			if _loaded_chunks.has(coord):
 				_spawn_active.erase(coord)
 				continue
 			var tp: int = Time.get_ticks_usec()
 			_spawn_job = _spawn_prepare(coord, self)
-			_sum_prepare_us += Time.get_ticks_usec() - tp
-			if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
-				break
-		var tq: int = Time.get_ticks_usec()
-		_spawn_place(_spawn_job)
-		_sum_place_us += Time.get_ticks_usec() - tq
+			var prep_us: int = Time.get_ticks_usec() - tp
+			_sum_prepare_us += prep_us
+			_prepare_ema_us = int(float(_prepare_ema_us) * 0.75 + float(prep_us) * 0.25)
+			break
+	else:
+		var guard: int = _budget_guard_us(_place_unit_us, PLACE_EMA_MIN_US, PLACE_EMA_MAX_US, PLACE_GUARD_MIN_US, PLACE_GUARD_MAX_US)
+		var budget: int = SPAWN_BUDGET_US - guard - (Time.get_ticks_usec() - t0)
+		if budget > 0:
+			var unit_us: int = maxi(1, _place_unit_us) * 2
+			var count: int = clampi(int(float(budget) / float(unit_us)), 1, PLACE_MAX_COUNT)
+			var i_before: int = int(_spawn_job["index"])
+			var tq: int = Time.get_ticks_usec()
+			_spawn_place(_spawn_job, budget, count)
+			_sum_place_us += Time.get_ticks_usec() - tq
+			placed = int(_spawn_job["index"]) - i_before
 		if int(_spawn_job["index"]) >= (_spawn_job["pts"] as Array).size():
 			var done: Vector2i = _spawn_job["coord"] as Vector2i
 			_loaded_chunks[done] = _spawn_job["nodes"]
 			_chunks_spawned += 1
 			_spawn_active.erase(done)
 			_spawn_job = {}
-		if Time.get_ticks_usec() - t0 >= SPAWN_BUDGET_US:
-			break
 	var elapsed: int = Time.get_ticks_usec() - t0
 	if elapsed >= SPAWN_BUDGET_US:
-		_budget_over += 1
+		if placed == 1:
+			_budget_over_single += 1
+		else:
+			_budget_over += 1
 	_log_summary(false)
 	if _spawn_job.is_empty() and _spawn_queue.is_empty():
 		if _suppress_after_respawn:
@@ -272,9 +295,9 @@ func _log_summary(force: bool) -> void:
 	_summary_usec = now
 	_summary_total = _spawned_total
 	_summary_over = _over_limit_count
-	print("WorldSpawner: сводка — чанков %d, объектов %d/%d (нпс %d, деревень %d, декор %d), отказов по лимиту %d, prepare %d us, place %d us, превышений бюджета %d" % [
+	print("WorldSpawner: сводка — чанков %d, объектов %d/%d (нпс %d, деревень %d, декор %d), отказов по лимиту %d, prepare %d us, place %d us, превышений бюджета %d, одиночных %d" % [
 		_loaded_chunks.size(), _spawned_total, MAX_OBJECTS, _spawned_npc, _spawned_village, _spawned_decor, _over_limit_count,
-		_sum_prepare_us, _sum_place_us, _budget_over
+		_sum_prepare_us, _sum_place_us, _budget_over, _budget_over_single
 	])
 
 
@@ -320,7 +343,10 @@ func _exit_tree() -> void:
 	_clear_zones_usec = 0
 	_sum_prepare_us = 0
 	_sum_place_us = 0
+	_place_unit_us = 600
+	_prepare_ema_us = 0
 	_budget_over = 0
+	_budget_over_single = 0
 	_chunks_spawned = 0
 	_summary_usec = 0
 	_summary_total = 0
@@ -471,40 +497,65 @@ func _spawn_prepare(coord: Vector2i, parent: Node = null) -> Dictionary:
 	}
 
 
-func _spawn_place(job: Dictionary) -> void:
+func _spawn_place(job: Dictionary, budget_us: int = -1, max_count: int = -1) -> void:
+	if job.is_empty():
+		return
 	var pts: Array = job["pts"] as Array
-	var i: int = int(job["index"])
-	if i >= pts.size():
-		return
-	var info: Dictionary = pts[i] as Dictionary
-	job["index"] = i + 1
-	var coord: Vector2i = job["coord"] as Vector2i
-	var pid: int = int(job["next_id"])
-	if info.has("point_id"):
-		pid = int(info["point_id"])
-	else:
-		job["next_id"] = pid + 1
-	var node: Node3D = _place_node(
-		String(info["scene"]), String(info["prefix"]), coord, pid,
-		info["pos"] as Vector3, info["res"] as StringName,
-		job["rng"] as RandomNumberGenerator, job["host"] as Node,
-		String(info.get("flora", "")), String(info.get("flora_biome", ""))
-	)
-	if node == null:
-		return
-	var chunk_ov: Dictionary = job["chunk_ov"] as Dictionary
-	var pid_key: String = str(pid)
-	if chunk_ov.has(pid_key):
-		var st: Variant = chunk_ov[pid_key]
-		if typeof(st) == TYPE_DICTIONARY and node.has_method("load_save_data"):
-			node.call("load_save_data", st as Dictionary)
-	(job["nodes"] as Array).append(node)
+	var t0: int = Time.get_ticks_usec()
+	var done: int = 0
+	while true:
+		var i: int = int(job["index"])
+		if i >= pts.size():
+			_track_place_unit(done, t0)
+			return
+		if max_count >= 0 and done >= max_count:
+			_track_place_unit(done, t0)
+			return
+		if budget_us >= 0 and done > 0 and Time.get_ticks_usec() - t0 + maxi(1, _place_unit_us) * 2 >= budget_us:
+			_track_place_unit(done, t0)
+			return
+		var info: Dictionary = pts[i] as Dictionary
+		job["index"] = i + 1
+		var coord: Vector2i = job["coord"] as Vector2i
+		var pid: int = int(job["next_id"])
+		if info.has("point_id"):
+			pid = int(info["point_id"])
+		else:
+			job["next_id"] = pid + 1
+		var node: Node3D = _place_node(
+			String(info["scene"]), String(info["prefix"]), coord, pid,
+			info["pos"] as Vector3, info["res"] as StringName,
+			job["rng"] as RandomNumberGenerator, job["host"] as Node,
+			String(info.get("flora", "")), String(info.get("flora_biome", ""))
+		)
+		if node != null:
+			var chunk_ov: Dictionary = job["chunk_ov"] as Dictionary
+			var pid_key: String = str(pid)
+			if chunk_ov.has(pid_key):
+				var st: Variant = chunk_ov[pid_key]
+				if typeof(st) == TYPE_DICTIONARY and node.has_method("load_save_data"):
+					node.call("load_save_data", st as Dictionary)
+			(job["nodes"] as Array).append(node)
+		done += 1
+		if budget_us >= 0 and Time.get_ticks_usec() - t0 >= budget_us:
+			_track_place_unit(done, t0)
+			return
 
 
 func _spawn_place_all(job: Dictionary) -> void:
-	var pts: Array = job["pts"] as Array
-	while int(job["index"]) < pts.size():
-		_spawn_place(job)
+	_spawn_place(job, -1)
+
+
+func _budget_guard_us(ema_us: int, ema_min: int, ema_max: int, guard_min: int, guard_max: int) -> int:
+	var e: int = clampi(ema_us, ema_min, ema_max)
+	return clampi(e * 2, guard_min, guard_max)
+
+
+func _track_place_unit(done: int, t0: int) -> void:
+	if done <= 0:
+		return
+	var per: int = int(float(Time.get_ticks_usec() - t0) / float(done))
+	_place_unit_us = clampi(int(float(_place_unit_us) * 0.6 + float(per) * 0.4), PLACE_EMA_MIN_US, PLACE_EMA_MAX_US)
 
 
 ## Выгрузка чанка: состояние узлов с get_save_data сохраняется в _overrides
