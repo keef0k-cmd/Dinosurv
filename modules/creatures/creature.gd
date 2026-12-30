@@ -60,6 +60,8 @@ var _roar_timer: float = 8.0
 var _step_timer: float = 0.0
 var _sound_player: AudioStreamPlayer3D = null
 var _step_player: AudioStreamPlayer3D = null
+var _dry_try_ms: int = -100000
+var _wander_retry_ms: int = -100000
 
 
 func _ready() -> void:
@@ -71,6 +73,8 @@ func _ready() -> void:
 		add_to_group("friendly_creature")
 	if is_inside_tree():
 		global_position.y = Terrain.height_at(global_position.x, global_position.z)
+		if _is_wet_point(global_position.x, global_position.z):
+			_relocate_to_dry()
 	_home = global_position
 	health = max_health
 	_build_visual()
@@ -277,6 +281,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _retrieve_ground() -> void:
+	if is_in_water() and Time.get_ticks_msec() - _dry_try_ms >= 400:
+		_relocate_to_dry()
 	if velocity.y > 0.0:
 		return
 	var ground: float = Terrain.height_at(global_position.x, global_position.z)
@@ -286,7 +292,7 @@ func _retrieve_ground() -> void:
 
 
 func _settle_ground() -> void:
-	if is_on_floor():
+	if is_on_floor() and not is_in_water():
 		return
 	_retrieve_ground()
 
@@ -530,7 +536,11 @@ func _act_peaceful(_player: Actor, _dist: float, delta: float) -> void:
 func _wander(delta: float) -> void:
 	_wander_timer -= delta
 	if _wander_timer <= 0.0 or global_position.distance_to(_wander_target) < 0.6:
-		_pick_wander_target()
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms - _wander_retry_ms >= 600:
+			_wander_retry_ms = now_ms
+			if not _pick_wander_target():
+				_wander_timer = randf_range(1.0, 2.0)
 	if _wander_target == Vector3.ZERO:
 		move_horizontal(Vector3.ZERO, delta)
 		return
@@ -542,13 +552,58 @@ func _wander(delta: float) -> void:
 	move_horizontal(dir.normalized(), delta, 0.35)
 
 
-func _pick_wander_target() -> void:
-	var angle: float = randf() * TAU
-	var radius: float = randf() * maxf(1.0, wander_radius)
-	var tx: float = _home.x + cos(angle) * radius
-	var tz: float = _home.z + sin(angle) * radius
-	_wander_target = Vector3(tx, Terrain.height_at(tx, tz), tz)
-	_wander_timer = randf_range(3.0, 7.0)
+func _pick_wander_target() -> bool:
+	for attempt in 10:
+		var angle: float = randf() * TAU
+		var radius: float = randf() * maxf(1.0, wander_radius)
+		var tx: float = _home.x + cos(angle) * radius
+		var tz: float = _home.z + sin(angle) * radius
+		var h: float = _dry_height(tx, tz)
+		if is_nan(h):
+			continue
+		_wander_target = Vector3(tx, h, tz)
+		_wander_timer = randf_range(3.0, 7.0)
+		return true
+	return false
+
+
+func _dry_height(x: float, z: float) -> float:
+	var h: float = Terrain.height_at(x, z)
+	if h <= Terrain.SEA_LEVEL:
+		var sc: Vector3 = Terrain.spawn_center
+		var dx: float = x - sc.x
+		var dz: float = z - sc.z
+		if dx * dx + dz * dz > Terrain.FLAT_RADIUS * Terrain.FLAT_RADIUS:
+			return NAN
+	if not is_inside_tree():
+		return h
+	for node in Actor._waters():
+		if not is_instance_valid(node):
+			continue
+		if float(node.call("depth_at", Vector3(x, h, z))) >= 0.5:
+			return NAN
+	return h
+
+
+func _is_wet_point(x: float, z: float) -> bool:
+	return is_nan(_dry_height(x, z))
+
+
+func _relocate_to_dry() -> bool:
+	_dry_try_ms = Time.get_ticks_msec()
+	for rad in [2.0, 3.5, 5.0, 6.5, 8.0]:
+		for i in 8:
+			var ang: float = float(i) * TAU / 8.0
+			var x: float = global_position.x + cos(ang) * float(rad)
+			var z: float = global_position.z + sin(ang) * float(rad)
+			var h: float = _dry_height(x, z)
+			if is_nan(h):
+				continue
+			global_position = Vector3(x, h, z)
+			velocity.y = 0.0
+			_home = global_position
+			return true
+	return false
 
 
 func _attack(player: Actor) -> void:

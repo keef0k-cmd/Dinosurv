@@ -621,6 +621,9 @@ func _random_meadow(rng: RandomNumberGenerator, biomes: Array = []) -> Vector3:
 	if Terrain.spawn_center != Vector3.ZERO:
 		cx = Terrain.spawn_center.x
 		cz = Terrain.spawn_center.z
+	var waters: Array = []
+	if get_tree() != null:
+		waters = get_tree().get_nodes_in_group("water")
 	for attempt in range(200):
 		var ang: float = rng.randf() * TAU
 		var r: float = sqrt(rng.randf_range(24.0 * 24.0, 330.0 * 330.0))
@@ -634,8 +637,17 @@ func _random_meadow(rng: RandomNumberGenerator, biomes: Array = []) -> Vector3:
 		var h: float = Terrain.height_with_mask(x, z, mask)
 		if h <= 0.05:
 			continue
+		var wet: bool = false
+		for w in waters:
+			if not is_instance_valid(w) or not w.has_method("depth_at"):
+				continue
+			if float(w.call("depth_at", Vector3(x, h, z))) >= 0.5:
+				wet = true
+				break
+		if wet:
+			continue
 		var b: String = Terrain.biome_at_moisture(x, z, h, Terrain.moisture_at(x, z))
-		if b == "water" or b == "river" or b == "sand":
+		if b == "water" or b == "river":
 			continue
 		if not biomes.is_empty() and not (b in biomes):
 			continue

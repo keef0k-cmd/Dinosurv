@@ -17,6 +17,12 @@ const BRANCHES: Array = [
 
 const PROF_ICONS: Dictionary = {"gathering": "berry", "woodcutting": "crude_axe", "mining": "stone_pickaxe", "hunting": "hunting_bow", "cooking": "stew", "leatherworking": "leather", "tailoring": "cloth", "blacksmithing": "iron_ingot", "carpentry": "plank", "engineering": "nails", "alchemy": "herbal_tea", "jewelcrafting": "gem", "survival": "campfire", "taming": "egg", "fishing": "fishing_rod"}
 
+const PROF_GROUPS: Array = [
+	{"category": "gathering", "title": "Добыча"},
+	{"category": "craft", "title": "Ремёсла"},
+	{"category": "service", "title": "Умения"},
+]
+
 var _root: Control = null
 var _panel: PanelContainer = null
 var _columns: HBoxContainer = null
@@ -227,6 +233,51 @@ func _prof_icon_item(profession_id: String) -> String:
 	return String(PROF_ICONS.get(profession_id, ""))
 
 
+func _prof_has_icon_png(profession_id: String) -> bool:
+	var item_id: String = _prof_icon_item(profession_id)
+	return item_id != "" and ResourceLoader.exists(UiTheme.ICON_DIR + item_id + ".png")
+
+
+func _build_prof_icon(profession_id: String, px_size: int) -> Control:
+	if _prof_has_icon_png(profession_id):
+		var icon: TextureRect = TextureRect.new()
+		icon.name = "Icon"
+		icon.texture = UiTheme.item_icon(_prof_icon_item(profession_id))
+		icon.custom_minimum_size = Vector2(UiTheme.px(px_size), UiTheme.px(px_size))
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		return icon
+	var emoji: Label = Label.new()
+	emoji.name = "IconEmoji"
+	emoji.text = ProfessionDB.get_icon(profession_id)
+	emoji.custom_minimum_size = Vector2(UiTheme.px(px_size), UiTheme.px(px_size))
+	emoji.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	emoji.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	emoji.add_theme_font_size_override("font_size", UiTheme.fs(px_size - 12))
+	emoji.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return emoji
+
+
+func _prof_skill(profession_id: String) -> int:
+	if ProfessionDB.is_main_profession(profession_id):
+		return ProfessionDB.get_skill(profession_id)
+	return ProfessionDB.get_skill_from_skills(profession_id, _player.skills if _player != null else null)
+
+
+func _build_prof_grid(ids: Array) -> GridContainer:
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	for raw_id in ids:
+		var card: Control = _build_prof_grid_card(String(raw_id))
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(card)
+	return grid
+
+
 func _build_professions() -> void:
 	var page: VBoxContainer = VBoxContainer.new()
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -266,25 +317,21 @@ func _build_professions() -> void:
 		none.modulate = Color(0.42, 0.34, 0.26)
 		page.add_child(none)
 
-	var grid: GridContainer = GridContainer.new()
-	grid.columns = 2
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	page.add_child(grid)
-
-	var learned_ids: Array[String] = ProfessionDB.get_learned_ids()
-	for id in learned_ids:
-		var lcard: Control = _build_prof_grid_card(String(id))
-		lcard.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(lcard)
-	for raw_id in ProfessionDB.get_craft_ids():
-		var pid: String = String(raw_id)
-		if ProfessionDB.is_learned(pid):
+	var all_ids: Array = ProfessionDB.get_all_ids()
+	for group in PROF_GROUPS:
+		var category: String = String(group.get("category", ""))
+		var group_ids: Array = []
+		for raw_id in all_ids:
+			if ProfessionDB.get_category(String(raw_id)) == category:
+				group_ids.append(String(raw_id))
+		if group_ids.is_empty():
 			continue
-		var card: Control = _build_prof_grid_card(pid)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		grid.add_child(card)
+		var group_head: Label = Label.new()
+		group_head.text = String(group.get("title", ""))
+		group_head.add_theme_font_size_override("font_size", UiTheme.fs(20))
+		group_head.modulate = Color(0.45, 0.30, 0.12)
+		page.add_child(group_head)
+		page.add_child(_build_prof_grid(group_ids))
 	UiTheme.refresh(_root)
 
 
@@ -295,7 +342,7 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var prof_name: String = ProfessionDB.get_profession_name(profession_id)
 	var trainer: String = ProfessionDB.get_trainer_name(profession_id)
-	card.tooltip_text = "%s · мастер: %s" % [prof_name, trainer]
+	card.tooltip_text = "%s · мастер: %s" % [prof_name, trainer] if trainer != "" else prof_name
 	card.gui_input.connect(_on_prof_card_input.bind(profession_id))
 
 	var margin: MarginContainer = MarginContainer.new()
@@ -311,13 +358,7 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(row)
 
-	var icon: TextureRect = TextureRect.new()
-	icon.texture = UiTheme.item_icon(_prof_icon_item(profession_id))
-	icon.custom_minimum_size = Vector2(UiTheme.px(44), UiTheme.px(44))
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(icon)
+	row.add_child(_build_prof_icon(profession_id, 44))
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -332,12 +373,15 @@ func _build_prof_grid_card(profession_id: String) -> Control:
 	vbox.add_child(name_label)
 
 	var learned: bool = ProfessionDB.is_learned(profession_id)
-	var skill: int = ProfessionDB.get_skill(profession_id) if learned else 0
+	var main_prof: bool = ProfessionDB.is_main_profession(profession_id)
+	var skill: int = _prof_skill(profession_id)
 	var sub: Label = Label.new()
 	sub.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	sub.modulate = Color(0.42, 0.34, 0.26)
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if learned:
+	if not main_prof:
+		sub.text = "%s · навык %d/%d" % [ProfessionDB.get_rank_name_for_skill(skill), skill, ProfessionDB.MAX_SKILL]
+	elif learned:
 		sub.text = "%s · навык %d/%d · мастер %s" % [ProfessionDB.get_rank_name(profession_id), skill, ProfessionDB.MAX_SKILL, trainer]
 	else:
 		sub.text = "Не изучена · рецептов: %d · мастер %s" % [RecipeDB.get_by_profession(profession_id).size(), trainer]
@@ -380,12 +424,7 @@ func _build_profession_detail(profession_id: String) -> void:
 	back.pressed.connect(_on_prof_back_pressed)
 	top.add_child(back)
 
-	var icon: TextureRect = TextureRect.new()
-	icon.texture = UiTheme.item_icon(_prof_icon_item(profession_id))
-	icon.custom_minimum_size = Vector2(UiTheme.px(40), UiTheme.px(40))
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	top.add_child(icon)
+	top.add_child(_build_prof_icon(profession_id, 40))
 
 	var titles: VBoxContainer = VBoxContainer.new()
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -398,10 +437,10 @@ func _build_profession_detail(profession_id: String) -> void:
 	trainer_label.modulate = Color(0.42, 0.34, 0.26)
 	titles.add_child(trainer_label)
 
-	if ProfessionDB.is_learned(profession_id):
-		page.add_child(_build_learned_card(profession_id))
-	else:
+	if ProfessionDB.is_main_profession(profession_id) and not ProfessionDB.is_learned(profession_id):
 		page.add_child(_build_profession_card(StringName(profession_id)))
+	else:
+		page.add_child(_build_learned_card(profession_id))
 	UiTheme.refresh(_root)
 
 
@@ -423,8 +462,9 @@ func _build_learned_card(profession_id: String) -> Control:
 	vbox.add_theme_constant_override("separation", 4)
 	margin.add_child(vbox)
 
-	var skill: int = ProfessionDB.get_skill(profession_id)
-	var rank: String = ProfessionDB.get_rank_name(profession_id)
+	var main_prof: bool = ProfessionDB.is_main_profession(profession_id)
+	var skill: int = _prof_skill(profession_id)
+	var rank: String = ProfessionDB.get_rank_name(profession_id) if main_prof else ProfessionDB.get_rank_name_for_skill(skill)
 	var row: HBoxContainer = HBoxContainer.new()
 	vbox.add_child(row)
 	var name_label: Label = Label.new()
@@ -455,7 +495,11 @@ func _build_learned_card(profession_id: String) -> Control:
 	vbox.add_child(desc)
 
 	var how: Label = Label.new()
-	how.text = "Навык растёт с каждым созданным предметом этой профессии (оранжевые рецепты — всегда, жёлтые и зелёные — медленнее, серые — уже не растут). Крафт — на станции этого ремесла, вкладка «%s»." % ProfessionDB.get_profession_name(profession_id)
+	if main_prof:
+		how.text = "Навык растёт с каждым созданным предметом этой профессии (оранжевые рецепты — всегда, жёлтые и зелёные — медленнее, серые — уже не растут). Крафт — на станции этого ремесла, вкладка «%s»." % ProfessionDB.get_profession_name(profession_id)
+	else:
+		var desc_text: String = ProfessionDB.get_desc(profession_id)
+		how.text = "Навык растёт от обычных действий: %s%s" % [desc_text, "" if desc_text.ends_with(".") else "."]
 	how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	how.add_theme_font_size_override("font_size", UiTheme.fs(12))
 	how.modulate = Color(0.16, 0.32, 0.50)
@@ -551,9 +595,9 @@ func _build_profession_card(profession_id: StringName) -> Control:
 	row.add_child(name_label)
 
 	var state: Label = Label.new()
-	state.text = "изучено"
+	state.text = "изучено" if learned else "не изучена"
 	state.add_theme_font_size_override("font_size", UiTheme.fs(13))
-	state.modulate = Color(0.16, 0.45, 0.18)
+	state.modulate = Color(0.16, 0.45, 0.18) if learned else Color(0.45, 0.38, 0.30)
 	row.add_child(state)
 
 	var desc: Label = Label.new()

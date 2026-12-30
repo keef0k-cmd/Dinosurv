@@ -1,0 +1,15 @@
+ORIGIN — подводный мир (морская декоративная живность), assets/models/underwater
+Все модели — poly.pizza, лицензия Public Domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/).
+Скачано 30.12.2026. Формат GLB (self-contained), прямые ссылки static.poly.pizza (static.poly.pizza — CDN poly.pizza).
+
+fish_1.glb — Clownfish — Quaternius, CC0 1.0 — https://poly.pizza/m/769fHo3eEB
+fish_2.glb — Yellow Tang — Quaternius, CC0 1.0 — https://poly.pizza/m/CrDlkPLon0
+fish_3.glb — Butterfly Fish — Quaternius, CC0 1.0 — https://poly.pizza/m/s2MkBeSzGy
+fish_4.glb — Parrot Fish — Quaternius, CC0 1.0 — https://poly.pizza/m/lj0WFfJkbb
+coral_1.glb — Coral Reef Set — MiniPoly, CC0 1.0 — https://poly.pizza/m/74GL45Fvdh
+coral_2.glb — Tentacle (анемон/щупальце) — Quaternius, CC0 1.0 — https://poly.pizza/m/BR1vpIvvvv
+seaweed_1.glb — Seaweed — Mohabins, CC0 1.0 — https://poly.pizza/m/oYxUdpyc4u
+seaweed_2.glb — Plant (водоросль/келп) — Quaternius, CC0 1.0 — https://poly.pizza/m/NrJN7UcglF
+starfish_1.glb — Star — Quaternius, CC0 1.0 — https://poly.pizza/m/Tyau1aS2r0
+shell_1.glb — Mussel Open — Kenney, CC0 1.0 — https://poly.pizza/m/eWHAc3Pq8z
+urchin_1.glb — Sea Urchin — Quaternius, CC0 1.0 — https://poly.pizza/m/uYSDAQuNT9

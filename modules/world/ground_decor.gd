@@ -1,8 +1,23 @@
 extends Node3D
 
-const GRASS_PER_CHUNK: int = 48
-const FLOWER_PER_CHUNK: int = 10
-const MIN_HEIGHT: float = 1.2
+const GRASS_PER_CHUNK: int = 256
+const FLOWER_PER_CHUNK: int = 40
+const GRASS_BIOME_DENSITY: Dictionary = {
+	"forest": 1.0,
+	"grass": 1.0,
+	"dirt": 0.7,
+	"stone": 0.3,
+	"sand": 0.25,
+	"snow": 0.15,
+	"river": 0.7,
+}
+const FLOWER_BIOME_DENSITY: Dictionary = {
+	"forest": 1.0,
+	"grass": 1.0,
+	"dirt": 0.5,
+	"river": 0.5,
+}
+const MIN_HEIGHT: float = 0.05
 const MAX_HEIGHT: float = 11.0
 const MIN_MOISTURE: float = -0.08
 const MAX_SLOPE: float = 0.55
@@ -14,6 +29,7 @@ var _terrain: Node = null
 var _assets: Dictionary = {}
 var _grass_keys: Array = []
 var _flower_keys: Array = []
+var _biome_keys: Dictionary = {}
 var _chunks: Dictionary = {}
 
 
@@ -103,6 +119,41 @@ func _ensure_assets() -> void:
 	_flower_keys = groups["flower"] as Array
 
 
+func _chunk_biome(cx: float, cz: float) -> String:
+	var chunk_size: float = float(WorldGenConfig.CHUNK_CELLS) * WorldGenConfig.CELL
+	var q: float = chunk_size * 0.25
+	var counts: Dictionary = {}
+	for ox in [-q, q]:
+		for oz in [-q, q]:
+			var x: float = cx + float(ox)
+			var z: float = cz + float(oz)
+			var b: String = Terrain.biome_at(x, z)
+			counts[b] = int(counts.get(b, 0)) + 1
+	var best: String = ""
+	var best_n: int = 0
+	for b in counts.keys():
+		if int(counts[b]) > best_n:
+			best_n = int(counts[b])
+			best = String(b)
+	if best_n >= 3 or best == "":
+		return best
+	return Terrain.biome_at(cx, cz)
+
+
+func _biome_keys_for(base_keys: Array, biome: String) -> Array:
+	var cache_key: String = "%s|%s" % [biome, str(base_keys)]
+	if _biome_keys.has(cache_key):
+		return _biome_keys[cache_key] as Array
+	var out: Array = []
+	for key in FloraModels.for_biome(biome):
+		if base_keys.has(key):
+			out.append(String(key))
+	if out.is_empty():
+		out = base_keys
+	_biome_keys[cache_key] = out
+	return out
+
+
 func _pick_keys(keys: Array, rng: RandomNumberGenerator) -> String:
 	if keys.is_empty():
 		return ""
@@ -120,9 +171,12 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 	var chunk_size: float = float(WorldGenConfig.CHUNK_CELLS) * WorldGenConfig.CELL
 	var origin_x: float = float(coord.x) * chunk_size
 	var origin_z: float = float(coord.y) * chunk_size
+	var biome: String = _chunk_biome(origin_x + chunk_size * 0.5, origin_z + chunk_size * 0.5)
+	var grass_density: float = float(GRASS_BIOME_DENSITY.get(biome, 0.0))
+	var flower_density: float = float(FLOWER_BIOME_DENSITY.get(biome, 0.0))
 	var batches: Array = [
-		[_grass_keys, GRASS_PER_CHUNK],
-		[_flower_keys, FLOWER_PER_CHUNK],
+		[_biome_keys_for(_grass_keys, biome), int(round(float(GRASS_PER_CHUNK) * grass_density))],
+		[_biome_keys_for(_flower_keys, biome), int(round(float(FLOWER_PER_CHUNK) * flower_density))],
 	]
 	var nodes: Array = []
 	for batch in batches:
@@ -131,12 +185,12 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 		var picked: Dictionary = {}
 		var placed: int = 0
 		var attempts: int = 0
-		while placed < want and attempts < want * 3:
+		while want > 0 and placed < want and attempts < want * 4:
 			attempts += 1
 			var x: float = origin_x + rng.randf_range(0.5, chunk_size - 0.5)
 			var z: float = origin_z + rng.randf_range(0.5, chunk_size - 0.5)
 			var h: float = Terrain.height_at(x, z)
-			if h < MIN_HEIGHT or h > MAX_HEIGHT:
+			if h <= Terrain.SEA_LEVEL or h < MIN_HEIGHT or h > MAX_HEIGHT:
 				continue
 			if Terrain.river_mask_at(x, z) > 0.1:
 				continue

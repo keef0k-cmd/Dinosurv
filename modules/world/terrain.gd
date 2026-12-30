@@ -62,6 +62,21 @@ const RIVER_SHADER_PATH: String = "res://core/shaders/sea.gdshader"
 static var _river_material: ShaderMaterial = null
 
 const GRASS_COLOR: Color = Color(0.34, 0.58, 0.2, 1.0)
+const GRASS_BIOME_COLORS: Dictionary = {
+	"grass": Color(0.34, 0.58, 0.2, 1.0),
+	"forest": Color(0.24, 0.42, 0.14, 1.0),
+	"dirt": Color(0.42, 0.52, 0.22, 1.0),
+	"stone": Color(0.42, 0.48, 0.36, 1.0),
+	"sand": Color(0.55, 0.5, 0.25, 1.0),
+	"snow": Color(0.52, 0.64, 0.52, 1.0),
+}
+
+
+static func grass_color(biome: String, moisture: float = 0.0) -> Color:
+	var base: Color = GRASS_BIOME_COLORS.get(biome, GRASS_COLOR) as Color
+	var wet: float = clampf((moisture - MOIST_DIRT) / maxf(MOIST_FOREST - MOIST_DIRT, 0.001), 0.0, 1.0)
+	var deep: Color = Color(base.r * 0.8, base.g * 0.95, base.b * 0.78, base.a)
+	return base.lerp(deep, wet * 0.35)
 
 var _chunks: Dictionary = {}
 var _pending: Array[Vector2i] = []
@@ -444,7 +459,9 @@ static func biome_material(biome: String) -> StandardMaterial3D:
 	if not SurfaceTextures.has_surface(base_key):
 		tint = GRASS_COLOR
 		if biome == "forest":
-			tint = Color(0.24, 0.42, 0.14, 1.0)
+			tint = grass_color("forest", MOIST_FOREST * 0.5)
+		elif biome == "grass":
+			tint = grass_color("grass", 0.0)
 		elif biome == "dirt":
 			tint = Color(0.45, 0.34, 0.22, 1.0)
 		elif biome == "river":

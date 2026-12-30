@@ -736,6 +736,7 @@ func _build_needs_panel() -> void:
 	add_child(_needs_box)
 	_add_need_row(&"health", "Здоровье", Color("#D9534F"))
 	_add_need_row(&"hunger", "Голод", Color("#D9A441"))
+	_add_need_row(&"oxygen", "Кислород", Color("#4FA3D9"))
 	_layout_needs_panel()
 
 
@@ -922,6 +923,7 @@ func _update_needs_ui() -> void:
 	var n: NeedsComponent = _player.needs
 	_set_need(&"health", n.health, n.max_health)
 	_set_need(&"hunger", n.hunger, n.max_hunger)
+	_set_need(&"oxygen", n.oxygen, n.max_oxygen)
 
 
 func _set_need(key: StringName, value: float, maximum: float) -> void:
