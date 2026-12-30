@@ -277,7 +277,7 @@ func _update_selected_label() -> void:
 	if _selected_label == null:
 		return
 	var idx: int = _selected_index
-	if _player == null or _player.inventory == null:
+	if not is_instance_valid(_player) or _player.inventory == null:
 		_selected_label.text = "Слот %d пуст" % (idx + 1)
 		return
 	var slot: Dictionary = _player.inventory.get_slot(idx)
@@ -316,7 +316,7 @@ func _slot_drop_check(index: int, data: Variant) -> bool:
 
 
 func _drop_on_slot(index: int, data: Variant) -> void:
-	if _player == null or _player.inventory == null:
+	if not is_instance_valid(_player) or _player.inventory == null:
 		return
 	if SlotDragButton.drop_slot(_player.inventory, index, data):
 		_refresh()
