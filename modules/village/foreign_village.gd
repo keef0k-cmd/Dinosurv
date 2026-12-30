@@ -31,10 +31,14 @@ const MARKET_BUY_MAX: float = 1.0
 const MARKET_SELL_MIN: float = 1.0
 const MARKET_SELL_MAX: float = 1.25
 const MARKET_STEP: float = 0.25
+const CAVE_BOX_COLOR: Color = Color(0.32, 0.3, 0.28)
+const CAVE_DARK_COLOR: Color = Color(0.24, 0.23, 0.22)
+const CAVE_ROOF_COLOR: Color = Color(0.24, 0.23, 0.22)
 
 # --- Что за деревня (задаётся из villages_data.gd до add_child) ---
 var village_id: String = ""
 var race_id: String = ""
+var village_type: String = "camp"
 var route_hint: String = ""
 var temperament: String = ""
 var produce: Array = []
@@ -87,6 +91,11 @@ func setup(id: String, data: Dictionary) -> void:
 	depot_capacity = 24
 	hut_scale = 0.85
 	hut_beds = 2
+	village_type = String(data.get("type", "camp"))
+	if village_type == "cave":
+		hut_box_color = CAVE_BOX_COLOR
+		hut_dark_color = CAVE_DARK_COLOR
+		hut_roof_color = CAVE_ROOF_COLOR
 
 
 func _enter_tree() -> void:
@@ -339,6 +348,10 @@ func get_village_id() -> String:
 
 func get_race_id() -> String:
 	return race_id
+
+
+func get_village_type() -> String:
+	return village_type
 
 
 func get_route_hint() -> String:

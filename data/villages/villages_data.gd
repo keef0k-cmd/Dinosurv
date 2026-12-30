@@ -125,6 +125,7 @@ func get_villages() -> Dictionary:
 		"cave_shelter": {
 			"name": "Пещерное убежище",
 			"race": "cave",
+			"type": "cave",
 			"offset": Vector3(-220, 0, 220),
 			"radius": 12.0,
 			"work_mult": 0.7,
@@ -150,6 +151,7 @@ func get_villages() -> Dictionary:
 		"deep_cave_grotto": {
 			"name": "Глубинный грот",
 			"race": "deep_cave",
+			"type": "cave",
 			"offset": Vector3(220, 0, -220),
 			"radius": 12.0,
 			"work_mult": 0.7,

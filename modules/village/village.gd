@@ -115,6 +115,9 @@ class DepotStorage extends InventoryComponent:
 	Vector3(-4.5, 0.0, 6.0),
 ]
 @export var hut_scale: float = 1.0
+@export var hut_box_color: Color = Color("#8B5A2B")
+@export var hut_dark_color: Color = Color("#5E3B1E")
+@export var hut_roof_color: Color = Color("#A9743F")
 ## Сколько жителей может спать в одной хижине.
 @export var hut_beds: int = 2
 ## Станции, которые стоят в деревне: путь к сцене и смещение от центра.
@@ -1651,9 +1654,9 @@ func _build_huts() -> void:
 ## Простое жилище: стены из брёвен, крыша-конус, тёмный вход.
 func _build_hut_mesh(hut: Node3D) -> void:
 	var s: float = hut_scale
-	var wall_color: Color = Color("#8B5A2B")
-	var dark_color: Color = Color("#5E3B1E")
-	var roof_color: Color = Color("#A9743F")
+	var wall_color: Color = hut_box_color
+	var dark_color: Color = hut_dark_color
+	var roof_color: Color = hut_roof_color
 
 	_add_box(hut, Vector3(0.0, 1.2 * s, 0.0), Vector3(4.0 * s, 2.4 * s, 4.0 * s), wall_color)
 	_add_box(hut, Vector3(0.0, 0.15 * s, 0.0), Vector3(4.2 * s, 0.3 * s, 4.2 * s), dark_color)
