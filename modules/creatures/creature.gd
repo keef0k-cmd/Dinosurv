@@ -46,6 +46,8 @@ var _anim: AnimationPlayer = null
 var _anim_state: String = ""
 var _anim_attack_left: float = 0.0
 var _walk_phase: float = 0.0
+var _anim_v: float = 0.0
+var _anim_blend: float = 0.0
 var _proc_anim: bool = false
 var _animal: Node3D = null
 var _body_rest_y: float = 0.0
@@ -149,6 +151,8 @@ func _init_anim() -> void:
 				d["rest_rot"] = node.rotation
 				d["axis_z"] = String(d.get("axis", "x")) == "z"
 				_legs.append(d)
+	_anim_v = 0.0
+	_anim_blend = 0.0
 	_anim_state = "Idle"
 	_apply_state_anim()
 	_roar_timer = randf_range(6.0, 14.0)
@@ -289,9 +293,10 @@ func _settle_ground() -> void:
 
 func _update_creature_anim(delta: float) -> void:
 	var v: float = Vector2(velocity.x, velocity.z).length()
+	_anim_v = lerpf(_anim_v, v, clampf(delta * 8.0, 0.0, 1.0))
 	var state: String = "Idle"
-	if v >= 0.15:
-		state = "Walk" if v < move_speed * 0.6 else "Gallop"
+	if _anim_v >= 0.15:
+		state = "Walk" if _anim_v < move_speed * 0.6 else "Gallop"
 	if state != _anim_state:
 		_anim_state = state
 		if _anim_attack_left <= 0.0:
@@ -303,7 +308,7 @@ func _update_creature_anim(delta: float) -> void:
 	elif _anim != null and is_instance_valid(_anim) and not _anim.is_playing():
 		_apply_state_anim()
 	if _proc_anim:
-		_update_proc_anim(delta, v, state)
+		_update_proc_anim(delta, _anim_v, state)
 	_update_creature_sounds(delta, v, state)
 
 
@@ -324,6 +329,8 @@ func _play_attack_anim_ext() -> void:
 		return
 	for n in ["Attack_Headbutt", "Attack_Kick", "Attack"]:
 		var clip: String = _anim_name(String(n))
+		if clip == "" and _anim_map.has("Attack"):
+			clip = _anim_name(String(_anim_map["Attack"]))
 		if clip == "":
 			continue
 		_anim.play(clip)
@@ -366,23 +373,7 @@ func _update_proc_anim(delta: float, v: float, state: String) -> void:
 	if _animal == null or not is_instance_valid(_animal):
 		return
 	var attacking: bool = _anim_attack_left > 0.0
-	if state == "Idle" or v < 0.15:
-		_walk_phase = 0.0
-		var k: float = clampf(delta * 8.0, 0.0, 1.0)
-		if not attacking:
-			_animal.position.y = lerpf(_animal.position.y, _body_rest_y, k)
-			_animal.rotation = _animal.rotation.lerp(_body_rest_rot, k)
-		for item in _legs:
-			var d0: Dictionary = item as Dictionary
-			var n0: Node3D = d0.get("node") as Node3D
-			if n0 == null or not is_instance_valid(n0):
-				continue
-			var rr0: Vector3 = d0.get("rest_rot", Vector3.ZERO)
-			if bool(d0.get("axis_z", false)):
-				n0.rotation.z = lerpf(n0.rotation.z, rr0.z, k)
-			else:
-				n0.rotation.x = lerpf(n0.rotation.x, rr0.x, k)
-		return
+	var k: float = clampf(delta * 8.0, 0.0, 1.0)
 	var freq: float = 2.8 / maxf(beast_height, 0.3)
 	var amp: float = 0.02
 	var roll: float = 0.04
@@ -392,12 +383,15 @@ func _update_proc_anim(delta: float, v: float, state: String) -> void:
 		amp = 0.04
 		roll = 0.07
 		amp_leg = 0.85
-	_walk_phase += delta * maxf(v, 0.5) * freq
+	_anim_blend = lerpf(_anim_blend, 0.0 if state == "Idle" else 1.0, k)
+	if state != "Idle":
+		_walk_phase += delta * maxf(v, 0.5) * freq
+	var w: float = _anim_blend
 	var bob: float = absf(sin(_walk_phase)) * amp * maxf(beast_height, 0.3)
 	if not attacking:
-		_animal.position.y = _body_rest_y + bob
-		_animal.rotation.z = _body_rest_rot.z + sin(_walk_phase) * roll
-		_animal.rotation.x = _body_rest_rot.x + sin(_walk_phase * 2.0) * 0.03
+		_animal.position.y = _body_rest_y + bob * w
+		_animal.rotation.z = lerpf(_animal.rotation.z, _body_rest_rot.z + sin(_walk_phase) * roll * w, k)
+		_animal.rotation.x = lerpf(_animal.rotation.x, _body_rest_rot.x + sin(_walk_phase * 2.0) * 0.03 * w, k)
 	for item in _legs:
 		var d1: Dictionary = item as Dictionary
 		var n1: Node3D = d1.get("node") as Node3D
@@ -405,7 +399,7 @@ func _update_proc_anim(delta: float, v: float, state: String) -> void:
 			continue
 		var rr1: Vector3 = d1.get("rest_rot", Vector3.ZERO)
 		var off: float = 0.0 if bool(d1.get("front", false)) == bool(d1.get("left", false)) else PI
-		var ang: float = sin(_walk_phase + off) * amp_leg
+		var ang: float = sin(_walk_phase + off) * amp_leg * w
 		if bool(d1.get("axis_z", false)):
 			n1.rotation.z = rr1.z + ang
 		else:

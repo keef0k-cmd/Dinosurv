@@ -57,6 +57,7 @@ var _swim_velocity: float = 0.0
 ## Была ли земля под ногами в прошлом физическом кадре.
 var _was_on_floor: bool = true
 var _water_this_frame: Node3D = null
+var _water_depth: float = 0.0
 var _water_frame: int = -1
 
 static var _waters_cache: Array[Node] = []
@@ -214,14 +215,13 @@ func get_water_at(point: Vector3) -> Node3D:
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var water: Node3D = node as Node3D
-		if not water.has_method("depth_at"):
-			continue
 		var depth: float = float(water.call("depth_at", point))
 		if depth <= 0.0:
 			continue
 		if depth > best_depth:
 			best_depth = depth
 			best = water
+	_water_depth = best_depth
 	return best
 
 
@@ -233,7 +233,7 @@ static func _waters() -> Array[Node]:
 		if loop == null:
 			return _waters_cache
 		for node in loop.get_nodes_in_group("water"):
-			if is_instance_valid(node):
+			if is_instance_valid(node) and node.has_method("depth_at"):
 				_waters_cache.append(node)
 		_waters_ms = now
 		return _waters_cache
@@ -260,7 +260,7 @@ func get_environment_speed_multiplier() -> float:
 	var water: Node3D = _water_here()
 	if water == null:
 		return 1.0
-	var depth: float = float(water.call("depth_at", global_position))
+	var depth: float = _water_depth
 	if depth <= 0.0:
 		return 1.0
 	# На самой кромке — почти как на суше, дальше сразу переход в плавание.
@@ -277,7 +277,7 @@ func apply_physics_vertical(delta: float, want_up: bool = false, want_down: bool
 		_swim_velocity = 0.0
 		return
 
-	var depth: float = float(water.call("depth_at", global_position))
+	var depth: float = _water_depth
 	var target: float = 0.0
 	if want_down:
 		target = -swim_up_velocity

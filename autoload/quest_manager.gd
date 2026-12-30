@@ -35,6 +35,8 @@ var _reach_targets: Array = []
 var _reach_dirty: bool = true
 var _cached_player: Node = null
 var _cached_player_frame: int = -1
+var _cached_village: Node = null
+var _cached_village_ms: int = -1000
 var _tracker_cache_lines: Array[String] = []
 var _tracker_cache_max: int = -1
 var _tracker_cache_valid: bool = false
@@ -114,6 +116,8 @@ func _exit_tree() -> void:
 		Events.day_started.disconnect(_invalidate_tracker_cache)
 	_cached_player = null
 	_cached_player_frame = -1
+	_cached_village = null
+	_cached_village_ms = -1000
 
 
 # ---------------------------------------------------------------- Загрузка данных
@@ -794,7 +798,13 @@ func _player_near_village() -> bool:
 	if player == null or not (player is Node3D):
 		return false
 	var pos: Vector3 = (player as Node3D).global_position
-	var village: Node = get_tree().get_first_node_in_group("village")
+	if _cached_village != null and not is_instance_valid(_cached_village):
+		_cached_village = null
+	var now_ms: int = Time.get_ticks_msec()
+	if (get_tree() != null) and (now_ms - _cached_village_ms >= 500 or (_cached_village == null and _cached_village_ms < 0)):
+		_cached_village = get_tree().get_first_node_in_group("village")
+		_cached_village_ms = now_ms
+	var village: Node = _cached_village
 	var center: Vector3 = Vector3(13.0, 0.0, 13.0)
 	var radius: float = 40.0
 	if village != null and village is Node3D:
@@ -1074,10 +1084,16 @@ func reset_for_new_world() -> void:
 	_active.clear()
 	_completed.clear()
 	_progress.clear()
+	_cached_village = null
+	_cached_village_ms = -1000
 	_reach_dirty = true
 	_reach_timer = 0.0
+	Npc.reset_shared_caches()
 	Events.quest_progress.emit("")
 
 
 func _on_game_loaded(_slot: int) -> void:
+	_cached_village = null
+	_cached_village_ms = -1000
+	Npc.reset_shared_caches()
 	Events.quest_progress.emit("")

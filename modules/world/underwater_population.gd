@@ -11,6 +11,7 @@ const FILTER_ALPHA: float = 0.38
 var _terrain: Node = null
 var _chunks: Dictionary = {}
 var _schools: Array[Node3D] = []
+var _school_base_y: Array[float] = []
 var _filter_rect: ColorRect = null
 var _player: Node3D = null
 var _submerged: float = 0.0
@@ -31,8 +32,10 @@ func _bind_terrain() -> void:
 	_terrain = get_tree().get_first_node_in_group("terrain")
 	if _terrain == null:
 		return
-	_terrain.connect("chunk_loaded", Callable(self, "_on_chunk_loaded"))
-	_terrain.connect("chunk_unloaded", Callable(self, "_on_chunk_unloaded"))
+	if not _terrain.is_connected("chunk_loaded", Callable(self, "_on_chunk_loaded")):
+		_terrain.connect("chunk_loaded", Callable(self, "_on_chunk_loaded"))
+	if not _terrain.is_connected("chunk_unloaded", Callable(self, "_on_chunk_unloaded")):
+		_terrain.connect("chunk_unloaded", Callable(self, "_on_chunk_unloaded"))
 	_reset_world()
 
 func _reset_world() -> void:
@@ -46,6 +49,7 @@ func _reset_world() -> void:
 		if is_instance_valid(school):
 			school.queue_free()
 	_schools.clear()
+	_school_base_y.clear()
 	if _terrain != null and is_instance_valid(_terrain):
 		for coord in _terrain.loaded_coords():
 			_on_chunk_loaded(coord)
@@ -213,6 +217,12 @@ func _add_school(center: Vector3) -> void:
 	school.add_child(_make_mmi(mesh, _mat("fish", Color(0.62, 0.70, 0.76)), xforms, []))
 	add_child(school)
 	_schools.append(school)
+	_school_base_y.append(center.y)
+
+func _bind_waters() -> void:
+	for node in get_tree().get_nodes_in_group("water"):
+		if node != null and is_instance_valid(node) and node.has_method("depth_at"):
+			_waters.append(node)
 
 func _process(delta: float) -> void:
 	if _terrain != null and not is_instance_valid(_terrain):
@@ -226,25 +236,28 @@ func _process(delta: float) -> void:
 		if not is_instance_valid(s):
 			continue
 		s.rotate_y(delta * 0.35)
-		s.position.y = float(s.get_meta("base_y", s.position.y)) + sin(t * 0.8 + float(i)) * 0.35
+		var base_y: float = _school_base_y[i] if i < _school_base_y.size() else s.position.y
+		s.position.y = base_y + sin(t * 0.8 + float(i)) * 0.35
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
+	if _waters.is_empty():
+		_bind_waters()
 	var target: float = 0.0
 	if _player != null:
-		if _waters.is_empty():
-			for node in get_tree().get_nodes_in_group("water"):
-				if node != null and is_instance_valid(node):
-					_waters.append(node)
 		var depth: float = 0.0
 		for i in range(_waters.size() - 1, -1, -1):
 			var node: Node = _waters[i]
 			if node == null or not is_instance_valid(node):
 				_waters.remove_at(i)
 				continue
-			if node.has_method("depth_at"):
-				depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
+			depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
 		target = clampf(depth / 5.0, 0.0, 1.0)
 	_submerged = move_toward(_submerged, target, delta * 1.6)
-	if _filter_rect != null:
-		_filter_rect.visible = _submerged > 0.01
-		_filter_rect.color = Color(0.05, 0.25, 0.35, _submerged * FILTER_ALPHA)
+	if _filter_rect == null:
+		return
+	if _submerged <= 0.01:
+		if _filter_rect.visible:
+			_filter_rect.visible = false
+		return
+	_filter_rect.visible = true
+	_filter_rect.color = Color(0.05, 0.25, 0.35, _submerged * FILTER_ALPHA)

@@ -73,7 +73,9 @@ class _Grid:
 		var r2: float = radius * radius
 		for ix in range(cx - reach, cx + reach + 1):
 			for iz in range(cz - reach, cz + reach + 1):
-				var arr: Array = _cells.get(_key(ix, iz), [])
+				var arr: Variant = _cells.get(_key(ix, iz))
+				if arr == null:
+					continue
 				for raw in arr:
 					var p: Vector3 = raw
 					var dx: float = p.x - pos.x

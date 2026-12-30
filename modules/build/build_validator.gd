@@ -11,6 +11,7 @@ const MAX_AIM_HEIGHT_DELTA: float = 3.0
 const MAX_FLAT_DELTA: float = 1.0
 const GROUND_FLAT_RADIUS: float = 1.0
 const OBSTACLE_DEDUP: float = 0.1
+const FOUNDATION_OFFSETS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 ## Препятствия XZ от деревень (хижины, станции): {"node": Node, "center": Vector3, "radius": float}.
 static var _obstacles: Array[Dictionary] = []
@@ -60,6 +61,7 @@ static func validate(
 ) -> Dictionary:
 	if not aim_point.is_finite():
 		return _fail("Нет цели")
+	var groups: Dictionary = {}
 	var element: Dictionary = BuildData.get_element(piece_id)
 	if element.is_empty():
 		return _fail("Нет элемента")
@@ -75,15 +77,15 @@ static func validate(
 			return _fail(_busy_edge_reason(edge_occupied[top_key_v]))
 		var top_ground: float = Terrain.height_at(top_pos.x, top_pos.z)
 		var top_ground_pos: Vector3 = Vector3(top_pos.x, top_ground, top_pos.z)
-		if top_ground < Terrain.SEA_LEVEL or _is_underwater(top_ground_pos):
+		if top_ground < Terrain.SEA_LEVEL or _is_underwater(top_ground_pos, _group_lazy(groups, "water")):
 			return _fail("Вода")
 		if Terrain.river_mask_at(top_pos.x, top_pos.z) > 0.1:
 			return _fail("Русло реки")
-		if _has_resource_near(top_ground_pos, 1.0, 0.0):
+		if _has_resource_near(top_ground_pos, 1.0, 0.0, _group_lazy(groups, "resource_node")):
 			return _fail("Здесь дерево/камень")
 		if _is_in_obstacle(top_pos, BuildGridScript.GRID * 0.5):
 			return _fail("Рядом деревня")
-		if _is_in_keep_clear(top_pos, 0.0):
+		if _is_in_keep_clear(top_pos, 0.0, _group_lazy(groups, "keep_clear")):
 			return _fail("Рядом деревня")
 		if not _has_cost(element, has_item):
 			return _fail("Не хватает материалов")
@@ -99,15 +101,15 @@ static func validate(
 			return _fail(_busy_edge_reason(edge_occupied[anchor["key"]]))
 		var edge_ground: float = Terrain.height_at(edge_pos.x, edge_pos.z)
 		var edge_ground_pos: Vector3 = Vector3(edge_pos.x, edge_ground, edge_pos.z)
-		if edge_ground < Terrain.SEA_LEVEL or _is_underwater(edge_ground_pos):
+		if edge_ground < Terrain.SEA_LEVEL or _is_underwater(edge_ground_pos, _group_lazy(groups, "water")):
 			return _fail("Вода")
 		if Terrain.river_mask_at(edge_pos.x, edge_pos.z) > 0.1:
 			return _fail("Русло реки")
-		if _has_resource_near(edge_pos, 1.0, 0.0):
+		if _has_resource_near(edge_pos, 1.0, 0.0, _group_lazy(groups, "resource_node")):
 			return _fail("Здесь дерево/камень")
 		if _is_in_obstacle(edge_pos, BuildGridScript.GRID * 0.5):
 			return _fail("Рядом деревня")
-		if _is_in_keep_clear(edge_pos, 0.0):
+		if _is_in_keep_clear(edge_pos, 0.0, _group_lazy(groups, "keep_clear")):
 			return _fail("Рядом деревня")
 		if not _has_cost(element, has_item):
 			return _fail("Не хватает материалов")
@@ -119,18 +121,18 @@ static func validate(
 			return _fail("Занято")
 		var ground_h: float = Terrain.height_at(aim_point.x, aim_point.z)
 		var ground_pos: Vector3 = Vector3(aim_point.x, ground_h, aim_point.z)
-		if ground_h < Terrain.SEA_LEVEL or _is_underwater(ground_pos):
+		if ground_h < Terrain.SEA_LEVEL or _is_underwater(ground_pos, _group_lazy(groups, "water")):
 			return _fail("Вода")
 		if Terrain.river_mask_at(aim_point.x, aim_point.z) > 0.1:
 			return _fail("Русло реки")
 		if not Terrain.is_flat(aim_point.x, aim_point.z, GROUND_FLAT_RADIUS, MAX_FLAT_DELTA):
 			return _fail("Слишком крутой склон")
-		if _has_resource_near(ground_pos, 1.2, 0.0):
+		if _has_resource_near(ground_pos, 1.2, 0.0, _group_lazy(groups, "resource_node")):
 			return _fail("Здесь дерево/камень")
 		var ground_extra: float = 0.5 * maxf(float(element.get("size", Vector3.ONE).x), float(element.get("size", Vector3.ONE).z))
 		if _is_in_obstacle(ground_pos, ground_extra):
 			return _fail("Рядом деревня")
-		if _is_in_keep_clear(ground_pos, 0.0):
+		if _is_in_keep_clear(ground_pos, 0.0, _group_lazy(groups, "keep_clear")):
 			return _fail("Рядом деревня")
 	else:
 		var footprint: Vector2i = element.get("footprint", Vector2i.ONE)
@@ -139,7 +141,7 @@ static func validate(
 			if occupied.has(c):
 				return _fail("Занято")
 		var center: Vector3 = _cells_center(cells)
-		if center.y < Terrain.SEA_LEVEL or _is_underwater(center):
+		if center.y < Terrain.SEA_LEVEL or _is_underwater(center, _group_lazy(groups, "water")):
 			return _fail("Вода")
 		for c in cells:
 			var c_pos: Vector3 = BuildGridScript.cell_center(c)
@@ -150,7 +152,7 @@ static func validate(
 			return _fail("Слишком крутой склон")
 		for c in cells:
 			var cell_center: Vector3 = BuildGridScript.cell_center(c)
-			if _has_resource_near(cell_center, 1.0, 0.6):
+			if _has_resource_near(cell_center, 1.0, 0.6, _group_lazy(groups, "resource_node")):
 				return _fail("Здесь дерево/камень")
 		var footprint_extra: float = maxf(float(footprint.x), float(footprint.y)) * BuildGridScript.GRID * 0.5
 		if _is_in_obstacle(center, footprint_extra):
@@ -158,7 +160,7 @@ static func validate(
 		for c in cells:
 			if _is_in_obstacle(BuildGridScript.cell_center(c), BuildGridScript.GRID * 0.5):
 				return _fail("Рядом деревня")
-		if _is_in_keep_clear(center, radius):
+		if _is_in_keep_clear(center, radius, _group_lazy(groups, "keep_clear")):
 			return _fail("Рядом деревня")
 		if String(element.get("requires", "")) == "foundation" and not _has_foundation(cells, pieces_by_cell):
 			return _fail("Нужен фундамент")
@@ -186,23 +188,33 @@ static func _fail(reason: String) -> Dictionary:
 	return {"ok": false, "reason": reason}
 
 
+static func _group_nodes(group: String) -> Array:
+	var tree: SceneTree = Engine.get_main_loop() as SceneTree
+	if tree == null:
+		return []
+	return tree.get_nodes_in_group(group)
+
+
+static func _group_lazy(groups: Dictionary, group: String) -> Array:
+	if not groups.has(group):
+		groups[group] = _group_nodes(group)
+	return groups[group] as Array
+
+
 static func _has_cost(element: Dictionary, has_item: Callable) -> bool:
 	var cost: Dictionary = element.get("cost", {})
 	if cost.is_empty():
 		return true
 	if not has_item.is_valid():
 		return false
-	for raw_id in cost.keys():
+	for raw_id in cost:
 		if not bool(has_item.call(StringName(String(raw_id)), int(cost[raw_id]))):
 			return false
 	return true
 
 
-static func _is_underwater(point: Vector3) -> bool:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	if tree == null:
-		return false
-	for node in tree.get_nodes_in_group("water"):
+static func _is_underwater(point: Vector3, waters: Array) -> bool:
+	for node in waters:
 		if node == null or not is_instance_valid(node):
 			continue
 		if node.has_method("is_point_underwater") and bool(node.call("is_point_underwater", point)):
@@ -210,11 +222,8 @@ static func _is_underwater(point: Vector3) -> bool:
 	return false
 
 
-static func _has_resource_near(point: Vector3, factor: float, extra: float) -> bool:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	if tree == null:
-		return false
-	for node in tree.get_nodes_in_group("resource_node"):
+static func _has_resource_near(point: Vector3, factor: float, extra: float, resources: Array) -> bool:
+	for node in resources:
 		if node == null or not is_instance_valid(node) or not (node is Node3D):
 			continue
 		var res_node: Node3D = node as Node3D
@@ -237,11 +246,8 @@ static func _is_in_obstacle(point: Vector3, extra: float) -> bool:
 	return false
 
 
-static func _is_in_keep_clear(point: Vector3, extra: float) -> bool:
-	var tree: SceneTree = Engine.get_main_loop() as SceneTree
-	if tree == null:
-		return false
-	for node in tree.get_nodes_in_group("keep_clear"):
+static func _is_in_keep_clear(point: Vector3, extra: float, keeps: Array) -> bool:
+	for node in keeps:
 		if node == null or not is_instance_valid(node) or not (node is Node3D):
 			continue
 		if not node.has_method("get_clear_radius"):
@@ -269,7 +275,7 @@ static func _has_foundation(cells: Array[Vector2i], pieces_by_cell: Dictionary) 
 		var piece: BuildPiece = pieces_by_cell.get(c, null) as BuildPiece
 		if piece != null and piece.piece_id == &"foundation":
 			return true
-	var offsets: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var offsets: Array[Vector2i] = FOUNDATION_OFFSETS
 	for c in cells:
 		for off in offsets:
 			var piece: BuildPiece = pieces_by_cell.get(c + off, null) as BuildPiece
@@ -290,7 +296,11 @@ static func _has_edge_support(piece_id: StringName, cell: Vector2i, rot_steps: i
 		if dir == Vector2i.ZERO:
 			continue
 		var sock_cell: Vector2i = sock.get("cell", cell)
-		var sock_pos: Vector3 = sock.get("pos", BuildGridScript.cell_center(sock_cell))
+		var sock_pos: Vector3 = Vector3.ZERO
+		if sock.has("pos"):
+			sock_pos = sock["pos"]
+		else:
+			sock_pos = BuildGridScript.cell_center(sock_cell)
 		var neighbor: Variant = pieces_by_cell.get(sock_cell + dir, null)
 		if neighbor == null or not (neighbor is BuildPiece):
 			continue

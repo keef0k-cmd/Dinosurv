@@ -26,10 +26,11 @@ func _cache_water() -> void:
 		if w != null and w is Node3D:
 			_water = w as Node3D
 			return
-	for node in get_tree().get_nodes_in_group("water"):
-		if node != null and is_instance_valid(node) and node is Node3D and not node.is_in_group("water_source"):
+	for node in get_tree().get_nodes_in_group("water_source"):
+		if node != null and is_instance_valid(node) and node is Node3D:
 			_water = node as Node3D
 			return
+
 
 
 func _find_player() -> Node3D:

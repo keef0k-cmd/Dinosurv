@@ -67,6 +67,7 @@ var _chunks: Dictionary = {}
 var _pending: Array[Vector2i] = []
 var _center_coord: Vector2i = Vector2i(1 << 30, 1 << 30)
 var _player: Node3D = null
+var _player_lookup_ms: int = -1000
 
 
 static func set_world(seed_value: int, spawn: Vector3) -> void:
@@ -133,7 +134,11 @@ func _process(_delta: float) -> void:
 	if not is_inside_tree():
 		return
 	if _player == null or not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("player") as Node3D
+		_player = null
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms - _player_lookup_ms >= 500:
+			_player_lookup_ms = now_ms
+			_player = get_tree().get_first_node_in_group("player") as Node3D
 	var p: Vector3 = spawn_center
 	if _player != null:
 		p = _player.global_position

@@ -11,6 +11,7 @@ extends Node
 ## Поставить PEACEFUL_TESTING = false — вернуть обычный режим.
 
 const PEACEFUL_TESTING: bool = true
+const VILLAGES_ENABLED: bool = false
 
 ## Задания, которые в мирном режиме не выполнить (налёты, осада, ночная охота, мамонт).
 const PEACEFUL_BLOCKED_QUESTS: Array[String] = [
@@ -24,6 +25,11 @@ const PEACEFUL_BLOCKED_QUESTS: Array[String] = [
 ## Сейчас мирный режим?
 func is_peaceful() -> bool:
 	return PEACEFUL_TESTING
+
+
+## Спавн чужих деревень разрешён?
+func is_villages_enabled() -> bool:
+	return VILLAGES_ENABLED
 
 
 ## Задание закрыто мирным режимом?

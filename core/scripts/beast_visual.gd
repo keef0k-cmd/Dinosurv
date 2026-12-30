@@ -20,14 +20,11 @@ const MODEL_FILES: Dictionary = {
 	"rabbit": "rabbit.glb",
 	"bear": "bear.glb",
 	"cave_bear": "bear.glb",
-	"triceratops": "triceratops.glb",
-	"stegosaurus": "stegosaurus.glb",
-	"brachiosaurus": "brachiosaurus.glb",
-	"parasaurolophus": "parasaurolophus.glb",
-	"raptor": "raptor.glb",
-	"tyrannosaurus": "tyrannosaurus.glb",
-	"compsognathus": "compsognathus.glb",
-	"pteranodon": "pteranodon.glb",
+	"triceratops": "triceratops.fbx",
+	"stegosaurus": "stegosaurus.fbx",
+	"parasaurolophus": "parasaurolophus.fbx",
+	"raptor": "raptor.fbx",
+	"tyrannosaurus": "tyrannosaurus.fbx",
 }
 const MODEL_HEIGHTS: Dictionary = {
 	"deer": 1.6,
@@ -40,12 +37,12 @@ const MODEL_HEIGHTS: Dictionary = {
 	"rabbit": 0.45,
 	"bear": 1.2,
 	"cave_bear": 1.4,
-	"triceratops": 2.6,
-	"stegosaurus": 2.8,
+	"triceratops": 8.9,
+	"stegosaurus": 10.5,
 	"brachiosaurus": 6.0,
-	"parasaurolophus": 2.0,
-	"raptor": 1.4,
-	"tyrannosaurus": 4.2,
+	"parasaurolophus": 5.76,
+	"raptor": 6.08,
+	"tyrannosaurus": 14.68,
 	"compsognathus": 0.7,
 	"pteranodon": 1.8,
 }
@@ -53,6 +50,11 @@ const MODEL_ROT_Y: Dictionary = {"mammoth": -90.0}
 const MODEL_TINTS: Dictionary = {"boar_angry": Color(0.9, 0.55, 0.45), "cave_bear": Color(0.55, 0.5, 0.48)}
 const MODEL_ANIM: Dictionary = {
 	"rabbit": {"Idle": "Basic", "Walk": "Jump", "Gallop": "Run"},
+	"triceratops": {"Idle": "Triceratops_Idle", "Walk": "Triceratops_Walk", "Gallop": "Triceratops_Run", "Attack": "Triceratops_Attack"},
+	"stegosaurus": {"Idle": "Stegosaurus_Idle", "Walk": "Stegosaurus_Walk", "Gallop": "Stegosaurus_Run", "Attack": "Stegosaurus_Attack"},
+	"parasaurolophus": {"Idle": "Parasaurolophus_Idle", "Walk": "Parasaurolophus_Walk", "Gallop": "Parasaurolophus_Run", "Attack": "Parasaurolophus_Attack"},
+	"raptor": {"Idle": "Velociraptor_Idle", "Walk": "Velociraptor_Walk", "Gallop": "Velociraptor_Run", "Attack": "Velociraptor_Attack"},
+	"tyrannosaurus": {"Idle": "TRex_Idle", "Walk": "TRex_Walk", "Gallop": "TRex_Run", "Attack": "TRex_Attack"},
 }
 
 static func build(
@@ -137,12 +139,15 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 	for n in _mesh_instances(inst):
 		if n is MeshInstance3D and (String((n as MeshInstance3D).name) == "Carrot" or (hide_plane and String((n as MeshInstance3D).name) == "Plane")):
 			(n as MeshInstance3D).visible = false
-	var box: AABB = _aabb_of(inst)
+	var is_dino: bool = species in DINO_MODELS
+	var box: AABB = _skinned_aabb(inst) if is_dino else _aabb_of(inst)
 	if box.size.y <= 0.0001:
 		inst.free()
 		return false
-	var target: float = float(MODEL_HEIGHTS.get(species, height * 2.0))
-	var k: float = target / box.size.y
+	var k: float = 1.0
+	if not is_dino:
+		var target: float = float(MODEL_HEIGHTS.get(species, height * 2.0))
+		k = target / box.size.y
 	var tint: Color = MODEL_TINTS.get(species, Color.WHITE)
 	inst.scale = Vector3.ONE * k
 	inst.position = Vector3(-(box.position.x + box.size.x * 0.5) * k, -box.position.y * k, -(box.position.z + box.size.z * 0.5) * k)
@@ -155,15 +160,15 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 		if mi.material_override is StandardMaterial3D:
 			var ov: StandardMaterial3D = (mi.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
 			SurfaceTextures.make_matte(ov)
-			if ov.albedo_texture == null:
+			if ov.albedo_texture == null and not is_dino:
 				ov.albedo_color = ov.albedo_color * body_color * tint
 			mi.material_override = ov
 		for i in mi.mesh.get_surface_count():
 			var mat: Material = mi.mesh.surface_get_material(i)
 			if mat is StandardMaterial3D:
-				var st: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var st: StandardMaterial3D = _copy_matte(mat as StandardMaterial3D) if is_dino else (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
 				SurfaceTextures.make_matte(st)
-				if st.albedo_texture == null:
+				if st.albedo_texture == null and not is_dino:
 					st.albedo_color = st.albedo_color * body_color * tint
 				mi.set_surface_override_material(i, st)
 	root.add_child(inst)
@@ -177,6 +182,18 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 	if not amap.is_empty():
 		root.set_meta("anim_map", amap)
 	return true
+
+
+static func _copy_matte(src: StandardMaterial3D) -> StandardMaterial3D:
+	var m: StandardMaterial3D = StandardMaterial3D.new()
+	m.albedo_color = src.albedo_color
+	m.albedo_texture = src.albedo_texture
+	m.vertex_color_use_as_albedo = src.vertex_color_use_as_albedo
+	m.cull_mode = src.cull_mode
+	m.shading_mode = src.shading_mode
+	m.metallic = src.metallic
+	m.roughness = src.roughness
+	return SurfaceTextures.make_matte(m)
 
 
 static func _is_leg_surface(mi: MeshInstance3D, s: int) -> bool:
@@ -208,9 +225,12 @@ static func _build_arrays(src: Array, idx: PackedInt32Array, tris: Array, xf: Tr
 	var vs: PackedVector3Array = PackedVector3Array()
 	var ns: PackedVector3Array = PackedVector3Array()
 	var us: PackedVector2Array = PackedVector2Array()
+	var seq_ok: bool = true
 	for t in tris:
 		for k in 3:
 			var vi: int = idx[int(t) * 3 + k]
+			if vi != vs.size():
+				seq_ok = false
 			vs.append(xf * verts[vi] + offset)
 			if has_n:
 				ns.append(nrm[vi])
@@ -221,6 +241,10 @@ static func _build_arrays(src: Array, idx: PackedInt32Array, tris: Array, xf: Tr
 		out[Mesh.ARRAY_NORMAL] = ns
 	if has_u:
 		out[Mesh.ARRAY_TEX_UV] = us
+	if seq_ok and src.size() > Mesh.ARRAY_COLOR and src[Mesh.ARRAY_COLOR] != null and src[Mesh.ARRAY_COLOR].size() == vs.size():
+		out[Mesh.ARRAY_COLOR] = src[Mesh.ARRAY_COLOR]
+	if seq_ok and src.size() > Mesh.ARRAY_TANGENT and src[Mesh.ARRAY_TANGENT] != null and src[Mesh.ARRAY_TANGENT].size() == vs.size() * 4:
+		out[Mesh.ARRAY_TANGENT] = src[Mesh.ARRAY_TANGENT]
 	return out
 
 
@@ -408,6 +432,76 @@ static func _split_legs(root: Node3D, inst: Node3D) -> void:
 		mi4.mesh = body_meshes[mi_idx3] as ArrayMesh
 	if not leg_list.is_empty():
 		root.set_meta("legs", leg_list)
+
+
+static func _skinned_aabb(inst: Node3D) -> AABB:
+	var first: bool = true
+	var skinned: bool = false
+	var box: AABB = AABB()
+	for n in _mesh_instances(inst):
+		var mi: MeshInstance3D = n as MeshInstance3D
+		if mi == null or mi.mesh == null or not mi.visible:
+			continue
+		var sk: Skeleton3D = null
+		for p in mi.find_children("*", "Skeleton3D", true, false):
+			sk = p as Skeleton3D
+		if sk == null:
+			var cur: Node = mi.get_parent()
+			while cur != null and cur != inst and sk == null:
+				if cur is Skeleton3D:
+					sk = cur as Skeleton3D
+				cur = cur.get_parent()
+		var skin: Skin = mi.skin
+		if sk == null or skin == null:
+			var ab: AABB = _aabb_of(inst)
+			return ab if first else box.merge(ab)
+		var mats: Array = []
+		for b in skin.get_bind_count():
+			var bone_idx: int = skin.get_bind_bone(b)
+			if bone_idx < 0:
+				bone_idx = sk.find_bone(skin.get_bind_name(b))
+			if bone_idx < 0:
+				continue
+			mats.append(sk.get_bone_global_pose(bone_idx) * skin.get_bind_pose(b))
+		if mats.is_empty():
+			var ab_m: AABB = _aabb_of(inst)
+			return ab_m if first else box.merge(ab_m)
+		var sk_rel: Transform3D = inst.transform * _rel(sk, inst)
+		for s in mi.mesh.get_surface_count():
+			var arr: Array = mi.mesh.surface_get_arrays(s)
+			if arr.is_empty() or arr[Mesh.ARRAY_VERTEX] == null:
+				continue
+			if not (arr[Mesh.ARRAY_BONES] is PackedInt32Array) or not (arr[Mesh.ARRAY_WEIGHTS] is PackedFloat32Array):
+				continue
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			if verts.is_empty() or bones.is_empty() or weights.is_empty():
+				continue
+			var per: int = bones.size() / verts.size()
+			if weights.size() / verts.size() < per:
+				per = weights.size() / verts.size()
+			if per <= 0:
+				continue
+			skinned = true
+			for i in verts.size():
+				var v: Vector3 = verts[i]
+				var acc: Vector3 = Vector3.ZERO
+				for k in per:
+					var bi: int = bones[i * per + k]
+					var w: float = weights[i * per + k]
+					if w <= 0.0 or bi < 0 or bi >= mats.size():
+						continue
+					acc += (mats[bi] as Transform3D) * v * w
+				var p: Vector3 = sk_rel * acc
+				if first:
+					box = AABB(p, Vector3.ZERO)
+					first = false
+				else:
+					box = box.expand(p)
+	if not skinned:
+		return _aabb_of(inst)
+	return box
 
 
 static func find_anim(root: Node3D) -> AnimationPlayer:

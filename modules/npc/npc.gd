@@ -61,6 +61,19 @@ static var _lit_fire_shared: Array = []
 static var _lit_fire_shared_ms: int = -1
 static var _burning_fire_shared: Array = []
 static var _burning_fire_shared_ms: int = -1
+static var _beast_shared: Array = []
+static var _beast_shared_ms: int = -1
+
+
+static func reset_shared_caches() -> void:
+	_raid_shared = []
+	_raid_shared_ms = -1
+	_lit_fire_shared = []
+	_lit_fire_shared_ms = -1
+	_burning_fire_shared = []
+	_burning_fire_shared_ms = -1
+	_beast_shared = []
+	_beast_shared_ms = -1
 
 @export_group("Кто это")
 ## id из npcs_data.gd: caveman, caveman_hunter, tribesman, shaman, trader, warrior,
@@ -1506,7 +1519,7 @@ func _is_raid_raider() -> bool:
 
 
 func _nodes_cached(group: String, ttl: float) -> Array:
-	if get_tree() == null:
+	if not is_inside_tree():
 		return []
 	var t: float = float(_group_cache_t.get(group, 0.0))
 	var now: float = float(Time.get_ticks_msec()) * 0.001
@@ -1570,21 +1583,37 @@ func _nearest_beast_enemy() -> Actor:
 		return null
 	var best: Actor = null
 	var best_d: float = GUARD_BEAST_RADIUS
-	for group in ["hostile_creature", "creature"]:
-		for node in _nodes_cached(group, 0.5):
-			if not is_instance_valid(node) or not (node is Actor):
-				continue
-			if node.is_in_group("raid_raider") or node.is_in_group("npc"):
-				continue
-			if not node.is_in_group("hostile_creature") and node.get("hostile") != true:
-				continue
-			if node.has_method("is_alive") and not bool(node.call("is_alive")):
-				continue
-			var d: float = _flat_distance((node as Node3D).global_position)
-			if d < best_d:
-				best_d = d
-				best = node as Actor
+	for node in _shared_beasts():
+		if not is_instance_valid(node) or not (node is Actor):
+			continue
+		if node.is_in_group("raid_raider") or node.is_in_group("npc"):
+			continue
+		if not node.is_in_group("hostile_creature") and node.get("hostile") != true:
+			continue
+		if node.has_method("is_alive") and not bool(node.call("is_alive")):
+			continue
+		var d: float = _flat_distance((node as Node3D).global_position)
+		if d < best_d:
+			best_d = d
+			best = node as Actor
 	return best
+
+
+func _shared_beasts() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _beast_shared_ms >= 0 and now - _beast_shared_ms < RAID_SHARED_CACHE_MS:
+		return _beast_shared
+	if not is_inside_tree():
+		return []
+	var tree: SceneTree = get_tree()
+	var fresh: Array = []
+	for group in ["hostile_creature", "creature"]:
+		for node in tree.get_nodes_in_group(group):
+			if is_instance_valid(node) and node is Actor and not fresh.has(node):
+				fresh.append(node)
+	_beast_shared = fresh
+	_beast_shared_ms = now
+	return _beast_shared
 
 
 func _get_schedule() -> RefCounted:
@@ -2400,7 +2429,7 @@ func _pick_gather_resource() -> ResourceNode:
 		return _work_node
 	var best: ResourceNode = null
 	var best_dist: float = INF
-	for node in get_tree().get_nodes_in_group("resource_node"):
+	for node in _nodes_cached("resource_node", 0.5):
 		if not is_instance_valid(node) or not (node is ResourceNode):
 			continue
 		var rn: ResourceNode = node as ResourceNode
@@ -2472,7 +2501,7 @@ func _has_station_profession() -> bool:
 func _find_station_target() -> Node3D:
 	var best: Node3D = null
 	var best_dist: float = work_radius
-	for node in get_tree().get_nodes_in_group("station"):
+	for node in _nodes_cached("station", 1.0):
 		if not is_instance_valid(node) or not (node is Node3D):
 			continue
 		# Колодец, факел и прочие постройки без станка пропускаем: за ними не работают.
@@ -2788,17 +2817,16 @@ func _act_fight(delta: float) -> void:
 func _find_build_target() -> Node3D:
 	var best: Node3D = null
 	var best_d: float = attack_range + 0.6
-	for node in get_tree().get_nodes_in_group("build_piece"):
-		if not is_instance_valid(node) or not (node is Node3D):
+	for node in _nodes_cached("build_piece", 0.5):
+		if not is_instance_valid(node):
 			continue
-		if not node.has_method("take_damage"):
+		var piece: BuildPiece = node as BuildPiece
+		if piece == null or not piece.is_alive():
 			continue
-		if node.has_method("is_alive") and not bool(node.call("is_alive")):
-			continue
-		var d: float = _flat_distance((node as Node3D).global_position)
+		var d: float = _flat_distance(piece.global_position)
 		if d <= best_d:
 			best_d = d
-			best = node as Node3D
+			best = piece
 	return best
 
 

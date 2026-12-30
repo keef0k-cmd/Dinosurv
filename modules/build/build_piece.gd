@@ -57,8 +57,14 @@ func _ready() -> void:
 	_visual.rotation.y = float(rot_steps) * PI * 0.5
 	add_child(_visual)
 
-	_build_visual(piece_id, _mat)
-	_build_collision(piece_id)
+	var parts: Array = []
+	match piece_id:
+		&"door_wall", &"plank_door_wall", &"brick_door_wall":
+			parts = _wall_parts()
+		&"stairs":
+			parts = _stair_parts()
+	_build_visual(piece_id, _mat, parts)
+	_build_collision(piece_id, parts)
 	_apply_damage_visual()
 
 
@@ -254,7 +260,7 @@ func _wall_parts() -> Array:
 	]
 
 
-func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
+func _build_visual(id: StringName, mat: StandardMaterial3D, parts: Array = []) -> void:
 	match id:
 		&"foundation":
 			var base_y: float = _base_size.y * 0.5
@@ -268,7 +274,7 @@ func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(off, 0.2 + base_y, 0.0))
 			_add_part(mat, Vector3(rim_t, rim_h, rim_len), Vector3(-off, 0.2 + base_y, 0.0))
 		&"door_wall", &"plank_door_wall", &"brick_door_wall":
-			for p in _wall_parts():
+			for p in parts:
 				_add_part(mat, p["size"], p["pos"])
 		&"door":
 			_add_part(mat, Vector3(0.08, 2.2, 0.15), Vector3(0.46, 1.1, 0.0))
@@ -284,7 +290,7 @@ func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 				_add_part_to(_door_pivot, mat, Vector3(0.86, 0.12, 0.1), Vector3(0.46, plank_y, 0.06))
 			_add_part_to(_door_pivot, mat, Vector3(0.06, 0.24, 0.08), Vector3(0.84, 1.0, 0.07))
 		&"stairs":
-			for p in _stair_parts():
+			for p in parts:
 				_add_part(mat, p["size"], p["pos"])
 		&"roof":
 			var slope_half: float = (0.2 * cos(PI / 6.0) + 2.2 * sin(PI / 6.0)) * 0.5
@@ -295,13 +301,12 @@ func _build_visual(id: StringName, mat: StandardMaterial3D) -> void:
 			_add_part(mat, _base_size, Vector3(0.0, _base_size.y * 0.5, 0.0))
 
 
-func _build_collision(id: StringName) -> void:
-	var parts: Array = []
+func _build_collision(id: StringName, parts: Array = []) -> void:
 	match id:
 		&"door_wall", &"plank_door_wall", &"brick_door_wall":
-			parts = _wall_parts()
+			pass
 		&"stairs":
-			parts = _stair_parts()
+			pass
 		&"door":
 			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(0.46, 1.1, 0.0)})
 			parts.append({"size": Vector3(0.08, 2.2, 0.2), "pos": Vector3(-0.46, 1.1, 0.0)})

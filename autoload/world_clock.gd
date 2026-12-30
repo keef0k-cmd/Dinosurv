@@ -35,6 +35,8 @@ var _time_of_day: float = 0.0
 var _day: int = 1
 var _was_night: bool = false
 var _last_hour: int = -1
+var _light_accum: float = 0.0
+const LIGHT_UPDATE_SECONDS: float = 0.1
 
 var _sun: DirectionalLight3D = null
 var _env: Environment = null
@@ -255,7 +257,10 @@ func _advance(delta_fraction: float) -> bool:
 		Events.day_started.emit(_day)
 		Events.day_ended.emit(_day - 1)
 	_check_phases()
-	_apply_lighting()
+	_light_accum += delta_fraction * maxf(1.0, day_length_seconds)
+	if _light_accum >= LIGHT_UPDATE_SECONDS:
+		_light_accum = 0.0
+		_apply_lighting()
 	var hour: int = get_hour()
 	if hour != _last_hour:
 		_last_hour = hour

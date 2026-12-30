@@ -7,14 +7,14 @@ static var _wind_cache: Dictionary = {}
 const FloraSway := preload("res://core/scripts/flora_sway.gd")
 const FloraWind := preload("res://core/shaders/flora_wind.gdshader")
 
-static func add(root: Node3D, file_path: String, node_name: String, height: float, rot_y: float, sway: float = 0.0, wind: bool = false) -> Node3D:
-	return add_tinted(root, file_path, node_name, height, rot_y, sway, Color(-1.0, -1.0, -1.0, 0.0), wind)
+static func add(root: Node3D, file_path: String, node_name: String, height: float, rot_y: float, sway: float = 0.0, wind: bool = false, card: bool = false) -> Node3D:
+	return add_tinted(root, file_path, node_name, height, rot_y, sway, Color(-1.0, -1.0, -1.0, 0.0), wind, card)
 
 
-static func add_tinted(root: Node3D, file_path: String, node_name: String, height: float, rot_y: float, sway: float, tint: Color, wind: bool = false) -> Node3D:
+static func add_tinted(root: Node3D, file_path: String, node_name: String, height: float, rot_y: float, sway: float, tint: Color, wind: bool = false, card: bool = false) -> Node3D:
 	if root == null or file_path == "" or node_name == "" or height <= 0.0:
 		return null
-	var geo: Dictionary = _geometry_tinted(file_path, node_name, tint)
+	var geo: Dictionary = _geometry_tinted(file_path, node_name, tint, card)
 	if geo.is_empty():
 		return null
 	var box: AABB = geo["aabb"]
@@ -25,7 +25,7 @@ static func add_tinted(root: Node3D, file_path: String, node_name: String, heigh
 	mi.mesh = geo["mesh"]
 	mi.transform = geo["xform"]
 	if wind:
-		_apply_materials(mi, _wind_materials(file_path + "|" + node_name + "|" + tint.to_html(true), geo))
+		_apply_materials(mi, _wind_materials(file_path + "|" + node_name + "|" + tint.to_html(true) + "|" + ("1" if card else "0"), geo, card))
 	else:
 		_apply_materials(mi, geo["materials"])
 	var model: Node3D = Node3D.new()
@@ -44,7 +44,7 @@ static func add_tinted(root: Node3D, file_path: String, node_name: String, heigh
 	return model
 
 
-static func _wind_materials(key: String, geo: Dictionary) -> Array:
+static func _wind_materials(key: String, geo: Dictionary, card: bool = false) -> Array:
 	if _wind_cache.has(key):
 		return _wind_cache[key] as Array
 	var out: Array = []
@@ -60,8 +60,9 @@ static func _wind_materials(key: String, geo: Dictionary) -> Array:
 		sm.shader = FloraWind
 		sm.set_shader_parameter("albedo_tex", src.albedo_texture)
 		sm.set_shader_parameter("albedo_col", src.albedo_color)
-		sm.set_shader_parameter("alpha_scissor", 0.45 if src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED else 0.0)
-		sm.set_shader_parameter("use_vcolor", 1.0 if src.vertex_color_use_as_albedo else 0.0)
+		var cut: bool = src.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or card
+		sm.set_shader_parameter("alpha_scissor", 0.45 if cut else 0.0)
+		sm.set_shader_parameter("use_vcolor", 1.0 if (src.vertex_color_use_as_albedo or card) else 0.0)
 		sm.set_shader_parameter("amp", 0.015)
 		sm.set_shader_parameter("freq", 1.1)
 		sm.set_shader_parameter("height", box.size.y)
@@ -207,6 +208,9 @@ static func _card_texture(path: String, node_name: String = "") -> Texture2D:
 	var names: Array = ["grass_0.png", "flowers_0.png", "flowers_1.png"]
 	if node_name.contains("_2"):
 		names = ["grass_0.png", "flowers_1.png", "flowers_0.png"]
+	var folder: String = dir.get_file()
+	names.append(folder + "_0.png")
+	names.append(folder + "_1.png")
 	for n in names:
 		var p: String = dir + "/" + n
 		if ResourceLoader.exists(p):

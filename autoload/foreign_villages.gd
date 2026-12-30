@@ -11,6 +11,7 @@ extends Node
 ## Живут в текущей сцене рядом с World, чтобы не попадать в сохранение деревни игрока.
 
 var _villages: Dictionary = {}
+var _saved_villages: Dictionary = {}
 var _last_day: int = 0
 var _spawned: bool = false
 ## Уже зарегистрированные регионы: Vector2i → Array id региональных деревень.
@@ -64,6 +65,8 @@ func _process(delta: float) -> void:
 
 ## Поставить все чужие деревни вокруг центра колонии. Повторный вызов ничего не делает.
 func spawn_all(center: Vector3) -> void:
+	if not GameRules.VILLAGES_ENABLED:
+		return
 	if _spawned:
 		return
 	var tree: SceneTree = get_tree()
@@ -85,6 +88,8 @@ func _region_coord(pos: Vector3) -> Vector2i:
 
 
 func _ensure_region(region: Vector2i) -> void:
+	if not GameRules.VILLAGES_ENABLED:
+		return
 	if _regions.has(region):
 		return
 	var existing_id: String = "%s%d_%d_0" % [REGION_ID_PREFIX, region.x, region.y]
@@ -444,6 +449,8 @@ func get_save_data() -> Dictionary:
 		var v: Variant = _villages[id]
 		if v is ForeignVillage and is_instance_valid(v):
 			villages[id] = (v as ForeignVillage).get_save_data()
+	if villages.is_empty() and not GameRules.VILLAGES_ENABLED:
+		villages = _saved_villages.duplicate(true)
 	var rep: Dictionary = {}
 	if Economy != null:
 		rep = Economy.get_reputation_data()
@@ -455,6 +462,7 @@ func load_save_data(data: Dictionary) -> void:
 		return
 	var raw_villages: Variant = data.get("villages", {})
 	if typeof(raw_villages) == TYPE_DICTIONARY:
+		_saved_villages = (raw_villages as Dictionary).duplicate(true)
 		for id in (raw_villages as Dictionary).keys():
 			var v: ForeignVillage = get_village(String(id))
 			if v == null:
@@ -522,6 +530,7 @@ func reset_for_new_world() -> void:
 			if is_instance_valid(node) and not node.is_queued_for_deletion():
 				node.queue_free()
 	_villages.clear()
+	_saved_villages.clear()
 	_last_day = 0
 	last_trade_day = 0
 	_trade_pairs.clear()

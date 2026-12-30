@@ -168,6 +168,8 @@ var _fire_check_t: float = 0.0
 var _slow_tick_t: float = 0.0
 ## Кэш типа предмета для лимитов склада: id -> "food" | "materials" | "valuable".
 var _kind_cache: Dictionary = {}
+var _npc_cache: Array = []
+var _npc_cache_ms: int = -1000
 ## Автокрафт деревни: таймер попытки, день и счётчики.
 var _auto_craft_enabled: bool = true
 var _auto_craft_t: float = 0.0
@@ -676,12 +678,26 @@ func _count_tribe_residents() -> int:
 	return int(_tribe_info().get("count", 0))
 
 
+func _npc_cached() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if now - _npc_cache_ms < 1000:
+		return _npc_cache
+	_npc_cache_ms = now
+	_npc_cache.clear()
+	if get_tree() == null:
+		return _npc_cache
+	for node in get_tree().get_nodes_in_group("npc"):
+		if is_instance_valid(node):
+			_npc_cache.append(node)
+	return _npc_cache
+
+
 func _tribe_info() -> Dictionary:
 	var n: int = 0
 	var taken: Dictionary = {}
 	if get_tree() == null:
 		return {"count": 0, "taken": taken}
-	for node in get_tree().get_nodes_in_group("npc"):
+	for node in _npc_cached():
 		if not is_instance_valid(node):
 			continue
 		if node.get("faction") == "tribe":
@@ -1459,7 +1475,7 @@ func _village_resident_count() -> int:
 	if get_tree() == null:
 		return 0
 	var n: int = 0
-	for node in get_tree().get_nodes_in_group("npc"):
+	for node in _npc_cached():
 		if not is_instance_valid(node):
 			continue
 		if node.get("faction") == "tribe" or node.is_in_group("village_resident"):

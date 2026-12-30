@@ -409,14 +409,10 @@ func _add_flora_model(key: String) -> Node3D:
 		return null
 	var m: Dictionary = info as Dictionary
 	var rot_y: float = float(_tree_seed_value() % 360)
-	var sway: float = 0.0
 	var cat: String = String(m.get("category", ""))
-	var wind: bool = false
-	if cat == "tree":
-		wind = true
-	elif cat == "bush":
-		sway = 0.025
-	var model: Node3D = FloraVisual.add_tinted(visual, String(m["file"]), String(m["node"]), float(m["height"]), rot_y, sway, _flora_tint(m, cat), wind)
+	var wind: bool = cat == "tree" or cat == "bush"
+	var card: bool = bool(m.get("card", false))
+	var model: Node3D = FloraVisual.add_tinted(visual, String(m["file"]), String(m["node"]), float(m["height"]), rot_y, 0.0, _flora_tint(m, cat), wind, card)
 	if model == null:
 		return null
 	return model

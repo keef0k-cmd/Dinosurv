@@ -90,6 +90,7 @@ func release_all() -> void:
 
 
 func _exit_tree() -> void:
+	release_all()
 	for player in _players:
 		if is_instance_valid(player):
 			player.stop()
@@ -109,7 +110,6 @@ func _exit_tree() -> void:
 	_music_a = null
 	_music_b = null
 	_music_active = null
-	_cache.clear()
 	OS.delay_msec(100)
 
 
@@ -121,6 +121,8 @@ func play(key: StringName, volume_db: float = 0.0, pitch_variation: float = 0.06
 	if list.is_empty():
 		return false
 	var player: AudioStreamPlayer = _take_player()
+	if player == null:
+		return false
 	player.stream = list[randi() % list.size()]
 	player.volume_db = volume_db
 	player.pitch_scale = 1.0 + randf_range(-pitch_variation, pitch_variation)
@@ -170,6 +172,8 @@ func resource_sound(resource_id: StringName) -> StringName:
 
 
 func _take_player() -> AudioStreamPlayer:
+	if _players.is_empty():
+		return null
 	for i in range(_players.size()):
 		var idx: int = (_next_player + i) % _players.size()
 		if not _players[idx].playing:
