@@ -87,6 +87,12 @@ static func multiline() -> String:
 		var action: StringName = entry[0]
 		var label: String = entry[1]
 		lines.append("%s — %s" % [label, key_text(action)])
+	lines.append("")
+	lines.append("С чего начать")
+	var hints: Dictionary = load("res://data/guide/guide_data.gd").new().get_hints()
+	for key in hints:
+		var h: Dictionary = hints[key]
+		lines.append("%s — %s" % [String(h.get("title", "")), String(h.get("body", ""))])
 	return "\n".join(lines)
 
 

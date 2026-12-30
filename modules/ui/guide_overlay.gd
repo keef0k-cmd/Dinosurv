@@ -7,6 +7,12 @@ const KEY_ITEM := "hint_item"
 const KEY_CRAFT := "hint_craft"
 const KEY_BUILD := "hint_build"
 const KEY_FIRE := "hint_fire"
+const KEY_HELP := "hint_help"
+const KEY_NEEDS := "hint_needs"
+const KEY_SLEEP := "hint_sleep"
+const KEY_TALK := "hint_talk"
+const KEY_COLONY := "hint_colony"
+const KEY_TRADE := "hint_trade"
 const LORE_HINT_SECONDS := 12.0
 const LORE_QUESTS := {
 	"q27_giant_track": "lore_1",
@@ -31,13 +37,7 @@ static func is_lore_found(card_id: String) -> bool:
 	return false
 
 
-const INTRO_CARDS: Array[Dictionary] = [
-	{"title": "Добро пожаловать в ORIGIN", "body": "Собирайте ресурсы и стройте: B — строительство, ПКМ — взаимодействие."},
-	{"title": "Огонь и костёр", "body": "Разожгите костёр: ПКМ — готовить еду и подкинуть дров. Спать — в шалаше или кровати ночью."},
-	{"title": "Колония и торговля", "body": "Основывайте колонию и торгуйте с чужими деревнями."},
-	{"title": "Эпохи", "body": "Эпохи растут за навыками и заданиями — следите за подсказками."},
-]
-
+var _guide_data: RefCounted = null
 var _root: Control
 var _center: CenterContainer
 var _panel: PanelContainer
@@ -56,6 +56,7 @@ var _lore_retries: int = 0
 
 
 func _enter_tree() -> void:
+	_guide_data = load("res://data/guide/guide_data.gd").new()
 	Events.item_added.connect(_on_item_added)
 	Events.recipe_crafted.connect(_on_recipe_crafted)
 	Events.building_placed.connect(_on_building_placed)
@@ -64,6 +65,11 @@ func _enter_tree() -> void:
 	Events.game_loaded.connect(_on_game_loaded)
 	Events.player_respawned.connect(_on_player_respawned)
 	Events.quest_accepted.connect(_on_quest_lore)
+	Events.needs_changed.connect(_on_needs_changed)
+	Events.player_slept.connect(_on_player_slept)
+	Events.npc_talked.connect(_on_npc_talked)
+	Events.colony_founded.connect(_on_colony_founded)
+	Events.trade_completed.connect(_on_trade_completed)
 
 
 func _exit_tree() -> void:
@@ -75,6 +81,11 @@ func _exit_tree() -> void:
 	Events.game_loaded.disconnect(_on_game_loaded)
 	Events.player_respawned.disconnect(_on_player_respawned)
 	Events.quest_accepted.disconnect(_on_quest_lore)
+	Events.needs_changed.disconnect(_on_needs_changed)
+	Events.player_slept.disconnect(_on_player_slept)
+	Events.npc_talked.disconnect(_on_npc_talked)
+	Events.colony_founded.disconnect(_on_colony_founded)
+	Events.trade_completed.disconnect(_on_trade_completed)
 
 
 func _ready() -> void:
@@ -173,8 +184,12 @@ func _try_show_intro() -> void:
 
 func _show_intro_card(i: int) -> void:
 	_hint_mode = false
-	_title_label.text = str(INTRO_CARDS[i]["title"])
-	_body_label.text = str(INTRO_CARDS[i]["body"])
+	var cards: Array = _guide_data.get_intro_cards()
+	if i < 0 or i >= cards.size():
+		return
+	var card: Dictionary = cards[i]
+	_title_label.text = str(card.get("title", ""))
+	_body_label.text = str(card.get("body", ""))
 	_footer_label.text = "Пробел / Enter — далее, Esc — пропустить"
 	_panel.visible = true
 
@@ -187,7 +202,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("ui_accept"):
 		_intro_index += 1
-		if _intro_index >= INTRO_CARDS.size():
+		if _intro_index >= _guide_data.get_intro_cards().size():
 			_finish_intro()
 		else:
 			_show_intro_card(_intro_index)
@@ -196,8 +211,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _finish_intro() -> void:
 	_intro_active = false
+	_intro_shown = true
 	_hide_card()
 	_cfg_set_bool(KEY_INTRO, true)
+	call_deferred("_show_hint_key", KEY_HELP)
 
 
 func _hide_card() -> void:
@@ -222,6 +239,15 @@ func _show_hint(key: String, title: String, body: String, seconds: float = 5.0) 
 	_footer_label.text = ""
 	_panel.visible = true
 	_start_hint_timeout(seconds)
+
+
+func _show_hint_key(key: String) -> void:
+	if _guide_data == null:
+		return
+	var h: Dictionary = _guide_data.get_hint(key)
+	if h.is_empty():
+		return
+	_show_hint(key, String(h.get("title", "")), String(h.get("body", "")), float(h.get("seconds", 5.0)))
 
 
 func _on_quest_lore(quest_id: String) -> void:
@@ -312,19 +338,39 @@ func _retry_lore_pending() -> void:
 
 
 func _on_item_added(_id: StringName, _amount: int) -> void:
-	_show_hint(KEY_ITEM, "Сбор", "Ресурсы складываются в инвентарь — Tab.")
+	_show_hint_key(KEY_ITEM)
 
 
 func _on_recipe_crafted(_id: StringName, _count: int) -> void:
-	_show_hint(KEY_CRAFT, "Крафт", "Крафт — вкладка в меню Tab и станции (ПКМ).")
+	_show_hint_key(KEY_CRAFT)
 
 
 func _on_building_placed(_b: Node) -> void:
-	_show_hint(KEY_BUILD, "Строительство", "Постройки ставятся по B; разбор и ремонт — во взаимодействии.")
+	_show_hint_key(KEY_BUILD)
 
 
 func _on_campfire_lit(_c: Node) -> void:
-	_show_hint(KEY_FIRE, "Огонь", "ПКМ у костра — готовить еду и подкинуть дров. Спать — в шалаше или кровати ночью.")
+	_show_hint_key(KEY_FIRE)
+
+
+func _on_needs_changed(_hunger: float, _thirst: float, _warmth: float) -> void:
+	_show_hint_key(KEY_NEEDS)
+
+
+func _on_player_slept(_hours: int) -> void:
+	_show_hint_key(KEY_SLEEP)
+
+
+func _on_npc_talked(_npc: Node, _player: Node) -> void:
+	_show_hint_key(KEY_TALK)
+
+
+func _on_colony_founded(_founder_name: String) -> void:
+	_show_hint_key(KEY_COLONY)
+
+
+func _on_trade_completed(_npc: Node, _item_id: StringName, _count: int, _bought: bool) -> void:
+	_show_hint_key(KEY_TRADE)
 
 
 func _on_epoch_changed(_epoch_id: String, epoch_index: int, epoch_name: String) -> void:
