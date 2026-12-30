@@ -166,14 +166,19 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 			SurfaceTextures.make_matte(ov)
 			if ov.albedo_texture == null and not is_dino:
 				ov.albedo_color = ov.albedo_color * body_color * tint
+			if is_dino:
+				SurfaceTextures.apply_to_material(ov, "hide", 1.5, 1.5, 0.7, ov.albedo_color)
 			mi.material_override = ov
 		for i in mi.mesh.get_surface_count():
 			var mat: Material = mi.mesh.surface_get_material(i)
 			if mat is StandardMaterial3D:
-				var st: StandardMaterial3D = _copy_matte(mat as StandardMaterial3D) if is_dino else (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+				var src: StandardMaterial3D = mat as StandardMaterial3D
+				var st: StandardMaterial3D = _copy_matte(src) if is_dino else src.duplicate() as StandardMaterial3D
 				SurfaceTextures.make_matte(st)
 				if st.albedo_texture == null and not is_dino:
 					st.albedo_color = st.albedo_color * body_color * tint
+				if is_dino:
+					SurfaceTextures.apply_to_material(st, "hide", 1.5, 1.5, 0.7, st.albedo_color)
 				mi.set_surface_override_material(i, st)
 	root.add_child(inst)
 	var ap: AnimationPlayer = find_anim(inst)

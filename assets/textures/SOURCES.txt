@@ -1,0 +1,23 @@
+SOURCES — assets/textures (ORIGIN)
+
+Poly Haven: CC0 1.0 (public domain, https://polyhaven.com/license), 1K JPG.
+Page: https://polyhaven.com/a/<id>   Maps: albedo=diff, normal=nor_gl (OpenGL), rough=rough, ao=ao.
+
+Новые наборы этапа 67 (все 4 карты: albedo/normal/rough/ao, 1024x1024 JPG):
+  cave_*  — Poly Haven rock_face_04   (CC0 1.0) — https://polyhaven.com/a/rock_face_04
+  plank_* — Poly Haven wood_planks    (CC0 1.0) — https://polyhaven.com/a/wood_planks
+  hide_*  — Poly Haven brown_leather  (CC0 1.0) — https://polyhaven.com/a/brown_leather
+
+Существующие наборы (Poly Haven, CC0 1.0, 1K JPG; id — см. README.txt:34-36):
+  grass_* — leafy_grass  (albedo/normal/rough/ao)
+  sand_*  — coast_sand_01  (albedo/normal/rough/ao)
+  dirt_*  — brown_mud_03  (albedo/normal/rough/ao)
+  stone_* — mossy_rock  (albedo/normal/rough/ao)
+  bark_*  — bark_brown_01  (albedo/normal/rough/ao)
+  snow_*  — snow_02  (albedo/normal/rough/ao)
+
+Прочие:
+  leaves_* (albedo.png, normal.jpg, rough.jpg) — ambientCG LeafSet016/LeafSet029 (CC0 1.0), см. SOURCES_foliage.txt
+  needles_* (albedo.png, normal.jpg, rough.jpg) — ambientCG PineNeedles001 (CC0 1.0), см. SOURCES_foliage.txt
+  decor_grass_01..03.png — OpenGameArt (CC0), "Stylized Grass and Bush Textures", см. README.txt:37
+  caveman_albedo.png — пользователь (Sketchfab), не CC0-набор Poly Haven/ambientCG

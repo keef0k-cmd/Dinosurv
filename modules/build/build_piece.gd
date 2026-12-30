@@ -51,6 +51,8 @@ func _ready() -> void:
 	_mat = StandardMaterial3D.new()
 	_mat.albedo_color = color
 	SurfaceTextures.make_matte(_mat)
+	if piece_id in [&"plank_wall", &"plank_door_wall", &"door", &"ceiling", &"stairs", &"roof"]:
+		SurfaceTextures.apply_to_material(_mat, "plank", 2.0, 1.5, 0.8, color)
 
 	_visual = Node3D.new()
 	_visual.name = "Visual"

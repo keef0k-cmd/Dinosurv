@@ -188,7 +188,10 @@ func _make_stone_mat(color: Color) -> StandardMaterial3D:
 	mat.roughness = 1.0
 	mat.metallic = 0.0
 	mat.metallic_specular = 0.0
-	return SurfaceTextures.make_matte(mat)
+	SurfaceTextures.make_matte(mat)
+	if not SurfaceTextures.apply_to_material(mat, "cave", 2.0, 2.0, 0.8, color.lightened(0.35)):
+		SurfaceTextures.make_matte(mat)
+	return mat
 
 
 func _add_box_mesh(parent: Node3D, node_name: String, size: Vector3, pos: Vector3, mat: StandardMaterial3D) -> MeshInstance3D:
