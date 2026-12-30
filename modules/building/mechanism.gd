@@ -186,6 +186,7 @@ func _drink(actor: Node) -> void:
 		Events.action_failed.emit("Нельзя напиться")
 		return
 	needs_node.drink(restore_thirst)
+	Audio.play(&"drink", -6.0, 0.06)
 	if actor.has_method("add_xp"):
 		actor.add_xp(&"survival", 1.0)
 	Events.notice.emit("Вы напились из колодца")

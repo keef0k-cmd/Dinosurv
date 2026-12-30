@@ -1002,6 +1002,7 @@ func eat_item(item_id: StringName) -> bool:
 		float(stats.get("thirst", 0.0)),
 		float(stats.get("health", 0.0))
 	)
+	Audio.play(&"eat", -4.0, 0.08)
 	add_xp(&"survival", 1.0)
 	Events.notice.emit("Съедено: %s" % ItemDB.get_item_name(item_id))
 	_apply_item_effect(item_id)

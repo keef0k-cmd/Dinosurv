@@ -145,6 +145,7 @@ func _drink(actor: Node) -> void:
 		return
 	needs_node.drink(restore_thirst)
 	water = maxf(0.0, water - water_per_drink)
+	Audio.play(&"drink", -6.0, 0.06)
 	_update_water_visual()
 	if actor.has_method("add_xp"):
 		actor.add_xp(&"survival", 0.5)

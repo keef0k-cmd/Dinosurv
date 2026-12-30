@@ -81,6 +81,9 @@ func _ready() -> void:
 	Events.trade_completed.connect(_on_trade_completed)
 	Events.tool_broken.connect(_on_tool_broken)
 	Events.quest_completed.connect(_on_quest_completed)
+	Events.quest_accepted.connect(_on_quest_accepted)
+	Events.skill_level_changed.connect(_on_skill_level_changed)
+	Events.npc_talked.connect(_on_npc_talked)
 	Events.night_began.connect(_on_phase_changed)
 	Events.day_began.connect(_on_phase_changed)
 
@@ -451,3 +454,15 @@ func _on_tool_broken(_item_id: StringName) -> void:
 
 func _on_quest_completed(_quest_id: String) -> void:
 	play(&"quest_done", -2.0)
+
+
+func _on_quest_accepted(_quest_id: String) -> void:
+	play(&"quest_accept", -2.0)
+
+
+func _on_skill_level_changed(_skill_id: StringName, _level: int) -> void:
+	play(&"level_up", -2.0)
+
+
+func _on_npc_talked(_npc: Node, _player: Node) -> void:
+	play(&"npc_talk", -6.0, 0.08)

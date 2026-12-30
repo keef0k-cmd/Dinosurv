@@ -12,19 +12,12 @@
   hit_flesh_1..2.ogg, door_open_1..2.ogg, door_close_1..4.ogg, craft.ogg,
   fire_ignite.ogg, pickup_1..2.ogg, coins_1..2.ogg, tool_equip_1..2.ogg,
   footstep_grass_4..13.ogg    | CC0 | Kenney | https://kenney.nl/assets/rpg-audio
-    (папка «RPG Audio» пришла без License.txt; теги внутри файлов — Kenney RPG Audio,
-     набор распространяется как CC0)
+    (CC0 1.0 подтверждено: License.txt в паках Kenney — RPG sounds, jingles, Interface Sounds)
 
 ПЕТЛЯ КОСТРА:
-  campfire/campfire_loop.ogg  | ЛИЦЕНЗИЯ НЕ ПОДТВЕРЖДЕНА | теги файла: TITLE=Piranha,
-    ARTIST=Jacob, DATE=2009, GENRE=Unsorted, ENCODER=Melody Assistant 7.6.0f
-    (файл «Meadow Thoughts.ogg» с рабочего стола пользователя, 2,4 МБ, 149,7 с)
-    ⚠ Это, судя по тегам, чужая музыкальная тема, а не запись костра. До подтверждения
-      источника считаем временной заглушкой: перед публикацией заменить на CC0-запись
-      костра (OpenGameArt / Freesound / Pixabay) с именем campfire_loop.ogg.
+  campfire/campfire_loop.ogg | CC0 1.0 | AntumDeluge | https://opengameart.org/content/fire-crackling (fire-1.ogg, 3.55 с, 30.12.2026)
 
 ЧЕГО ПОКА НЕТ (звук молчит, ошибки не будет):
-  eat, drink, tool_break, chop_tree, quest_accept, quest_done, level_up, npc_talk,
   raid_horn, siege_alarm, hut_fire_loop
 
 Формат строки для новых файлов:
@@ -101,3 +94,18 @@
 Переключение: autoload/audio.gd `refresh_atmosphere()` по WorldClock (ночь/день) и Weather (rain):
 дождь → amb_rain; ночь → amb_night; иначе → amb_birds; музыка: день → music_day, ночь → music_night.
 Вызов: _ready, раз в 1 с в _process, по Events.night_began / Events.day_began.
+
+================================================================================
+Звуки 30.12.2026 — этап 55 (звук-очередь)
+
+weapons/bow_shot.wav | bow_shot | artisticdude | swishes-sound-pack (swish, 16-bit wav) | CC0 1.0
+weapons/arrow_hit.ogg | arrow_hit | rubberduck | 75-cc0-breaking-falling-hit-sfx (bfh1_wood_hit_03) | CC0 1.0
+player/tool_break.ogg | tool_break | rubberduck | 75-cc0-breaking-falling-hit-sfx (bfh1_wood_breaking_01) | CC0 1.0
+player/chop_tree.ogg | chop_tree | rubberduck | 100-cc0-metal-and-wood-sfx (wood_hit_02) | CC0 1.0
+player/eat.ogg | eat | AntumDeluge | https://opengameart.org/content/apple-bite (apple_bite.ogg) | CC0 1.0
+player/drink.wav | drink | OwlishMedia | 202-more-sound-effects (Drink_02.wav) | CC0 1.0
+player/level_up.ogg | level_up | Kenney | 85-short-music-jingles (jingles_SAX07.ogg) | CC0 1.0
+quests/quest_done.ogg | quest_done | Kenney | 85-short-music-jingles (jingles_STEEL00.ogg) | CC0 1.0
+quests/quest_accept.ogg | quest_accept | Kenney | interface-sounds (confirmation_001.ogg) | CC0 1.0
+npc/npc_talk.ogg | npc_talk | HappiiGamer | shop-owner-voice (hey_there.ogg) | CC0 1.0
+campfire/campfire_loop.ogg | campfire_loop | AntumDeluge | https://opengameart.org/content/fire-crackling (fire-1.ogg, 3.55 с) | CC0 1.0

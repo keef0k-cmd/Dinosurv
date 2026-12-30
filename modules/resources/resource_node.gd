@@ -139,6 +139,8 @@ func _on_interact(actor: Node) -> void:
 		if not actor.has_meta(seen_key):
 			actor.set_meta(seen_key, true)
 			Events.notice.emit(_first_gather_tip(String(resource_id)))
+	if resource_id == &"wood" and actor.is_in_group("player"):
+		Audio.play(&"chop_tree", -4.0, 0.08)
 	Events.resource_gathered.emit(resource_id, gained, actor)
 
 	# Дополнительный ресурс по шансу (ягоды с лианы). Сообщение — только для игрока:
