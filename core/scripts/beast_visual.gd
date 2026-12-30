@@ -22,9 +22,11 @@ const MODEL_FILES: Dictionary = {
 	"cave_bear": "bear.glb",
 	"triceratops": "triceratops.fbx",
 	"stegosaurus": "stegosaurus.fbx",
+	"brachiosaurus": "apatosaurus.fbx",
 	"parasaurolophus": "parasaurolophus.fbx",
 	"raptor": "raptor.fbx",
 	"tyrannosaurus": "tyrannosaurus.fbx",
+	"compsognathus": "raptor.fbx",
 }
 const MODEL_HEIGHTS: Dictionary = {
 	"deer": 1.6,
@@ -39,7 +41,7 @@ const MODEL_HEIGHTS: Dictionary = {
 	"cave_bear": 1.4,
 	"triceratops": 8.9,
 	"stegosaurus": 10.5,
-	"brachiosaurus": 6.0,
+	"brachiosaurus": 11.01,
 	"parasaurolophus": 5.76,
 	"raptor": 6.08,
 	"tyrannosaurus": 14.68,
@@ -55,6 +57,8 @@ const MODEL_ANIM: Dictionary = {
 	"parasaurolophus": {"Idle": "Parasaurolophus_Idle", "Walk": "Parasaurolophus_Walk", "Gallop": "Parasaurolophus_Run", "Attack": "Parasaurolophus_Attack"},
 	"raptor": {"Idle": "Velociraptor_Idle", "Walk": "Velociraptor_Walk", "Gallop": "Velociraptor_Run", "Attack": "Velociraptor_Attack"},
 	"tyrannosaurus": {"Idle": "TRex_Idle", "Walk": "TRex_Walk", "Gallop": "TRex_Run", "Attack": "TRex_Attack"},
+	"brachiosaurus": {"Idle": "Apatosaurus_Idle", "Walk": "Apatosaurus_Walk", "Gallop": "Apatosaurus_Run", "Attack": "Apatosaurus_Attack"},
+	"compsognathus": {"Idle": "Velociraptor_Idle", "Walk": "Velociraptor_Walk", "Gallop": "Velociraptor_Run", "Attack": "Velociraptor_Attack"},
 }
 
 static func build(
@@ -144,10 +148,10 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 	if box.size.y <= 0.0001:
 		inst.free()
 		return false
-	var k: float = 1.0
-	if not is_dino:
-		var target: float = float(MODEL_HEIGHTS.get(species, height * 2.0))
-		k = target / box.size.y
+	var target: float = float(MODEL_HEIGHTS.get(species, 0.0))
+	if target <= 0.0 and not is_dino:
+		target = height * 2.0
+	var k: float = target / box.size.y if target > 0.0 else 1.0
 	var tint: Color = MODEL_TINTS.get(species, Color.WHITE)
 	inst.scale = Vector3.ONE * k
 	inst.position = Vector3(-(box.position.x + box.size.x * 0.5) * k, -box.position.y * k, -(box.position.z + box.size.z * 0.5) * k)

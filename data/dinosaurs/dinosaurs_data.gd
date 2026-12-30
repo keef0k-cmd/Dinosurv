@@ -62,7 +62,7 @@ func get_dinosaurs() -> Dictionary:
 			"nest_chance": 0.3,
 			"era": "all",
 			"model": "",
-			"height": 6.0,
+			"height": 11.01,
 			"desc": "Самое высокое животное долины. Достаёт листву с крон и не любит суеты.",
 		},
 		"parasaurolophus": {

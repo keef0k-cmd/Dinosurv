@@ -5,8 +5,8 @@
 triceratops.fbx — вид triceratops — исходник Triceratops/Triceratops.fbx
 stegosaurus.fbx — вид stegosaurus — исходник Stegosaurus/Stegosaurus.fbx
 parasaurolophus.fbx — вид parasaurolophus — исходник Parasaurolophus/Parasaurolophus.fbx
-raptor.fbx — вид raptor — исходник Velociraptor/Velociraptor.fbx
+raptor.fbx — вид raptor — исходник Velociraptor/Velociraptor.fbx; переиспользован для compsognathus (масштабируется до 0.7 по MODEL_HEIGHTS)
 tyrannosaurus.fbx — вид tyrannosaurus — исходник T-Rex/Trex.fbx
-apatosaurus.fbx — не привязан к виду, не используется (лишний файл) — исходник Apatosaurus/Apatosaurus.fbx
+apatosaurus.fbx — вид brachiosaurus — исходник Apatosaurus/Apatosaurus.fbx
 
-Без файла (заглушка): brachiosaurus, compsognathus, pteranodon.
+Без файла (заглушка): pteranodon (CC0-птерозавра нет: на poly.pizza Pterablocktyls — CC-BY 3.0, CC0 только Dragon/Birb Quaternius — не птерозавры; ждём модель от пользователя).
