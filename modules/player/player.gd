@@ -14,6 +14,7 @@ extends Actor
 @export var bow_interval: float = 0.9
 const ARROW_SCRIPT := preload("res://modules/projectiles/arrow.gd")
 const DROPPED_ITEM_SCENE := preload("res://modules/items/dropped_item.tscn")
+const DROPPED_ITEM_SCRIPT := preload("res://modules/items/dropped_item.gd")
 const BuildData := preload("res://data/build/build_data.gd")
 const StatusEffects := preload("res://core/components/status_effects_component.gd")
 
@@ -268,11 +269,17 @@ func _spawn_dropped_item(item_id: StringName, take: int, item_data: Dictionary) 
 	var x: float = global_position.x + dir.x * 1.4
 	var z: float = global_position.z + dir.z * 1.4
 	var y: float = Terrain.height_at(x, z) + 0.25
-	var node: Node3D = DROPPED_ITEM_SCENE.instantiate() as Node3D
+	var node: Node3D = DROPPED_ITEM_SCRIPT.acquire()
 	if node == null:
-		return
-	node.call("setup", item_id, take, item_data)
-	parent.add_child(node)
+		node = DROPPED_ITEM_SCENE.instantiate() as Node3D
+		if node == null:
+			return
+		node.call("setup", item_id, take, item_data)
+	if node.get_parent() != parent:
+		if node.get_parent() != null:
+			node.get_parent().remove_child(node)
+		parent.add_child(node)
+	node.call("reactivate", item_id, take, item_data)
 	node.global_position = Vector3(x, y, z)
 
 
@@ -425,18 +432,23 @@ func _shoot_bow() -> void:
 		dir = -global_transform.basis.z
 		start = global_position + Vector3.UP * 1.5 + dir * 0.6
 	dir = dir.normalized()
-	var arrow = ARROW_SCRIPT.new()
-	arrow.shooter = self
-	arrow.direction = dir
-	arrow.damage = damage
-	arrow.speed = bow_speed
-	arrow.lifetime = bow_lifetime
 	var parent: Node = get_tree().current_scene
 	if parent == null:
 		parent = get_parent()
 	if parent == null:
 		return
-	parent.add_child(arrow)
+	var arrow: Node3D = ARROW_SCRIPT.acquire()
+	if arrow == null:
+		arrow = ARROW_SCRIPT.new()
+		if arrow == null:
+			return
+	else:
+		var old_parent: Node = arrow.get_parent()
+		if old_parent != null and old_parent != parent:
+			old_parent.remove_child(arrow)
+	if arrow.get_parent() != parent:
+		parent.add_child(arrow)
+	arrow.call("reactivate", self, dir, damage, bow_speed, bow_lifetime)
 	arrow.global_position = start
 	_play_attack_anim()
 	Audio.play(&"bow_shot", -6.0, 0.08)

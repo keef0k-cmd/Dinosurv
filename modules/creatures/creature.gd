@@ -32,6 +32,9 @@ extends Actor
 @export var beast_width: float = 0.45
 
 const ATTACK_CLIPS: Array = ["Attack_Headbutt", "Attack_Kick", "Attack"]
+const FAR_DISTANCE: float = 45.0
+const FAR_PLAYER_TTL: float = 1.0
+const FAR_ANIM_INTERVAL: float = 0.5
 
 signal died(creature: Creature)
 signal damaged(creature: Creature, amount: float)
@@ -67,6 +70,9 @@ var _sound_player: AudioStreamPlayer3D = null
 var _step_player: AudioStreamPlayer3D = null
 var _dry_try_ms: int = -100000
 var _wander_retry_ms: int = -100000
+var _far_from_player: bool = false
+var _far_player_timer: float = 0.0
+var _far_anim_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -274,16 +280,21 @@ func _physics_process(delta: float) -> void:
 	if _attack_timer > 0.0:
 		_attack_timer -= delta
 
-	var player: Actor = _find_player()
+	var player: Actor = _update_far_player_state(delta)
 	var dist_to_player: float = INF
 	if player != null:
 		dist_to_player = global_position.distance_to(player.global_position)
+	var throttle: bool = _far_from_player and player != null and is_instance_valid(player) and not _anim_busy()
+	if throttle:
+		_far_anim_acc += delta
+	else:
+		_far_anim_acc = 0.0
 
 	if player == null or not is_instance_valid(player):
 		_wander(delta)
 		move_and_slide()
 		_settle_ground()
-		_update_creature_anim(delta)
+		_creature_anim(delta, throttle)
 		return
 
 	if _is_hostile_now():
@@ -296,7 +307,32 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	update_movement_feel(delta)
 	_settle_ground()
-	_update_creature_anim(delta)
+	_creature_anim(delta, throttle)
+
+
+func _update_far_player_state(delta: float) -> Actor:
+	_far_player_timer -= delta
+	if _far_player_timer > 0.0 and (_player_ref == null or is_instance_valid(_player_ref)):
+		return _player_ref
+	_far_player_timer = FAR_PLAYER_TTL
+	var player: Actor = _find_player()
+	_far_from_player = player == null or visual == null or not visual.visible or global_position.distance_to(player.global_position) > FAR_DISTANCE
+	return player
+
+
+func _anim_busy() -> bool:
+	if _target != null and is_instance_valid(_target):
+		return true
+	return _anim_attack_left > 0.0
+
+
+func _creature_anim(delta: float, throttle: bool) -> void:
+	if throttle and _far_anim_acc < FAR_ANIM_INTERVAL:
+		return
+	var dt: float = _far_anim_acc if throttle else delta
+	if throttle:
+		_far_anim_acc = 0.0
+	_update_creature_anim(dt)
 
 
 func _retrieve_ground() -> void:

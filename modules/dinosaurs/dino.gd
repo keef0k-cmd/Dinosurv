@@ -132,10 +132,15 @@ func _physics_process(delta: float) -> void:
 		return
 	if _attack_timer > 0.0:
 		_attack_timer -= delta
-	var player: Actor = _find_player()
+	var player: Actor = _update_far_player_state(delta)
 	var dist: float = INF
 	if player != null and is_instance_valid(player):
 		dist = global_position.distance_to(player.global_position)
+	var throttle: bool = _far_from_player and not _anim_busy()
+	if throttle:
+		_far_anim_acc += delta
+	else:
+		_far_anim_acc = 0.0
 	if tamed and tame_owner != null and is_instance_valid(tame_owner):
 		_tick_tamed(delta)
 	else:
@@ -153,19 +158,30 @@ func _physics_process(delta: float) -> void:
 		apply_knockback(delta)
 		move_and_slide()
 		update_movement_feel(delta)
-		_update_creature_anim(delta)
+		_dino_anim(delta, throttle)
 		return
 	if player == null or not is_instance_valid(player):
 		move_and_slide()
 		_settle_ground()
-		_update_creature_anim(delta)
+		_dino_anim(delta, false)
 		return
 	apply_knockback(delta)
 	apply_gravity(delta)
 	move_and_slide()
 	update_movement_feel(delta)
 	_settle_ground()
-	_update_creature_anim(delta)
+	_dino_anim(delta, throttle)
+
+
+func _dino_anim(delta: float, throttle: bool) -> void:
+	if throttle and _far_anim_acc < FAR_ANIM_INTERVAL:
+		return
+	var dt: float = _far_anim_acc if throttle else delta
+	if throttle:
+		_far_anim_acc = 0.0
+	_update_creature_anim(dt)
+	if throttle and _anim != null and is_instance_valid(_anim) and not _anim_missing and _anim.is_playing():
+		_anim.pause()
 
 
 func _exit_tree() -> void:
