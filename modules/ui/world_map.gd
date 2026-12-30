@@ -407,7 +407,7 @@ func _refresh_map() -> void:
 	_map_texture.update(_image)
 	_map_view.texture = _map_texture
 	_refresh_axes()
-	_refresh_markers()
+	_refresh_map_objects()
 	_refresh_villages()
 
 
@@ -524,8 +524,15 @@ func _refresh_markers() -> void:
 		_add_marker(mv, 10.0 if sel else 6.0, Color(1.0, 1.0, 1.0, 1.0) if sel else Color(1.0, 0.84, 0.2, 1.0))
 
 
+func _refresh_map_objects() -> void:
+	_refresh_markers()
+	_refresh_caves()
+	_refresh_dinos()
+
+
 func _on_viewport_size_changed() -> void:
 	if _open:
+		_refresh_map_objects()
 		_refresh_villages()
 
 
@@ -654,6 +661,46 @@ func _hide_village_marks() -> void:
 			child.queue_free()
 
 
+func _refresh_caves() -> void:
+	if _map_view == null:
+		return
+	if CaveManager == null:
+		return
+	if not CaveManager.is_built():
+		return
+	var cave_pos: Vector3 = CaveManager.get_entrance_pos()
+	if cave_pos == Vector3.ZERO:
+		return
+	var mv: Vector2 = _world_to_map(cave_pos.x, cave_pos.z)
+	if not _in_map(mv):
+		return
+	_add_marker(mv, 10.0, Color(0.35, 0.65, 0.95, 1.0))
+	var lbl: Label = Label.new()
+	lbl.text = "Пещера"
+	lbl.add_theme_font_size_override("font_size", UiTheme.fs(12))
+	lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0, 1.0))
+	lbl.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 4)
+	lbl.position = mv + Vector2(8.0, -8.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.set_meta("marker", true)
+	_map_view.add_child(lbl)
+
+
+func _refresh_dinos() -> void:
+	if _map_view == null:
+		return
+	for node in get_tree().get_nodes_in_group("dinosaur"):
+		var n3: Node3D = node as Node3D
+		if n3 == null:
+			continue
+		var p: Vector3 = n3.global_position
+		var mv: Vector2 = _world_to_map(p.x, p.z)
+		if not _in_map(mv):
+			continue
+		_add_marker(mv, 6.0, Color(0.85, 0.45, 0.15, 1.0))
+
+
 func _refresh_lists() -> void:
 	if _list_box == null:
 		return
@@ -705,7 +752,7 @@ func _refresh_selection() -> void:
 		_teleport_btn.disabled = not has_sel
 	if _delete_btn != null:
 		_delete_btn.disabled = not has_sel
-	_refresh_markers()
+	_refresh_map_objects()
 
 
 func _on_map_gui_input(event: InputEvent) -> void:
@@ -772,7 +819,7 @@ func _on_delete_pressed() -> void:
 	_waypoints.remove_at(_selected)
 	_selected = -1
 	_refresh_lists()
-	_refresh_markers()
+	_refresh_map_objects()
 
 
 func add_waypoint(waypoint_name: String, pos: Vector3) -> int:
@@ -785,7 +832,7 @@ func add_waypoint(waypoint_name: String, pos: Vector3) -> int:
 	_selected = idx
 	if _open:
 		_refresh_lists()
-		_refresh_markers()
+		_refresh_map_objects()
 	return idx
 
 
