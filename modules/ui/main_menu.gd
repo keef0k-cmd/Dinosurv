@@ -12,6 +12,7 @@ var _continue_btn: Button = null
 var _slot_buttons: Array[Button] = []
 var _status_label: Label = null
 var _overwrite_dialog: ConfirmationDialog = null
+var _settings_panel: PauseMenu = null
 
 
 func _ready() -> void:
@@ -170,6 +171,13 @@ func _build_ui() -> void:
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.add_theme_font_size_override("font_size", UiTheme.fs(15))
 	vbox.add_child(_status_label)
+
+	var settings_btn: Button = Button.new()
+	settings_btn.text = "Настройки"
+	settings_btn.custom_minimum_size = Vector2(148, 42)
+	settings_btn.add_theme_font_size_override("font_size", UiTheme.fs(16))
+	settings_btn.pressed.connect(_on_settings_pressed)
+	vbox.add_child(settings_btn)
 
 	var quit_btn: Button = Button.new()
 	quit_btn.text = "Выход"
@@ -347,7 +355,24 @@ func _on_quit_pressed() -> void:
 	get_tree().quit()
 
 
+func _on_settings_pressed() -> void:
+	if _settings_panel == null:
+		var ps: PackedScene = load("res://modules/ui/pause_menu.tscn") as PackedScene
+		if ps == null:
+			return
+		_settings_panel = ps.instantiate() as PauseMenu
+		if _settings_panel == null:
+			return
+		add_child(_settings_panel)
+		_settings_panel.layer = 50
+	_settings_panel._set_open(true)
+
+
 func _hide_menu() -> void:
+	if _settings_panel != null:
+		_settings_panel._set_open(false)
+		_settings_panel.queue_free()
+		_settings_panel = null
 	visible = false
 	var rig: CameraRig = _find_rig()
 	if rig != null:
