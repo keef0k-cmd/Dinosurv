@@ -57,6 +57,15 @@ func _process(delta: float) -> void:
 	if _timer <= 0.0:
 		_roll()
 	_apply_wind()
+	_update_cave_hide()
+
+
+func _update_cave_hide() -> void:
+	var cm: Node = get_node_or_null("/root/CaveManager")
+	var hidden: bool = cm != null and bool(cm.call("is_inside"))
+	for node in [_rain, _snow]:
+		if node != null and is_instance_valid(node) and node.visible == hidden:
+			node.visible = not hidden
 
 
 func _rebind_camera(cam: Camera3D) -> void:

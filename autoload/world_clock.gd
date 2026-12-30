@@ -378,7 +378,7 @@ func _apply_lighting() -> void:
 	if _sun != null:
 		var sun_angle: float = -maxf(0.0, elevation) * 80.0
 		_sun.rotation_degrees = Vector3(sun_angle, 35.0 + (h - 6.0) * 11.0, 0.0)
-		var energy: float = _sun_base_energy * (0.06 + 0.94 * day_factor)
+		var energy: float = _sun_base_energy * (0.12 + 0.88 * day_factor)
 		_sun.light_energy = energy
 		var c: Color = SUN_NIGHT.lerp(SUN_DAY, day_factor)
 		c = c.lerp(SUN_DAWN, dusk_factor * 0.85)
@@ -394,6 +394,14 @@ func _apply_lighting() -> void:
 			fog_c = fog_c.lerp(SKY_HORIZON_DAWN, dusk_factor * 0.7)
 			_env.fog_light_color = fog_c
 			_env.fog_density = 0.0009 + 0.0011 * (1.0 - day_factor)
+
+	var cm: Node = get_node_or_null("/root/CaveManager")
+	var in_cave: bool = cm != null and bool(cm.call("is_inside"))
+	if in_cave:
+		if _sun != null:
+			_sun.light_energy = 0.0
+		if _env != null:
+			_env.ambient_light_energy *= 0.12
 
 	if _sky_mat != null:
 		var top: Color = SKY_TOP_NIGHT.lerp(SKY_TOP_DAY, day_factor)

@@ -307,6 +307,22 @@ func _build_interior(root: Node3D) -> void:
 	_add_lore_object(interior, Vector3(-half + 0.25, 1.8, 1.5), Vector3(0.15, 1.6, 2.4), Color(0.55, 0.38, 0.18, 1.0), "lore_2", "rock_art", "осмотреть живопись", "RockArt")
 	_add_lore_object(interior, Vector3(half - 0.35, 1.4, 1.5), Vector3(0.15, 1.2, 1.0), Color(0.48, 0.33, 0.16, 1.0), "lore_3", "rock_art", "прикоснуться к стене", "TouchWall")
 	_add_lore_object(interior, Vector3(-1.5, 1.2, half - 0.4), Vector3(0.8, 1.0, 0.15), Color(0.4, 0.28, 0.14, 1.0), "lore_4", "rock_art", "всмотреться", "Awakening")
+	_add_omni_light(interior, "CaveLight1", Vector3(0.0, 2.1, -half + 1.4), 1.2, 5.5)
+	_add_omni_light(interior, "CaveLight2", Vector3(-half + 1.6, 2.1, 1.5), 0.9, 5.0)
+	_add_omni_light(interior, "CaveLight3", Vector3(half - 1.6, 2.1, 1.0), 0.8, 4.5)
+
+
+func _add_omni_light(parent: Node3D, node_name: String, pos: Vector3, energy: float, light_range: float) -> OmniLight3D:
+	var light: OmniLight3D = OmniLight3D.new()
+	light.name = node_name
+	light.position = pos
+	light.light_color = Color(1.0, 0.72, 0.45)
+	light.light_energy = energy
+	light.omni_range = light_range
+	light.omni_attenuation = 1.4
+	light.shadow_enabled = false
+	parent.add_child(light)
+	return light
 
 
 func _add_lore_object(parent: Node3D, pos: Vector3, size: Vector3, color: Color, card_id: String, kind: String, prompt_name: String, node_name: String) -> StaticBody3D:
