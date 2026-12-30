@@ -173,6 +173,8 @@ var _slow_tick_t: float = 0.0
 var _kind_cache: Dictionary = {}
 var _npc_cache: Array = []
 var _npc_cache_ms: int = -1000
+var _wanderer_cache: Array = []
+var _wanderer_cache_ms: int = -1000
 ## Автокрафт деревни: таймер попытки, день и счётчики.
 var _auto_craft_enabled: bool = true
 var _auto_craft_t: float = 0.0
@@ -415,6 +417,7 @@ func _add_resident(info: Dictionary) -> bool:
 	npc.global_position = world_pos
 	npc.set_meta("origin_village_grown", true)
 	npc.add_to_group("village_resident")
+	_npc_cache_ms = -1000
 	return true
 
 
@@ -753,7 +756,7 @@ func _restore_settlers() -> void:
 	if not huts_enabled or get_tree() == null:
 		return
 	var existing: Dictionary = {}
-	for node in get_tree().get_nodes_in_group("npc"):
+	for node in _npc_cached():
 		if is_instance_valid(node):
 			existing[String(node.get("display_name"))] = true
 	for raw in _settlers:
@@ -863,10 +866,14 @@ func _process_wanderer() -> void:
 func _has_wanderer() -> bool:
 	if get_tree() == null:
 		return false
-	for node in get_tree().get_nodes_in_group("wanderer"):
-		if is_instance_valid(node) and not node.is_queued_for_deletion():
-			return true
-	return false
+	var now: int = Time.get_ticks_msec()
+	if now - _wanderer_cache_ms >= 1000:
+		_wanderer_cache_ms = now
+		_wanderer_cache = []
+		for node in get_tree().get_nodes_in_group("wanderer"):
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				_wanderer_cache.append(node)
+	return not _wanderer_cache.is_empty()
 
 
 ## Путник приходит к костру: голодный чужак в поисках огня. true — пришёл.
@@ -906,6 +913,7 @@ func spawn_wanderer() -> bool:
 	parent.add_child(npc)
 	npc.global_position = pos
 	npc.add_to_group("wanderer")
+	_wanderer_cache_ms = -1000
 	npc.set_meta("origin_dynamic", true)
 	npc.set_meta("origin_scene_path", path)
 	Events.notice.emit("К костру забрёл чужак: %s. Поговорите с ним (ПКМ) — принять в племя или отпустить." % nm)
@@ -1122,10 +1130,10 @@ func get_occupied_beds() -> int:
 
 
 func _npcs_list() -> Array:
-	var result: Array = []
 	if get_tree() == null:
-		return result
-	for node in get_tree().get_nodes_in_group("npc"):
+		return []
+	var result: Array = []
+	for node in _npc_cached():
 		if node != null and is_instance_valid(node):
 			result.append(node)
 	return result

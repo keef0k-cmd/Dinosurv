@@ -11,16 +11,24 @@ const TAME_CHANCE: float = 0.3
 const TAME_FOLLOW_MAX: float = 15.0
 const TAME_FOLLOW_NEAR: float = 4.0
 const TAME_FOE_RADIUS: float = 11.0
+const SCAN_CACHE_MS: int = 750
+const HOOK_PERIOD: float = 10.0
 
 static var _aggression_flag: int = -1
 static var _species_cache: Dictionary = {}
 static var _behaviors_cache: Dictionary = {}
+static var _foe_cache: Array = []
+static var _foe_cache_ms: int = -1
+static var _dino_cache: Array = []
+static var _dino_cache_ms: int = -1
 
 var _profile: String = "herd"
 var _beh: Dictionary = {}
 var _is_leader: bool = false
 var _leader: Node3D = null
 var _gather_timer: float = 0.0
+var _leader_scan_timer: float = 0.0
+var _hooked_ids: Dictionary = {}
 var _danger: bool = false
 var _carcass_pos: Vector3 = Vector3.ZERO
 var _has_carcass: bool = false
@@ -190,10 +198,8 @@ func tame_with_meat(player: Node3D) -> bool:
 		_home = global_position
 		_tame_check_timer = 0.0
 		_egg_day = WorldClock.get_day() if WorldClock != null else -1
-		print("Dino: %s приручен" % name)
 		return true
 	angry_at_player = true
-	print("Dino: %s злится (мясо не помогло)" % name)
 	return false
 
 
@@ -257,15 +263,32 @@ func _bite_foe(foe: Actor) -> void:
 		n.call("damage", damage)
 
 
+func _foe_candidates() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _foe_cache_ms >= 0 and now - _foe_cache_ms < SCAN_CACHE_MS:
+		return _foe_cache
+	if get_tree() == null:
+		return []
+	var fresh: Array = []
+	for group in ["hostile_creature", "npc"]:
+		for n in get_tree().get_nodes_in_group(group):
+			if n == null or not is_instance_valid(n) or not (n is Actor) or not (n is Node3D):
+				continue
+			if fresh.has(n):
+				continue
+			fresh.append(n)
+	_foe_cache = fresh
+	_foe_cache_ms = now
+	return _foe_cache
+
+
 func _find_tamed_foe() -> Actor:
 	if get_tree() == null:
 		return null
 	var radius: float = TAME_FOE_RADIUS
 	var best: Actor = null
 	var best_d: float = radius * radius
-	var cands: Array = get_tree().get_nodes_in_group("hostile_creature")
-	cands.append_array(get_tree().get_nodes_in_group("npc"))
-	for n in cands:
+	for n in _foe_candidates():
 		if n == null or not is_instance_valid(n) or n == self or n == tame_owner:
 			continue
 		if not (n is Actor) or not (n is Node3D):
@@ -273,16 +296,15 @@ func _find_tamed_foe() -> Actor:
 		if n.get("tamed") == true:
 			continue
 		var foe: Actor = n as Actor
-		if foe.has_method("is_hostile_now"):
-			if not bool(foe.call("is_hostile_now")):
+		if foe is Npc:
+			if not (foe as Npc).is_hostile_now():
 				continue
-		elif foe.has_method("_is_hostile_now"):
-			if not bool(foe.call("_is_hostile_now")):
+		elif foe is Creature:
+			if not (foe as Creature)._is_hostile_now():
 				continue
 		elif foe.get("hostile") != true:
 			continue
-		var alive: bool = bool(foe.call("is_alive")) if foe.has_method("is_alive") else float(foe.get("health") if foe.get("health") != null else 0.0) > 0.0
-		if not alive:
+		if not _foe_alive(foe):
 			continue
 		var d: Vector3 = (foe as Node3D).global_position - global_position
 		d.y = 0.0
@@ -291,6 +313,15 @@ func _find_tamed_foe() -> Actor:
 			best_d = ds
 			best = foe
 	return best
+
+
+func _foe_alive(foe: Actor) -> bool:
+	if foe is Creature:
+		return (foe as Creature).is_alive()
+	if foe is Npc:
+		return (foe as Npc).is_alive()
+	var h: Variant = foe.get("health")
+	return float(h) > 0.0 if h != null else true
 
 
 func _tick_tamed_egg() -> void:
@@ -312,7 +343,6 @@ func _tick_tamed_egg() -> void:
 		return
 	if inventory.add_item(_egg_item, 1):
 		_egg_day = day
-		print("Dino: %s отложил яйцо (%s)" % [name, String(species)])
 
 
 # ---------------------------------------------------------------- Стадо
@@ -327,6 +357,28 @@ func _leader_valid() -> bool:
 	return true
 
 
+func _dino_nodes() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _dino_cache_ms >= 0 and now - _dino_cache_ms < SCAN_CACHE_MS:
+		return _dino_cache
+	if get_tree() == null:
+		return []
+	var fresh: Array = []
+	for n in get_tree().get_nodes_in_group("dinosaur"):
+		if n == null or not is_instance_valid(n) or not (n is Node3D):
+			continue
+		fresh.append(n)
+	_dino_cache = fresh
+	_dino_cache_ms = now
+	return _dino_cache
+
+
+func _dino_alive(n: Node) -> bool:
+	if n is Creature:
+		return (n as Creature).is_alive()
+	return true
+
+
 func _resolve_leader() -> void:
 	if _is_leader:
 		_leader = self
@@ -338,7 +390,7 @@ func _resolve_leader() -> void:
 	var mine: String = String(species)
 	var best: Node3D = self
 	var best_id: int = get_instance_id()
-	for n in get_tree().get_nodes_in_group("dinosaur"):
+	for n in _dino_nodes():
 		if n == self or not is_instance_valid(n) or not (n is Node3D):
 			continue
 		var other: Node3D = n as Node3D
@@ -346,7 +398,7 @@ func _resolve_leader() -> void:
 			continue
 		if other.is_queued_for_deletion():
 			continue
-		if other.has_method("is_alive") and not bool(other.call("is_alive")):
+		if not _dino_alive(other):
 			continue
 		if bool(other.get_meta("herd_leader", false)):
 			_leader = other
@@ -367,13 +419,13 @@ func _predator_near() -> bool:
 	if get_tree() == null:
 		return false
 	var r: float = maxf(sight_radius, 1.0)
-	for n in get_tree().get_nodes_in_group("dinosaur"):
+	for n in _dino_nodes():
 		if n == self or not is_instance_valid(n) or not (n is Node3D):
 			continue
 		var pv: Variant = n.get("_profile")
 		if pv == null or String(pv) != "predator":
 			continue
-		if n.has_method("is_alive") and not bool(n.call("is_alive")):
+		if not _dino_alive(n):
 			continue
 		if global_position.distance_squared_to((n as Node3D).global_position) <= r * r:
 			return true
@@ -384,10 +436,14 @@ func _tick_herd(delta: float) -> void:
 	_gather_timer -= delta
 	if _gather_timer <= 0.0:
 		_gather_timer = float(_beh.get("gather_interval", 4.0))
+		_leader_scan_timer = _gather_timer
 		_resolve_leader()
 		_danger = _predator_near()
 	if _is_leader or not _leader_valid():
-		_resolve_leader()
+		_leader_scan_timer -= delta
+		if _leader_scan_timer <= 0.0:
+			_leader_scan_timer = float(_beh.get("gather_interval", 4.0))
+			_resolve_leader()
 		if _is_leader or not _leader_valid():
 			_wander(delta)
 			return
@@ -529,19 +585,35 @@ func _hook_creatures() -> void:
 	if get_tree() == null:
 		return
 	var cb: Callable = Callable(self, "_on_any_creature_died")
+	for id in _hooked_ids.keys():
+		if not is_instance_id_valid(int(id)):
+			_hooked_ids.erase(id)
+			continue
+		var old: Variant = instance_from_id(int(id))
+		if old == null or not is_instance_valid(old):
+			_hooked_ids.erase(id)
+			continue
+		if not (old as Node).is_connected("died", cb):
+			_hooked_ids.erase(id)
 	for n in get_tree().get_nodes_in_group("creature"):
 		if n == self or not is_instance_valid(n):
 			continue
+		var nid: int = n.get_instance_id()
+		if _hooked_ids.has(nid):
+			continue
 		if not n.has_signal("died"):
 			continue
-		if not n.is_connected("died", cb):
-			n.connect("died", cb)
+		if n.is_connected("died", cb):
+			_hooked_ids[nid] = true
+			continue
+		if n.connect("died", cb) == OK:
+			_hooked_ids[nid] = true
 
 
 func _tick_scavenger(delta: float) -> void:
 	_scan_timer -= delta
 	if _scan_timer <= 0.0:
-		_scan_timer = float(_beh.get("carcass_interval", 3.0))
+		_scan_timer = HOOK_PERIOD
 		_hook_creatures()
 	if _feeding > 0.0:
 		_feeding -= delta

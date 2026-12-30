@@ -215,7 +215,6 @@ func save_game(slot: int = DEFAULT_SLOT) -> bool:
 		"version": SAVE_VERSION,
 		"saved_at": Time.get_datetime_string_from_system(),
 		"unix": Time.get_unix_time_from_system(),
-		"scene": scene.name,
 		"player": {},
 		"player_components": {},
 		"static_nodes": {},

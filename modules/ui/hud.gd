@@ -52,7 +52,7 @@ var _npc_residents: int = 0
 var _npc_villagers: int = 0
 var _npc_guards: int = 0
 var _last_scan_frame: int = -1
-const NPC_CACHE_TTL: float = 1.0
+const NPC_CACHE_TTL: float = 2.0
 var _npc_cache_timer: float = 0.0
 var _npc_cache_dirty: bool = true
 var _quest_last_text: String = ""
@@ -849,8 +849,7 @@ func _process(delta: float) -> void:
 		if _message_time <= 0.0 and _message_label != null:
 			_message_label.visible = false
 	_ui_refresh_timer -= delta
-	if _npc_cache_timer > 0.0:
-		_npc_cache_timer -= delta
+	_npc_cache_timer = maxf(0.0, _npc_cache_timer - delta)
 	if _ui_refresh_timer <= 0.0:
 		_ui_refresh_timer = TICK_SEC
 		_tick()
@@ -886,7 +885,6 @@ func _refresh_caches(force: bool) -> void:
 		_build_manager = get_tree().get_first_node_in_group("build_manager") as BuildManager
 	if not force and not _npc_cache_dirty and _npc_cache_timer > 0.0:
 		return
-	_npc_cache_timer = NPC_CACHE_TTL
 	_npc_cache_dirty = false
 	var residents: int = 0
 	var villagers: int = 0
@@ -907,6 +905,7 @@ func _refresh_caches(force: bool) -> void:
 	_npc_residents = residents
 	_npc_villagers = villagers
 	_npc_guards = guards
+	_npc_cache_timer = NPC_CACHE_TTL
 
 
 func _on_npc_died_cache(_npc: Node, _killer: Node) -> void:

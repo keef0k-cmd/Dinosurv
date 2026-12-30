@@ -27,12 +27,9 @@ const NEST_CHANCE_MIN: float = 0.15
 const NEST_OFFSET_MIN: float = 2.0
 const NEST_OFFSET_MAX: float = 5.0
 const MAX_DINOSAURS_FALLBACK: int = 27
-const BIOME_DENSITY_FALLBACK: Dictionary = {
-	"herbivore": {"grass": 1.0, "forest": 0.7, "dirt": 0.4, "sand": 0.2},
-	"predator": {"forest": 1.0, "grass": 0.6, "stone": 0.5, "dirt": 0.4},
-	"scavenger": {"grass": 1.0, "dirt": 0.7, "sand": 0.5, "forest": 0.3},
-	"flyer": {"stone": 1.0, "sand": 0.7, "grass": 0.5},
-}
+
+static var _data_consts: Dictionary = {}
+static var _data_consts_loaded: bool = false
 
 var _pending_records: Array = []
 var _pending_nests: Array = []
@@ -494,22 +491,27 @@ func _color_for(key: String) -> Color:
 	return Color.from_hsv(hue, sat, 0.62)
 
 
+func _dino_consts() -> Dictionary:
+	if not _data_consts_loaded:
+		_data_consts_loaded = true
+		var s: Script = load(DINO_DATA_PATH) as Script if ResourceLoader.exists(DINO_DATA_PATH) else null
+		if s != null:
+			_data_consts = s.get_script_constant_map()
+	return _data_consts
+
+
 func _max_dinos() -> int:
-	var s: Script = load(DINO_DATA_PATH) as Script if ResourceLoader.exists(DINO_DATA_PATH) else null
-	if s != null:
-		var v: Variant = s.get_script_constant_map().get("MAX_DINOSAURS", MAX_DINOSAURS_FALLBACK)
-		if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
-			return maxi(1, int(v))
+	var v: Variant = _dino_consts().get("MAX_DINOSAURS", MAX_DINOSAURS_FALLBACK)
+	if typeof(v) == TYPE_INT or typeof(v) == TYPE_FLOAT:
+		return maxi(1, int(v))
 	return MAX_DINOSAURS_FALLBACK
 
 
 func _biome_density() -> Dictionary:
-	var s: Script = load(DINO_DATA_PATH) as Script if ResourceLoader.exists(DINO_DATA_PATH) else null
-	if s != null:
-		var v: Variant = s.get_script_constant_map().get("BIOME_DENSITY", null)
-		if typeof(v) == TYPE_DICTIONARY and not (v as Dictionary).is_empty():
-			return v as Dictionary
-	return BIOME_DENSITY_FALLBACK
+	var v: Variant = _dino_consts().get("BIOME_DENSITY", null)
+	if typeof(v) == TYPE_DICTIONARY and not (v as Dictionary).is_empty():
+		return v as Dictionary
+	return {}
 
 
 func _density_for(dtype: String, biome: String) -> float:

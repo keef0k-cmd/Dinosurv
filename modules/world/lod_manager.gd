@@ -7,6 +7,7 @@ const RES_HIDE := 66.0
 const ACTOR_SHOW := 45.0
 const ACTOR_HIDE := 50.0
 const SCAN_INTERVAL := 1.0
+const PLAYER_INTERVAL := 1.0
 const _SCAN_GROUPS: Array = [
 	["resource_node", RES_SHOW, RES_HIDE],
 	["npc", ACTOR_SHOW, ACTOR_HIDE],
@@ -15,6 +16,8 @@ const _SCAN_GROUPS: Array = [
 
 var _acc := 0.0
 var _scan_t := -1.0
+var _player: Node3D = null
+var _player_t := -1.0
 var _scan: Dictionary = {}
 var _refs: Dictionary = {}
 
@@ -57,12 +60,19 @@ func _apply_cached(list: Array, pp: Vector3, show_d: float, hide_d: float) -> vo
 	if alive.size() != list.size():
 		list.assign(alive)
 
+func _player_node(now: float) -> Node3D:
+	if _player != null and is_instance_valid(_player) and _player.is_inside_tree() and _player_t >= 0.0 and now - _player_t < PLAYER_INTERVAL:
+		return _player
+	_player_t = now
+	_player = get_tree().get_first_node_in_group("player") as Node3D
+	return _player
+
 func _refresh() -> void:
-	var p := get_tree().get_first_node_in_group("player") as Node3D
+	var now: float = Time.get_ticks_msec() * 0.001
+	var p: Node3D = _player_node(now)
 	if p == null or not is_instance_valid(p) or not p.is_inside_tree():
 		return
 	var pp: Vector3 = p.global_position
-	var now: float = Time.get_ticks_msec() * 0.001
 	if _scan_t < 0.0 or now - _scan_t >= SCAN_INTERVAL:
 		_scan_t = now
 		_rescan()

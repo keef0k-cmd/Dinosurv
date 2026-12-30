@@ -29,6 +29,10 @@ var _submerged: float = 0.0
 var _mats: Dictionary = {}
 var _seed: int = 0
 var _waters: Array[Node] = []
+var _bind_timer: float = 0.0
+var _depth_timer: float = 0.0
+var _valid_timer: float = 0.0
+var _water_depth: float = 0.0
 var _kelp_mesh_ref: Mesh = null
 var _coral_mesh_ref: Mesh = null
 var _shell_mesh_ref: Mesh = null
@@ -454,18 +458,30 @@ func _process(delta: float) -> void:
 		s.position.y = base_y + sin(t * 0.8 + float(i)) * 0.35
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player")
+	_bind_timer -= delta
 	if _waters.is_empty():
-		_bind_waters()
-	var target: float = 0.0
-	if _player != null:
+		if _bind_timer <= 0.0:
+			_bind_timer = 1.0
+			_bind_waters()
+	else:
+		_valid_timer -= delta
+		if _valid_timer <= 0.0:
+			_valid_timer = 1.0
+			for i in range(_waters.size() - 1, -1, -1):
+				var n: Node = _waters[i]
+				if n == null or not is_instance_valid(n):
+					_waters.remove_at(i)
+	_depth_timer -= delta
+	if _depth_timer <= 0.0:
+		_depth_timer = 0.2
 		var depth: float = 0.0
-		for i in range(_waters.size() - 1, -1, -1):
-			var node: Node = _waters[i]
-			if node == null or not is_instance_valid(node):
-				_waters.remove_at(i)
-				continue
-			depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
-		target = clampf(depth / 5.0, 0.0, 1.0)
+		if _player != null and is_instance_valid(_player):
+			for node in _waters:
+				if node == null or not is_instance_valid(node):
+					continue
+				depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
+		_water_depth = depth
+	var target: float = clampf(_water_depth / 5.0, 0.0, 1.0)
 	_submerged = move_toward(_submerged, target, delta * 1.6)
 	if _filter_rect == null:
 		return

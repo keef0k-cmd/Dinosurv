@@ -31,15 +31,15 @@ const LOC_PATH: String = "res://data/loc/loc.gd"
 const LANG_IDS: Array[String] = ["ru", "en"]
 const LANG_NAMES: Array[String] = ["Русский", "English"]
 const ACTION_TITLES: Dictionary = {
-	"move_up": "Движение вперёд",
-	"move_down": "Движение назад",
-	"move_left": "Движение влево",
-	"move_right": "Движение вправо",
+	"move_up": "Вверх",
+	"move_down": "Вниз",
+	"move_left": "Влево",
+	"move_right": "Вправо",
 	"jump": "Прыжок",
 	"dive": "Нырять",
 	"sprint": "Бег",
 	"interact": "Взаимодействие",
-	"attack": "Удар / применить",
+	"attack": "Удар / использовать",
 	"inventory": "Инвентарь",
 	"craft": "Крафт",
 	"craft_hit": "Удар по наковальне",
@@ -47,11 +47,9 @@ const ACTION_TITLES: Dictionary = {
 	"build": "Строительство",
 	"skills": "Навыки",
 	"quests": "Задания",
-	"map": "Карта",
-	"quick_save": "Быстрое сохранение",
-	"quick_load": "Быстрая загрузка",
+	"quick_save": "Сохранить",
+	"quick_load": "Загрузить",
 	"repair": "Починить",
-	"mount": "Сесть верхом",
 	"help": "Памятка",
 }
 

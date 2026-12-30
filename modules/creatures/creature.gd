@@ -31,6 +31,8 @@ extends Actor
 @export var beast_height: float = 0.5
 @export var beast_width: float = 0.45
 
+const ATTACK_CLIPS: Array = ["Attack_Headbutt", "Attack_Kick", "Attack"]
+
 signal died(creature: Creature)
 signal damaged(creature: Creature, amount: float)
 
@@ -55,6 +57,9 @@ var _body_rest_z: float = 0.0
 var _body_rest_rot: Vector3 = Vector3.ZERO
 var _legs: Array = []
 var _anim_map: Dictionary = {}
+var _anim_clips: Dictionary = {}
+var _anim_missing: bool = false
+var _anim_ready: bool = false
 var _attack_tween: Tween = null
 var _roar_timer: float = 8.0
 var _step_timer: float = 0.0
@@ -135,6 +140,19 @@ func _exit_tree() -> void:
 func _init_anim() -> void:
 	_anim = BeastVisual.find_anim(_model_root) if _model_root != null else null
 	_anim_map = _model_root.get_meta("anim_map", {}) if _model_root != null else {}
+	_anim_clips.clear()
+	_anim_missing = false
+	_anim_ready = false
+	if _anim != null and is_instance_valid(_anim):
+		for a in _anim.get_animation_list():
+			var nm: String = String(a)
+			if nm == "RESET":
+				continue
+			if not _anim_clips.has(nm):
+				_anim_clips[nm] = nm
+			var seg: String = nm.get_slice("|", nm.get_slice_count("|") - 1)
+			if not _anim_clips.has(seg):
+				_anim_clips[seg] = nm
 	if _anim != null:
 		_proc_anim = false
 	else:
@@ -158,6 +176,7 @@ func _init_anim() -> void:
 	_anim_v = 0.0
 	_anim_blend = 0.0
 	_anim_state = "Idle"
+	_anim_ready = true
 	_apply_state_anim()
 	_roar_timer = randf_range(6.0, 14.0)
 
@@ -311,7 +330,7 @@ func _update_creature_anim(delta: float) -> void:
 		_anim_attack_left -= delta
 		if _anim_attack_left <= 0.0:
 			_apply_state_anim()
-	elif _anim != null and is_instance_valid(_anim) and not _anim.is_playing():
+	elif _anim != null and is_instance_valid(_anim) and not _anim_missing and not _anim.is_playing():
 		_apply_state_anim()
 	if _proc_anim:
 		_update_proc_anim(delta, _anim_v, state)
@@ -319,21 +338,15 @@ func _update_creature_anim(delta: float) -> void:
 
 
 func _anim_name(base: String) -> String:
-	if _anim == null or not is_instance_valid(_anim):
+	if _anim == null or not is_instance_valid(_anim) or not _anim_ready:
 		return ""
-	for a in _anim.get_animation_list():
-		var nm: String = String(a)
-		if nm == "RESET":
-			continue
-		if nm == base or nm.get_slice("|", nm.get_slice_count("|") - 1) == base:
-			return nm
-	return ""
+	return String(_anim_clips.get(base, ""))
 
 
 func _play_attack_anim_ext() -> void:
 	if _anim_attack_left > 0.0:
 		return
-	for n in ["Attack_Headbutt", "Attack_Kick", "Attack"]:
+	for n in ATTACK_CLIPS:
 		var clip: String = _anim_name(String(n))
 		if clip == "" and _anim_map.has("Attack"):
 			clip = _anim_name(String(_anim_map["Attack"]))
@@ -366,7 +379,9 @@ func _apply_state_anim() -> void:
 	if an == "" and _anim_state == "Idle":
 		an = _anim_name("Run")
 	if an == "":
+		_anim_missing = true
 		return
+	_anim_missing = false
 	if _anim.is_playing() and _anim.current_animation == an:
 		return
 	var a: Animation = _anim.get_animation(an)

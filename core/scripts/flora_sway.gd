@@ -1,5 +1,7 @@
 extends Node3D
 
+const SCAN_SEC: float = 0.15
+
 var amplitude: float = 0.015
 var freq: float = 1.1
 var phase: float = 0.0
@@ -13,6 +15,8 @@ var _pivot: Vector3 = Vector3.ZERO
 var _t: float = 0.0
 var _at_rest: bool = false
 var _w: float = 1.0
+var _target: float = 0.0
+var _scan_t: float = 0.0
 
 static var _pivot_cache: Dictionary = {}
 
@@ -112,6 +116,7 @@ func _rest() -> void:
 
 
 func rest_now() -> void:
+	_target = 0.0
 	if _at_rest and _w == 0.0:
 		return
 	transform = Transform3D(_base_basis, _base_pos)
@@ -120,18 +125,33 @@ func rest_now() -> void:
 
 
 func _process(delta: float) -> void:
+	if _at_rest and _target <= 0.0 and _player != null and is_instance_valid(_player):
+		_scan_t += delta
+		if _scan_t < SCAN_SEC:
+			return
+		_scan_t = 0.0
+		if _host != null and is_instance_valid(_host):
+			if _host.global_position.distance_to(_player.global_position) < max_dist:
+				_target = 1.0
+			return
 	if not is_visible_in_tree():
 		return
+	_scan_t += delta
+	if _scan_t >= SCAN_SEC:
+		_scan_t = 0.0
+		var target: float = 0.0
+		if _player == null or not is_instance_valid(_player):
+			_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player != null and is_instance_valid(_player) and _host != null and is_instance_valid(_host):
+			if _host.global_position.distance_to(_player.global_position) < max_dist:
+				target = 1.0
+		_target = target
+	if _target <= 0.0 and _w <= 0.001:
+		rest_now()
+		return
 	_t += delta
-	var target: float = 0.0
-	if _player == null or not is_instance_valid(_player):
-		_player = get_tree().get_first_node_in_group("player") as Node3D
-	if _player != null and is_instance_valid(_player) and _host != null and is_instance_valid(_host):
-		var d: float = _host.global_position.distance_to(_player.global_position)
-		if d < max_dist:
-			target = 1.0
-	_w = move_toward(_w, target, delta / 0.4)
-	if target <= 0.0 and _w <= 0.001:
+	_w = move_toward(_w, _target, delta / 0.4)
+	if _target <= 0.0 and _w <= 0.001:
 		rest_now()
 		return
 	var w: float = _w
