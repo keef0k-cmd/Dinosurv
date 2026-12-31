@@ -205,6 +205,7 @@ func _build_ui() -> void:
 	_left_scroll = ScrollContainer.new()
 	_left_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_left_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_left_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_left_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(330))
 	left.add_child(_left_scroll)
 
@@ -228,6 +229,7 @@ func _build_ui() -> void:
 	_right_scroll = ScrollContainer.new()
 	_right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_right_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_right_scroll.custom_minimum_size = Vector2(UiTheme.px(540), UiTheme.px(330))
 	right.add_child(_right_scroll)
 

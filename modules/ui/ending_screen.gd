@@ -75,6 +75,7 @@ func _build_ui() -> void:
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_scroll.custom_minimum_size = Vector2(UiTheme.px(620), UiTheme.px(420))
 	vbox.add_child(_scroll)
 

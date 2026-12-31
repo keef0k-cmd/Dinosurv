@@ -17,6 +17,7 @@ const FILTER_NAMES: Array[String] = ["Активные", "Доступные", "
 var _root: Control = null
 var _panel: PanelContainer = null
 var _left_scroll: ScrollContainer = null
+var _right_scroll: ScrollContainer = null
 var _list_box: VBoxContainer = null
 var _detail_title: Label = null
 var _detail_giver: Label = null
@@ -148,9 +149,12 @@ func _build_ui() -> void:
 
 	# --- Правая колонка: подробности ---
 	var right_scroll: ScrollContainer = ScrollContainer.new()
+	right_scroll.custom_minimum_size = Vector2(UiTheme.px(360), UiTheme.px(430))
 	right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
+	_right_scroll = right_scroll
 	columns.add_child(right_scroll)
 
 	var right: VBoxContainer = VBoxContainer.new()
@@ -221,6 +225,8 @@ func _apply_viewport_fit() -> void:
 	_panel.custom_minimum_size = UiTheme.fit_rect(vp, Vector2(UiTheme.px(1100), UiTheme.px(620)))
 	if _left_scroll != null:
 		_left_scroll.custom_minimum_size = Vector2(minf(UiTheme.px(360), vp.x * 0.30), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(430)))
+	if _right_scroll != null:
+		_right_scroll.custom_minimum_size = Vector2(minf(UiTheme.px(360), vp.x * 0.30), UiTheme.fit_height(vp, 200.0, 180.0, UiTheme.px(430)))
 
 
 func _add_filter_button(text: String, index: int) -> void:

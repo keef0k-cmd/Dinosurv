@@ -84,6 +84,7 @@ var _volume: float = VOLUME_DEFAULT
 var _music: float = VOLUME_DEFAULT
 var _sfx: float = VOLUME_DEFAULT
 var _fullscreen: bool = false
+var _motion_blur: bool = true
 var _vsync: bool = true
 var _fps_limit: int = 0
 var _shadow_quality: int = 2
@@ -139,6 +140,7 @@ func _build_ui() -> void:
 
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.custom_minimum_size = Vector2(0, UiTheme.px(420))
 	margin.add_child(_scroll)
@@ -261,6 +263,8 @@ func _build_ui() -> void:
 		msaa_option.add_item(MSAA_NAMES[i], i)
 	msaa_option.selected = clampi(_msaa_level, 0, MSAA_NAMES.size() - 1)
 	msaa_option.item_selected.connect(_on_msaa_selected)
+
+	_add_check_row(vbox, "Размытие в движении", _motion_blur, _on_motion_blur_toggled)
 
 	var lang_title: Label = Label.new()
 	lang_title.text = "Язык"
@@ -606,6 +610,11 @@ func _on_msaa_selected(index: int) -> void:
 	_save_settings()
 
 
+func _on_motion_blur_toggled(pressed: bool) -> void:
+	_motion_blur = pressed
+	_save_settings()
+
+
 func _on_lang_selected(index: int) -> void:
 	if index < 0 or index >= LANG_IDS.size():
 		return
@@ -736,6 +745,7 @@ func _load_settings() -> void:
 		_fps_limit = 0
 	_shadow_quality = clampi(int(cfg.get_value("video", "shadow_quality", 2)), 0, SHADOW_NAMES.size() - 1)
 	_msaa_level = clampi(int(cfg.get_value("video", "msaa", 2)), 0, MSAA_NAMES.size() - 1)
+	_motion_blur = bool(cfg.get_value("video", "motion_blur", true))
 	_lang = String(cfg.get_value("ui", "lang", "ru"))
 	if not LANG_IDS.has(_lang):
 		_lang = LANG_IDS[0]
@@ -756,6 +766,7 @@ func _save_settings() -> void:
 	cfg.set_value("video", "fps_limit", _fps_limit)
 	cfg.set_value("video", "shadow_quality", _shadow_quality)
 	cfg.set_value("video", "msaa", _msaa_level)
+	cfg.set_value("video", "motion_blur", _motion_blur)
 	cfg.set_value("ui", "lang", _lang)
 	cfg.set_value("audio", "volume", _volume)
 	cfg.set_value("audio", "music", _music)

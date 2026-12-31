@@ -72,7 +72,7 @@ static func _palette() -> Dictionary:
 			"font_soft": Color("#2E6358"),
 			"font_accent": Color("#F3FFF9"),
 			"font_disabled": Color("#6E9189"),
-			"scroll": Color(0.62, 0.86, 0.78, 0.45),
+			"scroll": Color(0.62, 0.86, 0.78, 0.80),
 			"slot_tint": Color(0.86, 0.98, 0.93, 1.0),
 			"dark_fix": false,
 		}
@@ -83,7 +83,7 @@ static func _palette() -> Dictionary:
 			"font_soft": Color("#A8B4CA"),
 			"font_accent": Color("#0F1622"),
 			"font_disabled": Color("#5B6780"),
-			"scroll": Color(0.35, 0.40, 0.55, 0.55),
+			"scroll": Color(0.42, 0.48, 0.66, 0.80),
 			"slot_tint": Color(0.32, 0.37, 0.50, 1.0),
 			"dark_fix": true,
 		}
@@ -94,7 +94,7 @@ static func _palette() -> Dictionary:
 			"font_soft": Color(FONT_SOFT),
 			"font_accent": Color(FONT_ACCENT),
 			"font_disabled": Color(FONT_DISABLED),
-			"scroll": Color(0.80, 0.73, 0.60, 0.45),
+			"scroll": Color(0.64, 0.55, 0.42, 0.80),
 			"slot_tint": Color(1, 1, 1, 1),
 			"dark_fix": false,
 		}
@@ -192,14 +192,24 @@ static func get_theme() -> Theme:
 	var track: StyleBoxFlat = StyleBoxFlat.new()
 	track.bg_color = pal["scroll"]
 	track.set_corner_radius_all(int(px(4)))
+	track.content_margin_left = px(9)
+	track.content_margin_right = px(9)
+	track.content_margin_top = px(9)
+	track.content_margin_bottom = px(9)
+	var grabber: StyleBoxTexture = style("Button_Normal", 8)
+	grabber.modulate_color = Color(1.0, 0.94, 0.80, 1.0) if not bool(pal["dark_fix"]) else Color(1.25, 1.25, 1.35, 1.0)
+	var grabber_hi: StyleBoxTexture = style("Button_Hover", 8)
+	grabber_hi.modulate_color = Color(1.0, 1.0, 1.0, 1.0) if not bool(pal["dark_fix"]) else Color(1.45, 1.45, 1.55, 1.0)
+	var grabber_pr: StyleBoxTexture = style("Button_Pressed", 8)
+	grabber_pr.modulate_color = Color(0.92, 0.86, 0.72, 1.0) if not bool(pal["dark_fix"]) else Color(1.05, 1.05, 1.15, 1.0)
 	t.set_stylebox("scroll", "VScrollBar", track)
-	t.set_stylebox("grabber", "VScrollBar", style("Button_Normal", 8))
-	t.set_stylebox("grabber_highlight", "VScrollBar", style("Button_Hover", 8))
-	t.set_stylebox("grabber_pressed", "VScrollBar", style("Button_Pressed", 8))
-	t.set_stylebox("scroll", "HScrollBar", track)
-	t.set_stylebox("grabber", "HScrollBar", style("Button_Normal", 8))
-	t.set_stylebox("grabber_highlight", "HScrollBar", style("Button_Hover", 8))
-	t.set_stylebox("grabber_pressed", "HScrollBar", style("Button_Pressed", 8))
+	t.set_stylebox("grabber", "VScrollBar", grabber)
+	t.set_stylebox("grabber_highlight", "VScrollBar", grabber_hi)
+	t.set_stylebox("grabber_pressed", "VScrollBar", grabber_pr)
+	t.set_stylebox("scroll", "HScrollBar", track.duplicate())
+	t.set_stylebox("grabber", "HScrollBar", grabber.duplicate())
+	t.set_stylebox("grabber_highlight", "HScrollBar", grabber_hi.duplicate())
+	t.set_stylebox("grabber_pressed", "HScrollBar", grabber_pr.duplicate())
 
 	# --- Прочее ---
 	t.set_stylebox("panel", "TooltipPanel", style("Tooltip", CORNER, 8, 4))

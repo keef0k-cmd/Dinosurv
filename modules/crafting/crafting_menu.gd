@@ -177,6 +177,7 @@ func _build_list_panel() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_ALWAYS
 	_scroll.custom_minimum_size = Vector2(UiTheme.px(840), UiTheme.px(420))
 	vbox.add_child(_scroll)
 
