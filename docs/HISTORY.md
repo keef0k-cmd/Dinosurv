@@ -58,6 +58,15 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 98 — полное прохождение (данные и концовки) (31.12.2026, F5-прохождение за пользователем)
+
+- План: `docs/PLAN.md:666` (волна H); проверка — 3 концовки достижимы; готово — отчёт.
+- Headless-проверка достижимости концовок временным тестом `_check_ending_tmp.gd/.tscn` (прогнан, удалён вместе с `.uid`), код проекта не менялся.
+- Данные концовок: все 3 id `ENDINGS` (`data/endings/endings_data.gd`: `return_home`, `stay_past`, `reconcile_tribes`) совпадают с `choices` квеста `q33_final_choice` (`data/quests/quests_data.gd:888`) — `END98: endings_match_choices=true (3/3)`; цепочка `requires_quests` q33 → q32_make_peace → q31_survive_night → q30_bone_trophy → q29_get_egg → q28_find_nest → q27_giant_track: все звенья существуют, цикла нет — `END98: chain_ok=true (len=7)`; основная — `END98: main_ending=reconcile_tribes` (`get_main_ending_id()`).
+- Выбор концовки: для каждого id `QuestManager.choose_ending` → true, повторный/чужой → false, `Events.ending_reached` пришёл с этим id, `ending_screen.tscn` инстанцирован и `is_open()==true`, невалидный id отклонён, `reset_for_new_world()` чистит `has_ending()` — `END98: choose_ending_ok=true (3/3)`; проверки `_is_valid_ending` (`quest_manager.gd:359`) и `choose_ending` (`:372`).
+- Эпохи: 4 (`stone_age`, `tribal`, `bronze_age`, `iron_age`) — `END98: epochs=4`, `END98: force_epochs_ok=true (4/4, back=true)` (возврат в `stone_age`). Итог теста: `END98: checks_ok=13 checks_fail=0`, `RESULT: PASS`, вывод без ERROR/WARNING (EXIT-код 1 — headless-сессия не закрылась сама, процесс снят вручную).
+- Не проверено: живое прохождение цепочки q27→q33 в игре (F5: старт → пещера → эпохи → деревни → динозавры → финал) — за пользователем; пещера по фактам не требует квестов/эпох (`cave_manager.gd:433,497`); 10-й эпохи/перехода в финал нет — финал запускается выбором в диалоге с Седым (`dialog_panel.gd:865,884`); тестов концовок в `tests/` не было (только `regress_data` 78/78 и `regress_world` 17/17). Следующий — 99 (`docs/PLAN.md:667`).
+
 ## Этап 97 — релиз-кандидат (сборка) (31.12.2026, F5-запуск за пользователем)
 
 - План: `docs/PLAN.md:665` (волна H); проверка — exe запускается и играется; готово — сборка есть (Q86, Q99).
