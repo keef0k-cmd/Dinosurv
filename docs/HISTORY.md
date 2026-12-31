@@ -58,6 +58,15 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 97 — релиз-кандидат (сборка) (31.12.2026, F5-запуск за пользователем)
+
+- План: `docs/PLAN.md:665` (волна H); проверка — exe запускается и играется; готово — сборка есть (Q86, Q99).
+- Шаблоны экспорта: установлена только версия `4.7.2.stable` в `C:\Users\MSI\AppData\Roaming\Godot\export_templates\`, есть `windows_release_x86_64.exe` и `windows_debug_x86_64.exe`.
+- Пресет `Windows Desktop`: `export_filter="all_resources"`, `embed_pck=true`, `x86_64`, `custom_template` пустые; `export_presets.cfg` не коммитится (изменён до нас: `export_path="../../Тесты/диме.exe"`); `build/` уже в `.gitignore` (`/build/`), tracked-файлов не добавлено, `git status --porcelain -- build` пусто.
+- Сборка: `& $exe --headless --path C:\Games\Origin\origin --export-release "Windows Desktop" C:\Games\Origin\origin\build\Origin.exe` → EXITCODE=0; первая попытка упала «Указанный путь экспорта не существует» (каталога `build` не было — создан, сборка повторена); результат — `build/Origin.exe`, 215,09 МБ.
+- Прогон: `build\Origin.exe --headless --quit-after 300` → EXITCODE=0, вывод в консоль идёт, 0 ERROR; `Get-Process Godot*,Origin*` после — пусто. Проект после экспорта импортируется: `--headless --quit-after 300` на проекте → 0 ERROR / 0 WARNING, EXIT 0.
+- Не проверено F5: запуск собранного exe в окне с игрой («exe запускается и играется») — за пользователем; Q86 (экспорт только Windows x64), Q99 (коммит/тег локально, push — по слову). Следующий — 98 (`docs/PLAN.md:666`).
+
 ## Этап 96 — стабилизация (код-часть) (31.12.2026, F5-баг-фикс за пользователем)
 
 - План: `docs/PLAN.md:664` (волна H); проверка — 0/0, список пуст; готово — блокеров нет.
