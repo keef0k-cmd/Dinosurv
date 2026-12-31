@@ -667,11 +667,12 @@ func _apply_volume() -> void:
 	var bus: int = AudioServer.get_bus_index("Master")
 	if bus < 0:
 		return
-	if _volume <= 0.5:
+	if _volume <= 0.0:
 		AudioServer.set_bus_mute(bus, true)
+		_set_bus_volume("Master", 0.0)
 		return
 	AudioServer.set_bus_mute(bus, false)
-	AudioServer.set_bus_volume_db(bus, linear_to_db(_volume / 100.0))
+	_set_bus_volume("Master", _volume)
 
 
 func _apply_audio_buses() -> void:

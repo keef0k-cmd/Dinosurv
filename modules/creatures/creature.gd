@@ -123,6 +123,7 @@ func _setup_creature_fx() -> void:
 		_sound_player.max_distance = 35.0
 		_sound_player.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
 		_sound_player.autoplay = false
+		_sound_player.max_polyphony = 2
 		add_child(_sound_player)
 	if _step_player == null or not is_instance_valid(_step_player):
 		_step_player = AudioStreamPlayer3D.new()

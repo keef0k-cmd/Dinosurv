@@ -352,10 +352,14 @@ func refresh_atmosphere() -> void:
 	var clock: Node = get_node_or_null("/root/WorldClock")
 	var weather: Node = get_node_or_null("/root/Weather")
 	var night: bool = clock != null and clock.is_night()
-	var raining: bool = weather != null and str(weather.get("current")) == "rain"
+	var weather_now: String = "" if weather == null else str(weather.get("current"))
+	var raining: bool = weather_now == "rain"
+	var windy: bool = weather_now == "wind" or weather_now == "snow" or weather_now == "fog"
 	var amb_key: StringName = &""
 	if raining and has_ambient(&"amb_rain"):
 		amb_key = &"amb_rain"
+	elif windy and has_ambient(&"amb_wind"):
+		amb_key = &"amb_wind"
 	elif night and has_ambient(&"amb_night"):
 		amb_key = &"amb_night"
 	elif has_ambient(&"amb_birds"):

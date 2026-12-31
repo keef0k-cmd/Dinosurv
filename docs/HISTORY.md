@@ -58,10 +58,20 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 94 — финальная доводка звука/музыки/громкости (31.12.2026, не проверено F5)
+
+- План: `docs/PLAN.md:662` (волна H); проверка — F5; готово — −14/−18 дБ оставить, блики по 9-п.
+- Звук: `autoload/audio.gd` (`refresh_atmosphere`, ~:355-368) — новый приоритет эмбиента: `rain` → `amb_rain`; `wind`/`snow`/`fog` → `amb_wind`; иначе `night` → `amb_night`; иначе `amb_birds`; резерв `amb_wind`; значения `Weather.current`: `clear`, `rain`, `snow`, `fog`, `wind` (`data/weather/weather_data.gd:3`). Так закрыт MINOR «`amb_wind` недостижим». `AMBIENT_KEYS`/громкости (`MUSIC_DB -14.0`, `AMBIENT_DB -18.0`) не менялись (решение пользователя — оставить).
+- Громкость: `modules/ui/pause_menu.gd` (`_apply_volume`, ~:670-675) — порог 0.5% убран: `_volume <= 0.0` → mute + `_set_bus_volume("Master", 0.0)` (−80 дБ), иначе unmute + `_set_bus_volume("Master", _volume)`; гейн теперь всегда синхронизирован (закрыт NIT «Master мьютится при ≤0.5%, Music/SFX −80 дБ»).
+- Крик зверя: `modules/creatures/creature.gd:126` — `_sound_player.max_polyphony = 2` до `add_child`, новый крик больше не обрывает предыдущий.
+- Ревью: `VERDICT: ЧИСТО` (3 файла, табы, без комментариев, застревания `amb_wind` после загрузки нет).
+- Проверено: `--import` 0/0 EXIT 0; `--quit-after 300` 0/0 EXIT 0; `--quit-after 1200` 0/0 EXIT 0 (`WorldSpawner: объектов в загруженных чанках: 2250, чанков: 81`, `RaidManager: зверей эпохи 10/10, без места 0`); `regress_data` 78/78 PASS; `regress_world` 17/17 PASS.
+- Не проверено F5: оценка громкости/слышимости (ветер при snow/fog/wind, размьют Master, наложение двух криков) — за пользователем; следующий — 96 (`docs/PLAN.md:664`), затем 97.
+
 ## Этап 95 — документы и лицензии (31.12.2026, F5 не требуется — документы)
 
 - План: `docs/PLAN.md:663` (волна H); проверка — лимиты строк (`STATE.md` ≤ 50, `INDEX.md` ≤ 40, `invariants.md` ≤ 20); готово — документы полные.
-- Новое: `README.md` в корне (45 строк) — название «ORIGIN 1.0», Godot 4.7.2, запуск, тесты, проверки, структура папок, где документация, лицензии, локальный коммит; `CREDITS.md` в корне (40 строк) — Godot Engine MIT, группы CC0 / CC-BY 3.0 / CC-BY-SA 3.0, раздел «автор/лицензия не установлены».
+- Новое: `README.md` в корне (62 строки) — название «ORIGIN 1.0», Godot 4.7.2, запуск, тесты, проверки, структура папок, где документация, лицензии, локальный коммит; `CREDITS.md` в корне (52 строки) — Godot Engine MIT, группы CC0 / CC-BY 3.0 / CC-BY-SA 3.0, раздел «автор/лицензия не установлены».
 - `docs/INDEX.md` (38 строк, лимит ≤ 40): добавлена строка про лицензии — `README.md`, `CREDITS.md`, `assets/**/SOURCES.txt`, `docs/SOURCES_audio.md`; строки объединены.
 - `assets/models/SOURCES.txt`: добавлен `pteranodon` — решение 31.12.2026 (Q102): CC-BY 3.0 Hoai Nguyen, https://poly.pizza/m/1tuiNTr4-MX, модель ещё не установлена; у `knife.glb`/`mammoth.glb`/`stone_axe` — «автор/лицензия не установлены», у `caveman` — «лицензия не установлена».
 - `assets/models/dinosaurs/SOURCES.txt:12`: пометка у `pteranodon` обновлена (CC-BY 3.0 Hoai Nguyen, модель ещё не установлена; CC0-птерозавра нет); `assets/textures/SOURCES.txt:23`: `caveman_albedo.png` — пользователь (Sketchfab), лицензия не установлена.
