@@ -171,7 +171,7 @@ func enqueue_cook(recipe_id: StringName, inventory, skills) -> String:
 func _deliver_cook(recipe_id: StringName) -> void:
 	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
 	var out: Dictionary = rec.get("output", {})
-	var item_id := StringName(str(out.get("item", "")))
+	var item_id: StringName = StringName(str(out.get("item", "")))
 	var cnt: int = int(out.get("count", 1))
 	var player = get_tree().get_first_node_in_group("player")
 	var inv = player.get("inventory") if player != null else null

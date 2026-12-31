@@ -413,6 +413,9 @@ func _is_menu_visible() -> bool:
 	var mm: Node = get_tree().get_first_node_in_group("main_menu")
 	if mm != null and (mm as CanvasLayer).visible:
 		return true
+	var es: Node = get_tree().get_first_node_in_group("ending_screen")
+	if es != null and (es as CanvasLayer).visible:
+		return true
 	var pm: Node = get_tree().get_first_node_in_group("pause_menu")
 	return pm != null and (pm as CanvasLayer).visible
 

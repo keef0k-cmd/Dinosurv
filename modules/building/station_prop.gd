@@ -172,7 +172,7 @@ func enqueue_smelt(recipe_id: StringName, inventory, skills) -> String:
 func _deliver_smelt(recipe_id: StringName) -> void:
 	var rec: Dictionary = RecipeDB.get_recipe(recipe_id)
 	var out: Dictionary = rec.get("output", {})
-	var item_id := StringName(str(out.get("item", "")))
+	var item_id: StringName = StringName(str(out.get("item", "")))
 	var cnt: int = int(out.get("count", 1))
 	if item_id == &"":
 		return

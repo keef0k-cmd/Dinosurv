@@ -10,7 +10,6 @@ const ACTION_LABELS: Array = [
 	[&"interact", "Взаимодействие"],
 	[&"repair", "Починить"],
 	[&"inventory", "Инвентарь"],
-	[&"craft", "Крафт"],
 	[&"craft_hit", "Удар по наковальне"],
 	[&"jump", "Прыжок"],
 	[&"dive", "Нырять"],

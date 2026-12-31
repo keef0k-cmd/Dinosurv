@@ -146,7 +146,7 @@ func _clear_resources_around(pos: Vector3, radius: float) -> void:
 		var dz: float = n.global_position.z - pos.z
 		if dx * dx + dz * dz > sq:
 			continue
-		var p := n.get_parent()
+		var p: Node = n.get_parent()
 		if p != null:
 			p.remove_child(n)
 		n.queue_free()
