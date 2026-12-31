@@ -9,4 +9,4 @@ raptor.fbx — вид raptor — исходник Velociraptor/Velociraptor.fbx;
 tyrannosaurus.fbx — вид tyrannosaurus — исходник T-Rex/Trex.fbx
 apatosaurus.fbx — вид brachiosaurus — исходник Apatosaurus/Apatosaurus.fbx
 
-Без файла (заглушка): pteranodon (CC0-птерозавра нет: на poly.pizza Pterablocktyls — CC-BY 3.0, CC0 только Dragon/Birb Quaternius — не птерозавры; ждём модель от пользователя).
+Без файла (заглушка): pteranodon — решение 31.12.2026: CC-BY 3.0 Hoai Nguyen, https://poly.pizza/m/1tuiNTr4-MX, модель ещё не установлена (CC0-птерозавра нет; Pterablocktyls — CC-BY, Dragon/Birb Quaternius — не птерозавры).

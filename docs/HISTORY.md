@@ -58,6 +58,17 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 95 — документы и лицензии (31.12.2026, F5 не требуется — документы)
+
+- План: `docs/PLAN.md:663` (волна H); проверка — лимиты строк (`STATE.md` ≤ 50, `INDEX.md` ≤ 40, `invariants.md` ≤ 20); готово — документы полные.
+- Новое: `README.md` в корне (45 строк) — название «ORIGIN 1.0», Godot 4.7.2, запуск, тесты, проверки, структура папок, где документация, лицензии, локальный коммит; `CREDITS.md` в корне (40 строк) — Godot Engine MIT, группы CC0 / CC-BY 3.0 / CC-BY-SA 3.0, раздел «автор/лицензия не установлены».
+- `docs/INDEX.md` (38 строк, лимит ≤ 40): добавлена строка про лицензии — `README.md`, `CREDITS.md`, `assets/**/SOURCES.txt`, `docs/SOURCES_audio.md`; строки объединены.
+- `assets/models/SOURCES.txt`: добавлен `pteranodon` — решение 31.12.2026 (Q102): CC-BY 3.0 Hoai Nguyen, https://poly.pizza/m/1tuiNTr4-MX, модель ещё не установлена; у `knife.glb`/`mammoth.glb`/`stone_axe` — «автор/лицензия не установлены», у `caveman` — «лицензия не установлена».
+- `assets/models/dinosaurs/SOURCES.txt:12`: пометка у `pteranodon` обновлена (CC-BY 3.0 Hoai Nguyen, модель ещё не установлена; CC0-птерозавра нет); `assets/textures/SOURCES.txt:23`: `caveman_albedo.png` — пользователь (Sketchfab), лицензия не установлена.
+- Ревью: по содержанию ЧИСТО (все пути/команды README, авторы и лицензии CREDITS сверены с SOURCES), одно MINOR — оговорка в `CREDITS.md`, что автор `caveman` MadGamesmith указан по комментарию в коде `core/scripts/humanoid_visual.gd`, исправлено.
+- `git status`: затронуты только `README.md`, `CREDITS.md`, `docs/INDEX.md` и 3 `SOURCES.txt`; код и сцены не тронуты. Код Godot не менялся — прогоны не требовались. Лимиты: `STATE.md` ≤ 50, `INDEX.md` 38 (≤ 40), `invariants.md` 18 (≤ 20).
+- Не проверено F5: не требуется (документы); следующий — 94 (`docs/PLAN.md:662`), затем 96 (`docs/PLAN.md:664`).
+
 ## Этап 92 — утечки и выходы (31.12.2026, не проверено F5)
 
 - План: `docs/PLAN.md:657` (волна G); проверка — orphan 0 и `--quit-after 1200` 0/0.

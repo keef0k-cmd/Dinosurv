@@ -20,4 +20,4 @@ Page: https://polyhaven.com/a/<id>   Maps: albedo=diff, normal=nor_gl (OpenGL), 
   leaves_* (albedo.png, normal.jpg, rough.jpg) — ambientCG LeafSet016/LeafSet029 (CC0 1.0), см. SOURCES_foliage.txt
   needles_* (albedo.png, normal.jpg, rough.jpg) — ambientCG PineNeedles001 (CC0 1.0), см. SOURCES_foliage.txt
   decor_grass_01..03.png — OpenGameArt (CC0), "Stylized Grass and Bush Textures", см. README.txt:37
-  caveman_albedo.png — пользователь (Sketchfab), не CC0-набор Poly Haven/ambientCG
+  caveman_albedo.png — пользователь (Sketchfab), не CC0-набор Poly Haven/ambientCG — лицензия не установлена

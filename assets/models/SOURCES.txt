@@ -5,7 +5,7 @@ ORIGIN — внешние модели зверей и оружия (assets/mode
 axe.glb — poly.pizza/m/W0UYZPYSXf — Quaternius, CC0 1.0 — https://poly.pizza/m/W0UYZPYSXf
 bow.glb — poly.pizza/m/QnpqjLSKFU — Quaternius, CC0 1.0 — https://poly.pizza/m/QnpqjLSKFU
 fishing_rod.glb — poly.pizza/m/0YAR0Lg58p — Quaternius, CC0 1.0
-knife.glb — источник не установлен (файл из проекта), obj2gltf; лицензия не установлена
+knife.glb — источник не установлен (файл из проекта), obj2gltf; автор/лицензия не установлены
 spear.glb — poly.pizza/m/fH1zmvjPNx — Quaternius, CC0 1.0
 pickaxe.glb — poly.pizza/m/UHZH2OoWCS — Kenney, CC0 1.0
 club.glb — poly.pizza/m/bnNROJXnfsP — Poly by Google, CC-BY 3.0 — https://poly.pizza/m/bnNROJXnfsP
@@ -16,7 +16,7 @@ bear.glb — poly.pizza/m/0PXWfxfb0Hu — Poly by Google, CC-BY 3.0 — https://
 boar.glb — poly.pizza/m/3eoOcw_d00X — Collared peccary — Poly by Google, CC-BY 3.0 — https://poly.pizza/m/3eoOcw_d00X
 deer.glb — poly.pizza/m/tQdzbZ1Cmw — Stag — Quaternius, CC0 1.0 — https://poly.pizza/m/tQdzbZ1Cmw
 fox.glb — poly.pizza/m/Bc97C66HKi — Quaternius, CC0 1.0 — https://poly.pizza/m/Bc97C66HKi
-mammoth.glb — поиск на poly.pizza совпадения не дал; файл из проекта (Khronos glTF Blender I/O, узел elephant), автор не установлен
+mammoth.glb — поиск на poly.pizza совпадения не дал; файл из проекта (Khronos glTF Blender I/O, узел elephant); автор/лицензия не установлены
 rabbit.glb — rabbit-0 — CDmir (ноябрь 2015), CC0 1.0 — https://opengameart.org/content/rabbit-0 (конвертация: https://raw.githubusercontent.com/oosawak/cc0-monsters/main/files/converted/rabbit-0/rabbit.glb). Прежняя модель Quaternius (poly_quat_bunny.glb, CC0 1.0, https://poly.pizza/m/irZjWFARyl) заменена 29.12.2026
 wolf.glb — Quaternius, CC0 1.0 — https://quaternius.com/packs/ultimateanimatedanimals.html (зеркало trebeljahr/quaternius-showcase)
 
@@ -43,5 +43,6 @@ props/tanning_rack.glb — Towel Rack — Quaternius, CC0 1.0 — https://poly.p
 props/loom.glb — CC0-модель не найдена (поиск: loom, spinning wheel, weaving) — fallback-примитив
 
 Прочие модели (assets/models):
-caveman/Caveman.fbx (+ CavemanTexture_01.png, CavemanTintMask.png) — Sketchfab «Mad Caveman», автор MadGamesmith (по комментарию core/scripts/humanoid_visual.gd), URL страницы не найден
-stone_axe/source/axe_low.fbx (+ stone_axe/textures/axe_low_Material.001_*.png) — файл из проекта, экспорт Blender 2.92 (FBX), 11 мешей (flint_low, wood_low, rope1_low..rope9_low), автор не установлен
+caveman/Caveman.fbx (+ CavemanTexture_01.png, CavemanTintMask.png) — Sketchfab «Mad Caveman», автор MadGamesmith (по комментарию core/scripts/humanoid_visual.gd), URL страницы не найден; лицензия не установлена
+stone_axe/source/axe_low.fbx (+ stone_axe/textures/axe_low_Material.001_*.png) — файл из проекта, экспорт Blender 2.92 (FBX), 11 мешей (flint_low, wood_low, rope1_low..rope9_low); автор/лицензия не установлены
+pteranodon — решение 31.12.2026 (Q102): CC-BY 3.0, Hoai Nguyen — https://poly.pizza/m/1tuiNTr4-MX — модель ещё не установлена
