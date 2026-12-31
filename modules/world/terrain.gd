@@ -312,9 +312,12 @@ static func river_axis_point(x: float, z: float) -> Vector2:
 
 
 static func river_water_level(x: float, z: float) -> float:
+	var mask: float = river_mask_at(x, z)
+	if mask <= 0.0:
+		return base_height_at(x, z)
 	var axis: Vector2 = river_axis_point(x, z)
-	var level: float = _river_level_base(axis) - RIVER_DEPTH + RIVER_WATER_DEPTH
-	return level
+	var level: float = _river_level_base(axis) - RIVER_DEPTH * mask + RIVER_WATER_DEPTH * mask
+	return lerpf(base_height_at(x, z), level, clampf(mask / 0.1, 0.0, 1.0))
 
 
 static func _river_level_base(axis: Vector2) -> float:

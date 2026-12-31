@@ -55,6 +55,8 @@ const ACTION_TITLES: Dictionary = {
 	"build": "Строительство",
 	"skills": "Навыки",
 	"quests": "Задания",
+	"map": "Карта",
+	"mount": "Сесть верхом",
 	"quick_save": "Сохранить",
 	"quick_load": "Загрузить",
 	"repair": "Починить",

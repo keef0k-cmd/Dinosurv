@@ -1,7 +1,7 @@
 extends Node3D
 
-const GRASS_PER_CHUNK: int = 256
-const FLOWER_PER_CHUNK: int = 40
+const GRASS_PER_CHUNK: int = 400
+const FLOWER_PER_CHUNK: int = 80
 const GRASS_BIOME_DENSITY: Dictionary = {
 	"forest": 1.0,
 	"grass": 1.0,
@@ -16,12 +16,22 @@ const FLOWER_BIOME_DENSITY: Dictionary = {
 	"grass": 1.0,
 	"dirt": 0.5,
 	"river": 0.5,
+	"stone": 0.15,
+	"sand": 0.2,
 }
 const MIN_HEIGHT: float = 0.05
 const MAX_HEIGHT: float = 11.0
 const MIN_MOISTURE: float = -0.08
 const MAX_SLOPE: float = 0.55
 const SEED_SALT: int = 71
+const SETTINGS_PATH: String = UiTheme.SETTINGS_PATH
+const SETTINGS_SECTION: String = "video"
+const SETTINGS_KEY: String = "quality_preset"
+const QUALITY_SCALES: Array[float] = [0.5, 0.75, 1.0, 1.0]
+const Q_CHECK_INTERVAL: float = 1.0
+const LOD_FULL_DIST: float = 35.0
+const LOD_HALF_DIST: float = 55.0
+const LOD_INTERVAL: float = 0.5
 
 const FloraVisual := preload("res://core/scripts/flora_visual.gd")
 
@@ -31,6 +41,10 @@ var _grass_keys: Array = []
 var _flower_keys: Array = []
 var _biome_keys: Dictionary = {}
 var _chunks: Dictionary = {}
+var _q_preset: int = 2
+var _q_mtime: int = -1
+var _q_timer: float = 0.0
+var _lod_timer: float = 0.0
 
 
 func _enter_tree() -> void:
@@ -47,6 +61,7 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	if _terrain == null:
 		_bind_terrain()
+	_refresh_quality_preset()
 	_refresh_loaded()
 
 
@@ -160,6 +175,52 @@ func _pick_keys(keys: Array, rng: RandomNumberGenerator) -> String:
 	return String(keys[rng.randi_range(0, keys.size() - 1)])
 
 
+func _read_quality_preset() -> int:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return 2
+	return clampi(int(cfg.get_value(SETTINGS_SECTION, SETTINGS_KEY, 2)), 0, QUALITY_SCALES.size() - 1)
+
+
+func _refresh_quality_preset() -> void:
+	var mtime: int = FileAccess.get_modified_time(SETTINGS_PATH)
+	if mtime == _q_mtime:
+		return
+	_q_mtime = mtime
+	_q_preset = _read_quality_preset()
+
+
+func _quality_scale() -> float:
+	if _q_preset < 0 or _q_preset >= QUALITY_SCALES.size():
+		return 1.0
+	return QUALITY_SCALES[_q_preset]
+
+
+func _update_lod() -> void:
+	var cam: Camera3D = get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cam_pos: Vector3 = cam.global_position
+	for key in _chunks.keys():
+		var item: Variant = _chunks[key]
+		if not (item is Array):
+			continue
+		for n in item as Array:
+			if n == null or not is_instance_valid(n) or not (n is MultiMeshInstance3D):
+				continue
+			var mmi: MultiMeshInstance3D = n as MultiMeshInstance3D
+			var mm: MultiMesh = mmi.multimesh
+			if mm == null:
+				continue
+			var total: int = mm.instance_count
+			if total <= 0:
+				continue
+			var dist: float = cam_pos.distance_to(mmi.global_transform * mmi.custom_aabb.get_center())
+			var vis: int = total if dist <= LOD_FULL_DIST else (total / 2 if dist <= LOD_HALF_DIST else 0)
+			mm.visible_instance_count = vis
+			mmi.visible = vis > 0
+
+
 func _on_chunk_loaded(coord: Vector2i) -> void:
 	if _chunks.has(coord):
 		return
@@ -174,9 +235,10 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 	var biome: String = _chunk_biome(origin_x + chunk_size * 0.5, origin_z + chunk_size * 0.5)
 	var grass_density: float = float(GRASS_BIOME_DENSITY.get(biome, 0.0))
 	var flower_density: float = float(FLOWER_BIOME_DENSITY.get(biome, 0.0))
+	var q: float = _quality_scale()
 	var batches: Array = [
-		[_biome_keys_for(_grass_keys, biome), int(round(float(GRASS_PER_CHUNK) * grass_density))],
-		[_biome_keys_for(_flower_keys, biome), int(round(float(FLOWER_PER_CHUNK) * flower_density))],
+		[_biome_keys_for(_grass_keys, biome), 0 if q <= 0.0 else int(round(float(GRASS_PER_CHUNK) * grass_density * q))],
+		[_biome_keys_for(_flower_keys, biome), 0 if q <= 0.0 else int(round(float(FLOWER_PER_CHUNK) * flower_density * q))],
 	]
 	var nodes: Array = []
 	for batch in batches:
@@ -254,3 +316,11 @@ func _process(_delta: float) -> void:
 	if _terrain != null and not is_instance_valid(_terrain):
 		_unbind_terrain()
 		_bind_terrain()
+	_q_timer += _delta
+	if _q_timer >= Q_CHECK_INTERVAL:
+		_q_timer -= Q_CHECK_INTERVAL
+		_refresh_quality_preset()
+	_lod_timer += _delta
+	if _lod_timer >= LOD_INTERVAL:
+		_lod_timer -= LOD_INTERVAL
+		_update_lod()
