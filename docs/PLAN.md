@@ -667,6 +667,36 @@
 - 99. Полировка/баланс по F5 финала (зависит от 98): цены, множители, скорость роста — только по слову пользователя; сюда же закрываются старые открытые Q3 (эффекты еды/лекарств) и Q4 (время плавки) — решение запросить у пользователя перед F5 финала, числа менять только по его слову; `coder`/`scribe` / Проверка: F5 / Готово: согласовано.
 - 100. Релиз 1.0 (зависит от 99): финальный прогон `--import`/`300`/`1200` 0/0; чек-лист «всё установлено и настроено»; предложить пользователю 10 вариантов названия/версии для README (Q87); коммит/тег — после каждого пройденного этапа локально (Q99), `git push` — только по слову пользователя / Проверка: 0/0 / Готово: «проснуться и полноценно сыграть» (Q99).
 
+### Аудит логичности и код-аудит (101–104)
+
+### 101. Связность данных: мёртвые поля и явные id (depends 98)
+- **Файлы:** `main.tscn` (128–131), `autoload/epoch_manager.gd`, `data/epochs/epochs_data.gd`, `data/npcs/npcs_data.gd`, `autoload/raid_manager.gd` (только пометка), `autoload/epoch_manager.gd:138`.
+- **Что сделать:** `main.tscn:128-131` — дописать `npc_id = &"caveman"` у `Caveman1` (совпадает с дефолтом `npc.gd:81`, поведение не меняется; правит `scenes`); зафиксировать перечень нечитаемых данных (`npcs` — `epoch_manager.gd:155`, `unlocks` — `:163`, `get_craft_difficulty_for` — `:138`, `SPECIES_BY_EPOCH` — `raid_manager.gd:31-36`, `elder` — `npcs_data.gd:180`); `get_craft_difficulty_for` (0 вызовов, не осада) — удалить.
+- **Как проверить:** `--import` 0/0, `--quit-after 300` 0/0; `tests/regress_data.tscn` 78/78, `tests/regress_world.tscn` 17/17; `_check_tmp`: Caveman1 `npc_id == &"caveman"`, `display_name == "Ур"`; grep — 0 вызовов `get_craft_difficulty_for`; удалить `_check_tmp.*` и `.uid`, снова `--quit-after 300`.
+- **Что не трогать:** `RaidManager`/осаду (`SPECIES_BY_EPOCH` — только по слову), `epoch_manager.gd:16-19`, `PEACEFUL_TESTING`, `VILLAGES_ENABLED`, `RIVERS_ENABLED`, `data/villages/villages_data.gd`, `world_spawner.gd:102-151`, бюджеты, баланс.
+- **Сделано когда:** `Caveman1` с явным `npc_id`, тест PASS, 0 ERROR/WARNING, перечень мёртвых данных записан без правки поведения.
+
+### 102. Потоки и достижимость: навыки и UI (depends 101)
+- **Файлы:** `modules/creatures/creature.gd` (265–283, `:272`), `modules/ui/guide_overlay.gd:412-417`, `modules/ui/help_panel.gd:13`, `core/scripts/game_input.gd:17,42`, `data/professions/professions_data.gd:207,218`, `modules/ui/skills_panel.gd:18`.
+- **Что сделать:** (1) `creature.gd:265-283` — начислять XP `skinning` при снятии шкуры (сейчас только чтение `:272`; число XP — по слову пользователя); (2) `guide_overlay.gd:412-417` — добавить `"ending_screen"` в `_is_menu_visible`; (3) `help_panel.gd:13` — убрать строку `[&"craft", "Крафт"]` (мёртвая клавиша C); (4) `taming`/`dino_keeping` — не трогать без слова (вопрос баланса).
+- **Как проверить:** `_check_tmp`: при открытом `ending_screen` подсказка не появляется; в памятке F1 нет «Крафт C»; после снятия шкуры `skills.get_level(&"skinning") > 0`; удалить `_check_tmp.*`/`.uid`, `--quit-after 300` 0/0; `regress_data` 78/78, `regress_world` 17/17.
+- **Что не трогать:** осаду, `PEACEFUL_TESTING`, `TRAINING_ENABLED`, `_learn_all_crafts`, `per_level`/XP-числа (баланс), LOD 60/66 и 45/50, `_SCAN_GROUPS`, `world_spawner.gd:102-151`, Environment/море, `RIVERS_ENABLED`, `camera_rig.gd`, `epoch_manager.gd:16-19`.
+- **Сделано когда:** `guide_overlay` скрыт при финале, памятка без мёртвой клавиши, XP `skinning` растёт (тест PASS), 0/0; `taming`/`dino_keeping` — в вопросах.
+
+### 103. Доки и дубли (depends 101; `scribe`, Godot не нужен)
+- **Файлы:** `docs/INDEX.md:8`, `docs/PLAN.md:592,673`, `docs/audit/README.md:10-11`, `docs/STATE.md` (строка 1, ≤50 строк), `docs/QUESTIONS.md`.
+- **Что сделать:** `INDEX.md:8` — счётчики на 31.12.2026 (ItemDB 143, RecipeDB 125, ProfessionDB 17, SkillDB 11, NpcDB 16, VillagesDB 6, RacesDB 6, QuestManager 33, EpochManager 4, CreatureDB 9, BuildData 17, объектов 2250/81; лимит ≤40 строк); `PLAN.md:673` — `SAVE_VERSION = 3` (`save_manager.gd:18`); `PLAN.md:592` — убрать «волна H (93–100) не начата»; `audit/README.md:10` — 86 закрыт, `:11` — 93 закрыт; `QUESTIONS.md` — кандидаты Q103+.
+- **Как проверить:** счёт строк (STATE ≤50, INDEX ≤40, invariants ≤20); grep по docs: нет «не начата», нет «ожидается»; счётчики совпадают с `regress_data` и `--quit-after 1200`.
+- **Что не трогать:** `docs/origin/`, `docs/archive/`, `docs/HISTORY.md` (по слову), код, `README.md`/`CREDITS.md`/`assets/*/SOURCES.txt` (закрыты этапом 95).
+- **Сделано когда:** все 4 противоречия исправлены, QUESTIONS дополнен, лимиты и счётчики совпадают.
+
+### 104. Код-аудит: мелочи и мёртвые файлы (depends 101)
+- **Файлы:** `modules/building/furnace.gd:101`, `modules/building/campfire.gd:174`, `modules/building/station_prop.gd:175`, `autoload/foreign_villages.gd:149`, `modules/world/water_source.tscn`, `modules/ui/ui_theme.gd:427`, `assets/audio/SOURCES.txt:21`, `assets/audio/sfx/README.txt:45-47`, `assets/models/flora/grass/`, `assets/models/stone_axe/source/`.
+- **Что сделать:** убрать `:=` от Variant в 4 местах (явный тип); удалить мёртвую сцену `modules/world/water_source.tscn` (+ `.uid`) после проверки, что группа `water_source` работает без неё; решить по `skinning_knife.png` (иконка/заглушка), отсутствующим звукам `raid_horn`/`siege_alarm`/`hut_fire_loop` и неиспользуемым исходникам `Free Pack - Stylized Grass.fbx`/`axe_low.fbx` — только пометить в `docs/STATE.md` как открытые долги, не удалять без слова пользователя.
+- **Как проверить:** `--import` 0/0, `--quit-after 300` 0/0, `--quit-after 1200` 0/0; `regress_data` 78/78, `regress_world` 17/17; grep `:=` от Variant — 0; сцена `water_source.tscn` отсутствует и группа работает.
+- **Что не трогать:** ассеты и звуки без слова пользователя; осада, `RIVERS_ENABLED`, `VILLAGES_ENABLED`, `PEACEFUL_TESTING`, бюджеты, `world_spawner.gd:102-151`.
+- **Сделано когда:** 4 `:=` типизированы, мёртвая сцена убрана или помечена, прогоны 0/0, тесты PASS.
+
 Риски 52–100:
 - 49 этапов — большой объём: волны A и B идут до ассетов, F5 — только пользователь, волна за волной.
 - Реки (Q48) и осада — только по слову пользователя; дефолт `RIVERS_ENABLED = false`, `PEACEFUL_TESTING = true`.
