@@ -127,6 +127,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 13, 0, 13)
 
 [node name="Caveman1" parent="World/Npcs" unique_id=955640060 instance=ExtResource("14_npc")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 10.5, 0, 15.5)
+npc_id = &"caveman"
 display_name = "Ур"
 
 [node name="Hunter1" parent="World/Npcs" unique_id=1053919873 instance=ExtResource("14_npc")]

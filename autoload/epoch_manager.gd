@@ -135,13 +135,6 @@ func get_craft_difficulty() -> float:
 	return maxf(0.1, float(get_current_epoch().get("craft_difficulty", 1.0)))
 
 
-func get_craft_difficulty_for(epoch_id: String) -> float:
-	var epoch: Dictionary = get_epoch(epoch_id)
-	if epoch.is_empty():
-		return 1.0
-	return maxf(0.1, float(epoch.get("craft_difficulty", 1.0)))
-
-
 ## Множитель цен покупки у торговца: чем позже эпоха, тем выгоднее обмен.
 func get_trade_buy_multiplier() -> float:
 	return clampf(float(get_current_epoch().get("trade_buy_mult", 1.0)), 0.2, 1.5)
