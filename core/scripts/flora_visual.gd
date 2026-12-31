@@ -24,6 +24,8 @@ static func add_tinted(root: Node3D, file_path: String, node_name: String, heigh
 	mi.name = node_name
 	mi.mesh = geo["mesh"]
 	mi.transform = geo["xform"]
+	if card:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if wind:
 		_apply_materials(mi, _wind_materials(file_path + "|" + node_name + "|" + tint.to_html(true) + "|" + ("1" if card else "0"), geo, card))
 	else:
@@ -241,6 +243,8 @@ static func _build_materials(mesh: Mesh, tint: Color = Color(-1.0, -1.0, -1.0, 0
 				mat.albedo_texture = card_tex
 			mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 			mat.alpha_scissor_threshold = 0.45
+			mat.alpha_antialiasing_mode = BaseMaterial3D.ALPHA_ANTIALIASING_ALPHA_TO_COVERAGE
+			mat.alpha_antialiasing_edge = 0.45
 			mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 			mat.vertex_color_use_as_albedo = true
 		out.append(mat)

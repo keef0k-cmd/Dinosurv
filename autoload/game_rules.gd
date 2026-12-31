@@ -11,7 +11,7 @@ extends Node
 ## Поставить PEACEFUL_TESTING = false — вернуть обычный режим.
 
 const PEACEFUL_TESTING: bool = true
-const VILLAGES_ENABLED: bool = false
+const VILLAGES_ENABLED: bool = true
 
 ## Задания, которые в мирном режиме не выполнить (налёты, осада, ночная охота, мамонт).
 const PEACEFUL_BLOCKED_QUESTS: Array[String] = [

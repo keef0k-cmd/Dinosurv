@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled, depth_draw_opaque, diffuse_lambert;
+render_mode cull_disabled, depth_draw_opaque, diffuse_lambert, alpha_to_coverage;
 
 uniform sampler2D albedo_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec4 albedo_col : source_color = vec4(1.0, 1.0, 1.0, 1.0);
@@ -32,8 +32,9 @@ void vertex() {
 void fragment() {
 	vec4 tex = texture(albedo_tex, UV);
 	float va = use_vcolor > 0.5 ? COLOR.a : 1.0;
-	if (tex.a * albedo_col.a * va < alpha_scissor) {
-		discard;
+	float a = tex.a * albedo_col.a * va;
+	if (alpha_scissor > 0.0) {
+		ALPHA = clamp((a - alpha_scissor) / max(fwidth(a), 0.0001) + 0.5, 0.0, 1.0);
 	}
 	vec3 c = tex.rgb * albedo_col.rgb;
 	if (use_vcolor > 0.5) {

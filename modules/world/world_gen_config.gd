@@ -28,7 +28,7 @@ const RIVER_CONT_LO: float = 0.30
 const RIVER_CONT_HI: float = 0.52
 const RIVER_SPAWN_FROM: float = 32.0
 const RIVER_SPAWN_FULL: float = 64.0
-const RIVERS_ENABLED: bool = false
+const RIVERS_ENABLED: bool = true
 
 const WORLD_TYPES: Dictionary = {
 	"standard": "Стандартный",
