@@ -79,6 +79,17 @@ func get_professions() -> Dictionary:
 			"per_level": 1.0,
 			"desc": "Свежевание туш. Каждый уровень — больше шкур, мяса и костей.",
 		},
+		"skinning": {
+			"name": "Снятие шкур",
+			"title": "Скорняк",
+			"category": "gathering",
+			"icon": "🔪",
+			"requires": {},
+			"trainer": "",
+			"trainer_name": "",
+			"per_level": 1.0,
+			"desc": "Свежевание туш острым ножом. Каждый уровень — больше шкур с добычи. Кормит кожевничество.",
+		},
 		"fishing": {
 			"name": "Рыбалка",
 			"title": "Рыбак",

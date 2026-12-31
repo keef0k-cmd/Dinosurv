@@ -23,6 +23,9 @@ var _has_pending_return: bool = false
 var _scene_id: int = 0
 var _pending_tp: bool = false
 var _enter_cd_ms: int = 0
+var _build_started: bool = false
+var _build_step: int = 0
+var _build_seq: int = 0
 const ENTER_COOLDOWN_MS: int = 600
 
 
@@ -40,6 +43,9 @@ func _process(_delta: float) -> void:
 	if _scene_id != 0 and _scene_changed():
 		_clear_root()
 		_built = false
+		_build_started = false
+		_build_step = 0
+		_build_seq += 1
 		_inside = false
 		_scene_id = 0
 	if not _built and get_tree().current_scene != null:
@@ -55,6 +61,9 @@ func reset_for_new_world() -> void:
 	_pending_tp = false
 	_enter_cd_ms = 0
 	_built = false
+	_build_started = false
+	_build_step = 0
+	_build_seq += 1
 	_clear_root()
 	_scene_id = 0
 	set_process(true)
@@ -88,6 +97,9 @@ func _is_root_valid() -> bool:
 func _on_game_loaded(_slot: int) -> void:
 	_clear_root()
 	_built = false
+	_build_started = false
+	_build_step = 0
+	_build_seq += 1
 	_scene_id = 0
 	set_process(true)
 	if _pending_inside:
@@ -103,23 +115,86 @@ func _build() -> void:
 	var scene: Node = get_tree().current_scene
 	if scene == null:
 		return
+	if _build_started:
+		return
+	_build_started = true
+	_build_seq += 1
+	_build_step = 0
 	_clear_root()
-	_entrance = _pick_entrance()
-	_cave_root = Node3D.new()
-	_cave_root.name = CAVE_ROOT_NAME
-	_cave_root.add_to_group(CAVE_GROUP)
-	scene.add_child(_cave_root)
-	_scene_id = scene.get_instance_id()
-	_build_entrance(_cave_root, _entrance)
-	_build_interior(_cave_root)
-	_built = true
-	if _pending_inside:
-		_pending_inside = false
-		_inside = true
-		if _has_pending_return:
-			_return_pos = _pending_return
-			_has_pending_return = false
-		_pending_tp = true
+	_run_build_steps(_build_seq)
+
+
+func _run_build_steps(seq: int) -> void:
+	while is_inside_tree():
+		var tree: SceneTree = get_tree()
+		if tree == null:
+			_build_started = false
+			_build_step = 0
+			return
+		if seq != _build_seq:
+			_build_started = false
+			_build_step = 0
+			return
+		match _build_step:
+			0:
+				_entrance = _pick_entrance()
+				if seq != _build_seq:
+					_build_started = false
+					_build_step = 0
+					return
+				_build_step = 1
+				await tree.process_frame
+			1:
+				var scene: Node = tree.current_scene
+				if scene == null:
+					_build_started = false
+					_build_step = 0
+					return
+				_cave_root = Node3D.new()
+				_cave_root.name = CAVE_ROOT_NAME
+				_cave_root.add_to_group(CAVE_GROUP)
+				scene.add_child(_cave_root)
+				_scene_id = scene.get_instance_id()
+				_build_entrance(_cave_root, _entrance)
+				if seq != _build_seq:
+					_build_started = false
+					_build_step = 0
+					return
+				_build_step = 2
+				await tree.process_frame
+			2:
+				if not _is_root_valid():
+					_build_started = false
+					_build_step = 0
+					return
+				_build_interior(_cave_root)
+				if seq != _build_seq:
+					_build_started = false
+					_build_step = 0
+					return
+				_build_step = 3
+				await tree.process_frame
+			3:
+				if seq != _build_seq:
+					_build_started = false
+					_build_step = 0
+					return
+				_build_step = 0
+				_build_started = false
+				_built = true
+				if _pending_inside:
+					_pending_inside = false
+					_inside = true
+					if _has_pending_return:
+						_return_pos = _pending_return
+						_has_pending_return = false
+					_pending_tp = true
+				return
+			_:
+				_build_step = 0
+				_build_started = false
+				_built = true
+				return
 
 
 func _clear_root() -> void:

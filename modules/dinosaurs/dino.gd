@@ -13,6 +13,7 @@ const TAME_FOLLOW_NEAR: float = 4.0
 const TAME_FOE_RADIUS: float = 11.0
 const SCAN_CACHE_MS: int = 750
 const HOOK_PERIOD: float = 10.0
+const CREATURE_CACHE_MS: int = 2500
 
 static var _aggression_flag: int = -1
 static var _species_cache: Dictionary = {}
@@ -21,6 +22,8 @@ static var _foe_cache: Array = []
 static var _foe_cache_ms: int = -1
 static var _dino_cache: Array = []
 static var _dino_cache_ms: int = -1
+static var _creature_cache: Array = []
+static var _creature_cache_ms: int = -1
 
 var _profile: String = "herd"
 var _beh: Dictionary = {}
@@ -605,18 +608,16 @@ func _hook_creatures() -> void:
 		if not is_instance_id_valid(int(id)):
 			_hooked_ids.erase(id)
 			continue
-		var old: Variant = instance_from_id(int(id))
-		if old == null or not is_instance_valid(old):
+		var old_obj: Object = instance_from_id(int(id))
+		if old_obj == null or not is_instance_valid(old_obj):
 			_hooked_ids.erase(id)
 			continue
-		if not (old as Node).is_connected("died", cb):
+		if not old_obj.has_signal("died") or not old_obj.is_connected("died", cb):
 			_hooked_ids.erase(id)
-	for n in get_tree().get_nodes_in_group("creature"):
+	for n in _creature_nodes():
 		if n == self or not is_instance_valid(n):
 			continue
 		var nid: int = n.get_instance_id()
-		if _hooked_ids.has(nid):
-			continue
 		if not n.has_signal("died"):
 			continue
 		if n.is_connected("died", cb):
@@ -624,6 +625,22 @@ func _hook_creatures() -> void:
 			continue
 		if n.connect("died", cb) == OK:
 			_hooked_ids[nid] = true
+
+
+func _creature_nodes() -> Array:
+	var now: int = Time.get_ticks_msec()
+	if _creature_cache_ms >= 0 and now - _creature_cache_ms < CREATURE_CACHE_MS:
+		return _creature_cache
+	if get_tree() == null:
+		return []
+	var fresh: Array = []
+	for n in get_tree().get_nodes_in_group("creature"):
+		if n == null or not is_instance_valid(n):
+			continue
+		fresh.append(n)
+	_creature_cache = fresh
+	_creature_cache_ms = now
+	return _creature_cache
 
 
 func _tick_scavenger(delta: float) -> void:

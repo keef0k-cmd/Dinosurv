@@ -373,8 +373,13 @@ func _seed_value() -> int:
 	return Terrain.world_seed
 
 
-func _chunk_key(coord: Vector2i) -> String:
-	return "%d:%d" % [coord.x, coord.y]
+func _coord_from_save_key(raw_key: Variant) -> Vector2i:
+	if typeof(raw_key) == TYPE_VECTOR2I:
+		return raw_key as Vector2i
+	var parts: PackedStringArray = String(raw_key).split(":")
+	if parts.size() != 2:
+		return Vector2i.ZERO
+	return Vector2i(int(parts[0]), int(parts[1]))
 
 
 func _start_coord() -> Vector2i:
@@ -481,10 +486,9 @@ func _spawn_prepare(coord: Vector2i, parent: Node = null) -> Dictionary:
 	_collect_starter(pts, coord)
 
 	var place_rng: RandomNumberGenerator = _chunk_rng(coord, 9)
-	var key: String = _chunk_key(coord)
 	var chunk_ov: Dictionary = {}
-	if _overrides.has(key) and typeof(_overrides[key]) == TYPE_DICTIONARY:
-		chunk_ov = _overrides[key] as Dictionary
+	if _overrides.has(coord) and typeof(_overrides[coord]) == TYPE_DICTIONARY:
+		chunk_ov = _overrides[coord] as Dictionary
 	return {
 		"coord": coord,
 		"host": host,
@@ -567,7 +571,7 @@ func despawn_chunk(coord: Vector2i) -> void:
 		_spawn_cancel()
 	if not _loaded_chunks.has(coord):
 		return
-	var key: String = _chunk_key(coord)
+	var key: Vector2i = coord
 	var table: Dictionary = {}
 	var arr: Array = _loaded_chunks[coord] as Array
 	for raw in arr:
@@ -1089,7 +1093,8 @@ func get_spawned_count() -> int:
 func get_save_data() -> Dictionary:
 	var overrides: Dictionary = {}
 	for raw_key in _overrides.keys():
-		var key: String = String(raw_key)
+		var ck: Vector2i = raw_key as Vector2i
+		var key: String = "%d:%d" % [ck.x, ck.y]
 		var t: Variant = _overrides[raw_key]
 		if typeof(t) != TYPE_DICTIONARY:
 			continue
@@ -1099,7 +1104,7 @@ func get_save_data() -> Dictionary:
 		overrides[key] = td.duplicate(true)
 	for raw_coord in _loaded_chunks.keys():
 		var coord: Vector2i = raw_coord
-		var key2: String = _chunk_key(coord)
+		var key2: String = "%d:%d" % [coord.x, coord.y]
 		var table: Dictionary = {}
 		for raw in (_loaded_chunks[coord] as Array):
 			if raw == null or not is_instance_valid(raw):
@@ -1121,7 +1126,11 @@ func load_save_data(data: Dictionary) -> void:
 	var saved_overrides: Variant = data.get("overrides", {})
 	var new_overrides: Dictionary = {}
 	if typeof(saved_overrides) == TYPE_DICTIONARY:
-		new_overrides = (saved_overrides as Dictionary).duplicate(true)
+		for raw_key in (saved_overrides as Dictionary).keys():
+			var st: Variant = (saved_overrides as Dictionary)[raw_key]
+			if typeof(st) != TYPE_DICTIONARY:
+				continue
+			new_overrides[_coord_from_save_key(raw_key)] = (st as Dictionary).duplicate(true)
 	var seed_changed: bool = saved_seed != 0 and saved_seed != _seed_value()
 	_suppress_capture = true
 	if seed_changed:

@@ -935,6 +935,22 @@ func get_recipes() -> Array:
 			"work_steps": 7,
 			"difficulty": 1.25,
 		},
+		{
+			"id": "skinning_knife",
+			"name": "Нож скорняка",
+			"era": "stone_age",
+			"group": "Инструменты",
+			"profession": "leatherworking",
+			"prof_skill": 2,
+			"output": {"item": "skinning_knife", "count": 1},
+			"inputs": {"bone": 2, "leather": 1, "rope": 1},
+			"station": "tanning_rack",
+			"requires_skills": {},
+			"requires_tool": {},
+			"xp": {"survival": 8.0},
+			"work_steps": 3,
+			"difficulty": 0.7,
+		},
 
 		# ============================================================ ПОРТНЯЖНОЕ ДЕЛО
 		{

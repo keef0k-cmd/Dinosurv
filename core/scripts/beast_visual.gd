@@ -39,14 +39,14 @@ const MODEL_HEIGHTS: Dictionary = {
 	"rabbit": 0.45,
 	"bear": 1.2,
 	"cave_bear": 1.4,
-	"triceratops": 8.9,
-	"stegosaurus": 10.5,
-	"brachiosaurus": 11.01,
-	"parasaurolophus": 5.76,
-	"raptor": 6.08,
-	"tyrannosaurus": 14.68,
-	"compsognathus": 0.7,
-	"pteranodon": 1.8,
+	"triceratops": 4.6,
+	"stegosaurus": 5.4,
+	"brachiosaurus": 6.0,
+	"parasaurolophus": 3.0,
+	"raptor": 2.0,
+	"tyrannosaurus": 7.0,
+	"compsognathus": 0.45,
+	"pteranodon": 1.2,
 }
 const MODEL_ROT_Y: Dictionary = {"mammoth": -90.0}
 const MODEL_TINTS: Dictionary = {"boar_angry": Color(0.9, 0.55, 0.45), "cave_bear": Color(0.55, 0.5, 0.48)}
@@ -167,7 +167,8 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 			if ov.albedo_texture == null and not is_dino:
 				ov.albedo_color = ov.albedo_color * body_color * tint
 			if is_dino:
-				SurfaceTextures.apply_to_material(ov, "hide", 1.5, 1.5, 0.7, ov.albedo_color)
+				ov.vertex_color_use_as_albedo = false
+				SurfaceTextures.apply_to_material(ov, "hide", 1.5, 1.5, 0.7, Color.WHITE)
 			mi.material_override = ov
 		for i in mi.mesh.get_surface_count():
 			var mat: Material = mi.mesh.surface_get_material(i)
@@ -178,7 +179,7 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 				if st.albedo_texture == null and not is_dino:
 					st.albedo_color = st.albedo_color * body_color * tint
 				if is_dino:
-					SurfaceTextures.apply_to_material(st, "hide", 1.5, 1.5, 0.7, st.albedo_color)
+					SurfaceTextures.apply_to_material(st, "hide", 1.5, 1.5, 0.7, Color.WHITE)
 				mi.set_surface_override_material(i, st)
 	root.add_child(inst)
 	var ap: AnimationPlayer = find_anim(inst)
@@ -197,7 +198,7 @@ static func _copy_matte(src: StandardMaterial3D) -> StandardMaterial3D:
 	var m: StandardMaterial3D = StandardMaterial3D.new()
 	m.albedo_color = src.albedo_color
 	m.albedo_texture = src.albedo_texture
-	m.vertex_color_use_as_albedo = src.vertex_color_use_as_albedo
+	m.vertex_color_use_as_albedo = false
 	m.cull_mode = src.cull_mode
 	m.shading_mode = src.shading_mode
 	m.metallic = src.metallic

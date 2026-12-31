@@ -32,6 +32,7 @@ const SUPPLY_PRODUCE_FOOD: int = 2
 const SUPPLY_WOOD_PER_DAY: int = 2
 const SUPPLY_WOOD_ERA_STEP: int = 1
 const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
+const WANDERER_SCENE: PackedScene = preload("res://modules/npc/npc.tscn")
 ## Места для новых домов, которые деревня ставит сама за 24 игровых часа.
 const GROWTH_HUT_CANDIDATES: Array[Vector3] = [
 	Vector3(-10.5, 0.0, 7.5),
@@ -884,12 +885,7 @@ func spawn_wanderer() -> bool:
 		return false
 	if _has_wanderer():
 		return false
-	var path: String = "res://modules/npc/npc.tscn"
-	if not ResourceLoader.exists(path):
-		return false
-	var packed: PackedScene = load(path) as PackedScene
-	if packed == null:
-		return false
+	var packed: PackedScene = WANDERER_SCENE
 	var npc: Node3D = packed.instantiate() as Node3D
 	if npc == null:
 		return false
@@ -915,7 +911,7 @@ func spawn_wanderer() -> bool:
 	npc.add_to_group("wanderer")
 	_wanderer_cache_ms = -1000
 	npc.set_meta("origin_dynamic", true)
-	npc.set_meta("origin_scene_path", path)
+	npc.set_meta("origin_scene_path", "res://modules/npc/npc.tscn")
 	Events.notice.emit("К костру забрёл чужак: %s. Поговорите с ним (ПКМ) — принять в племя или отпустить." % nm)
 	return true
 

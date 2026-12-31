@@ -45,7 +45,7 @@ func _prune_refs() -> void:
 	var dead: Array = []
 	for id in _refs:
 		var pair: Array = _refs.get(id, []) as Array
-		if pair.size() != 2 or pair[0] == null or not is_instance_valid(pair[0]) or (pair[1] != null and not is_instance_valid(pair[1])):
+		if pair.size() != 3 or pair[0] == null or not is_instance_valid(pair[0]) or (pair[1] != null and not is_instance_valid(pair[1])):
 			dead.append(id)
 	for id in dead:
 		_refs.erase(id)
@@ -81,32 +81,34 @@ func _refresh() -> void:
 		_apply_cached(list, pp, float(g[1]), float(g[2]))
 
 func _apply(node: Node, pp: Vector3, show_d: float, hide_d: float) -> void:
-	if node == null or not is_instance_valid(node) or not node.is_inside_tree() or node.is_queued_for_deletion():
-		return
 	var n3 := node as Node3D
-	if n3 == null:
+	if n3 == null or not n3.is_inside_tree():
 		return
 	var d: float = n3.global_position.distance_to(pp)
 	var id: int = node.get_instance_id()
 	var pair: Array = _refs.get(id, []) as Array
-	var v: Node = null
-	var m: Node = null
-	if pair.size() == 2 and is_instance_valid(pair[0]) and (pair[1] == null or is_instance_valid(pair[1])):
-		v = pair[0] as Node
-		m = pair[1] as Node
-	else:
-		v = node.get_node_or_null("Visual")
-		m = v.find_child("Model", true, false) if v != null else null
-		_refs[id] = [v, m]
+	if pair.size() != 3 or pair[0] == null or not is_instance_valid(pair[0]) or (pair[1] != null and not is_instance_valid(pair[1])):
+		var nv: Node = node.get_node_or_null("Visual")
+		var nm: Node = nv.find_child("Model", true, false) if nv != null else null
+		pair = [nv, nm, null]
+		_refs[id] = pair
+	var v: Node = pair[0] as Node
+	var m: Node = pair[1] as Node
+	var prev: Variant = pair[2]
 	var was: bool = (v is Node3D) and (v as Node3D).visible
 	var vis_on: bool = d <= show_d or (was and d <= hide_d)
 	if v is Node3D:
 		(v as Node3D).visible = vis_on
 	if m != null:
 		if vis_on:
-			m.set_process(true)
+			if prev != true:
+				m.set_process(true)
+				pair[2] = true
 		elif m.has_method("rest_now"):
 			m.call("rest_now")
+			if prev != false:
+				m.set_process(false)
+				pair[2] = false
+		elif prev != false:
 			m.set_process(false)
-		else:
-			m.set_process(false)
+			pair[2] = false

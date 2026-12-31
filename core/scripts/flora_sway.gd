@@ -1,6 +1,7 @@
 extends Node3D
 
 const SCAN_SEC: float = 0.15
+const PIVOT_BUDGET: int = 6
 
 var amplitude: float = 0.015
 var freq: float = 1.1
@@ -17,14 +18,17 @@ var _at_rest: bool = false
 var _w: float = 1.0
 var _target: float = 0.0
 var _scan_t: float = 0.0
+var _pivot_ready: bool = false
 
 static var _pivot_cache: Dictionary = {}
+static var _pivot_frame: int = -1
+static var _pivot_used: int = 0
 
 
 func _ready() -> void:
 	_base_basis = basis
 	_base_pos = position
-	_pivot = _find_pivot()
+	_try_pivot()
 	phase = fposmod(global_position.x * 0.37 + global_position.z * 0.53, TAU)
 	if is_inside_tree():
 		_player = get_tree().get_first_node_in_group("player") as Node3D
@@ -35,8 +39,8 @@ func _ready() -> void:
 		_host = self
 
 
-func _pivot_key() -> String:
-	var parts: PackedStringArray = PackedStringArray()
+func _pivot_key() -> int:
+	var h: int = 17
 	for c in get_children():
 		if not (c is MeshInstance3D):
 			continue
@@ -44,20 +48,27 @@ func _pivot_key() -> String:
 		var mesh_id: int = 0
 		if mi.mesh != null:
 			mesh_id = mi.mesh.get_instance_id()
-		parts.append("%d|%s" % [mesh_id, str(mi.transform)])
-	if parts.is_empty():
-		return ""
-	return ";".join(parts)
+		var t: Transform3D = mi.transform
+		h = hash([h, mesh_id, t.basis.x, t.basis.y, t.basis.z, t.origin])
+	return h
 
 
-func _find_pivot() -> Vector3:
-	var key: String = _pivot_key()
-	if key != "" and _pivot_cache.has(key):
-		return _pivot_cache[key]
-	var result: Vector3 = _compute_pivot()
-	if key != "":
-		_pivot_cache[key] = result
-	return result
+func _try_pivot() -> void:
+	var key: int = _pivot_key()
+	if _pivot_cache.has(key):
+		_pivot = _pivot_cache[key]
+		_pivot_ready = true
+		return
+	var frame: int = Engine.get_process_frames()
+	if frame != _pivot_frame:
+		_pivot_frame = frame
+		_pivot_used = 0
+	if _pivot_used >= PIVOT_BUDGET:
+		return
+	_pivot_used += 1
+	_pivot = _compute_pivot()
+	_pivot_cache[key] = _pivot
+	_pivot_ready = true
 
 
 func _compute_pivot() -> Vector3:
@@ -117,6 +128,7 @@ func _rest() -> void:
 
 func rest_now() -> void:
 	_target = 0.0
+	_scan_t = 0.0
 	if _at_rest and _w == 0.0:
 		return
 	transform = Transform3D(_base_basis, _base_pos)
@@ -125,27 +137,22 @@ func rest_now() -> void:
 
 
 func _process(delta: float) -> void:
-	if _at_rest and _target <= 0.0 and _player != null and is_instance_valid(_player):
-		_scan_t += delta
-		if _scan_t < SCAN_SEC:
-			return
-		_scan_t = 0.0
-		if _host != null and is_instance_valid(_host):
-			if _host.global_position.distance_to(_player.global_position) < max_dist:
-				_target = 1.0
-			return
+	if not _pivot_ready:
+		_try_pivot()
 	if not is_visible_in_tree():
+		return
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if _player == null or not is_instance_valid(_player):
 		return
 	_scan_t += delta
 	if _scan_t >= SCAN_SEC:
 		_scan_t = 0.0
-		var target: float = 0.0
-		if _player == null or not is_instance_valid(_player):
-			_player = get_tree().get_first_node_in_group("player") as Node3D
-		if _player != null and is_instance_valid(_player) and _host != null and is_instance_valid(_host):
+		if _host != null and is_instance_valid(_host):
 			if _host.global_position.distance_to(_player.global_position) < max_dist:
-				target = 1.0
-		_target = target
+				_target = 1.0
+			else:
+				_target = 0.0
 	if _target <= 0.0 and _w <= 0.001:
 		rest_now()
 		return

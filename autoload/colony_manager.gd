@@ -39,6 +39,7 @@ const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
 const MAX_NPC: int = POPULATION_DATA.MAX_TOTAL_NPCS
 const MAX_ACTIVE_NPC: int = POPULATION_DATA.MAX_ACTIVE_NPCS
 const LIMIT_TICK: float = 1.0
+const SYNC_TTL: float = 2.0
 
 var _stage: int = Stage.ALONE
 var _center: Vector3 = Vector3.ZERO
@@ -47,6 +48,8 @@ var _dormant_npcs: Array = []
 var _sleeping_npcs: Array = []
 var _npcs: Array = []
 var _npcs_synced: bool = false
+var _npcs_dirty: bool = true
+var _sync_elapsed: float = 0.0
 var _population: RefCounted = POPULATION_DATA.new()
 var _limit_timer: float = 0.0
 var _limit_log_active: int = -1
@@ -109,8 +112,8 @@ func reset_for_new_world() -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node_raw: Variant = (entry as Dictionary).get("node")
-		var node: Node = node_raw as Node if node_raw != null and is_instance_valid(node_raw) else null
-		if node != null and is_instance_valid(node):
+		var node: Node = _alive_node(node_raw)
+		if node != null:
 			var parent: Node = node.get_parent()
 			if parent != null:
 				parent.remove_child(node)
@@ -120,8 +123,8 @@ func reset_for_new_world() -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var slept_raw: Variant = (entry as Dictionary).get("node")
-		var slept: Node = slept_raw as Node if slept_raw != null and is_instance_valid(slept_raw) else null
-		if slept != null and is_instance_valid(slept):
+		var slept: Node = _alive_node(slept_raw)
+		if slept != null:
 			var slept_parent: Node = slept.get_parent()
 			if slept_parent != null:
 				slept_parent.remove_child(slept)
@@ -129,6 +132,7 @@ func reset_for_new_world() -> void:
 	_sleeping_npcs = []
 	_npcs = []
 	_npcs_synced = false
+	_npcs_dirty = true
 	_limit_timer = 0.0
 	_limit_log_active = -1
 	_limit_log_total = -1
@@ -321,6 +325,7 @@ func _on_npc_talked(npc: Node, _player: Node) -> void:
 
 func _process(delta: float) -> void:
 	_limit_timer -= delta
+	_sync_elapsed += delta
 	if _limit_timer <= 0.0:
 		_limit_timer = LIMIT_TICK
 		apply_npc_limits()
@@ -546,8 +551,8 @@ func _return_npcs(center: Vector3) -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node_raw: Variant = (entry as Dictionary).get("node")
-		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
-		if node == null or not is_instance_valid(node):
+		var node: Node3D = _alive_n3d(node_raw)
+		if node == null:
 			continue
 		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
 		if node.get_parent() != npcs_root:
@@ -608,10 +613,15 @@ func _register_npc(node: Node) -> void:
 		return
 	if not _npcs.has(node):
 		_npcs.append(node)
+		_npcs_dirty = true
 
 
-func _sync_npcs() -> void:
+func _sync_npcs(force: bool = false) -> void:
+	if not force and _npcs_synced and not _npcs_dirty and _sync_elapsed < SYNC_TTL:
+		return
 	_npcs_synced = true
+	_npcs_dirty = false
+	_sync_elapsed = 0.0
 	if not is_inside_tree() or get_tree() == null:
 		_npcs = []
 		return
@@ -637,8 +647,8 @@ func get_limit_counts() -> Dictionary:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node2_raw: Variant = (entry as Dictionary).get("node")
-		var node2: Node = node2_raw as Node if node2_raw != null and is_instance_valid(node2_raw) else null
-		if node2 != null and is_instance_valid(node2) and not node2.is_queued_for_deletion():
+		var node2: Node = _alive_node(node2_raw)
+		if node2 != null and not node2.is_queued_for_deletion():
 			sleeping += 1
 	return {"active": active, "sleeping": sleeping, "total": active + sleeping, "cap": get_npc_cap()}
 
@@ -659,51 +669,60 @@ func get_npc_cap() -> int:
 func apply_npc_limits() -> void:
 	if not is_inside_tree() or get_tree() == null:
 		return
-	_sync_npcs()
 	var cap: int = get_npc_cap()
-	var active_nodes: Array = []
-	for node in _npcs:
-		if not is_instance_valid(node) or node.is_queued_for_deletion():
-			continue
-		if not (node is Node3D):
-			continue
-		active_nodes.append(node)
-	_prune_sleeping(cap, active_nodes.size())
-	var active_count: int = active_nodes.size()
-	if active_count > MAX_ACTIVE_NPC:
-		var need: int = active_count - MAX_ACTIVE_NPC
-		var victims: Dictionary = {}
-		for node in active_nodes:
-			if victims.size() >= need:
-				break
-			if node == _friend or node.is_in_group("colony_friend"):
+	var active_count: int = 0
+	var total_count: int = 0
+	if _npcs_synced and not _npcs_dirty and _sync_elapsed < SYNC_TTL:
+		for node in _npcs:
+			if is_instance_valid(node) and not node.is_queued_for_deletion():
+				active_count += 1
+		_prune_sleeping(cap, active_count)
+		total_count = active_count + _sleeping_npcs.size()
+	else:
+		_sync_npcs(true)
+		var active_nodes: Array = []
+		for node in _npcs:
+			if not is_instance_valid(node) or node.is_queued_for_deletion():
 				continue
-			if node.is_in_group("raid_raider") or node.is_in_group("raid_burner") or node.has_meta("origin_raid"):
+			if not (node is Node3D):
 				continue
-			if bool(node.get("trader")):
-				continue
-			victims[node] = true
-		var before_sleep: int = _sleeping_npcs.size()
-		if victims.size() < need:
+			active_nodes.append(node)
+		_prune_sleeping(cap, active_nodes.size())
+		active_count = active_nodes.size()
+		if active_count > MAX_ACTIVE_NPC:
+			var need: int = active_count - MAX_ACTIVE_NPC
+			var victims: Dictionary = {}
 			for node in active_nodes:
 				if victims.size() >= need:
 					break
-				if victims.has(node):
-					continue
 				if node == _friend or node.is_in_group("colony_friend"):
 					continue
 				if node.is_in_group("raid_raider") or node.is_in_group("raid_burner") or node.has_meta("origin_raid"):
 					continue
+				if bool(node.get("trader")):
+					continue
 				victims[node] = true
-		for node in victims.keys():
-			if victims.has(node):
-				_put_npc_to_sleep(node as Node3D)
-		active_count -= _sleeping_npcs.size() - before_sleep
-	var free_active: int = MAX_ACTIVE_NPC - active_count
-	if free_active > 0 and not _sleeping_npcs.is_empty():
-		active_count += _wake_npcs(free_active)
-	var total: int = active_count + _sleeping_npcs.size()
-	_log_npc_limits(active_count, total, cap)
+			var before_sleep: int = _sleeping_npcs.size()
+			if victims.size() < need:
+				for node in active_nodes:
+					if victims.size() >= need:
+						break
+					if victims.has(node):
+						continue
+					if node == _friend or node.is_in_group("colony_friend"):
+						continue
+					if node.is_in_group("raid_raider") or node.is_in_group("raid_burner") or node.has_meta("origin_raid"):
+						continue
+					victims[node] = true
+			for node in victims.keys():
+				if victims.has(node):
+					_put_npc_to_sleep(node as Node3D)
+			active_count -= _sleeping_npcs.size() - before_sleep
+		var free_active: int = MAX_ACTIVE_NPC - active_count
+		if free_active > 0 and not _sleeping_npcs.is_empty():
+			active_count += _wake_npcs(free_active)
+		total_count = active_count + _sleeping_npcs.size()
+	_log_npc_limits(active_count, total_count, cap)
 
 
 func _prune_sleeping(cap: int, active_count: int) -> void:
@@ -714,8 +733,8 @@ func _prune_sleeping(cap: int, active_count: int) -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node_raw: Variant = (entry as Dictionary).get("node")
-		var node: Node = node_raw as Node if node_raw != null and is_instance_valid(node_raw) else null
-		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+		var node: Node = _alive_node(node_raw)
+		if node == null or node.is_queued_for_deletion():
 			continue
 		var kept_parent_raw: Variant = (entry as Dictionary).get("parent")
 		if kept_parent_raw != null and not is_instance_valid(kept_parent_raw):
@@ -729,8 +748,8 @@ func _prune_sleeping(cap: int, active_count: int) -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node2_raw: Variant = (entry as Dictionary).get("node")
-		var node2: Node = node2_raw as Node if node2_raw != null and is_instance_valid(node2_raw) else null
-		if node2 == null or not is_instance_valid(node2):
+		var node2: Node = _alive_node(node2_raw)
+		if node2 == null:
 			continue
 		var parent: Node = node2.get_parent()
 		if parent != null:
@@ -764,6 +783,7 @@ func _put_npc_to_sleep(node: Node3D) -> void:
 		node.remove_from_group("fv_" + village_id)
 	node.remove_from_group("saveable")
 	_npcs.erase(node)
+	_npcs_dirty = true
 	if node.has_method("set_physics_process"):
 		node.set_physics_process(false)
 	node.collision_layer = 0
@@ -775,22 +795,24 @@ func _put_npc_to_sleep(node: Node3D) -> void:
 
 
 func _wake_npcs(count: int) -> int:
+	if count > 0:
+		_npcs_dirty = true
 	var woken: int = 0
 	while woken < count and not _sleeping_npcs.is_empty():
 		var entry: Variant = _sleeping_npcs.pop_front()
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node_raw: Variant = (entry as Dictionary).get("node")
-		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
-		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+		var node: Node3D = _alive_n3d(node_raw)
+		if node == null or node.is_queued_for_deletion():
 			continue
 		var saved_raw: Variant = (entry as Dictionary).get("parent")
 		if saved_raw != null and not is_instance_valid(saved_raw):
 			saved_raw = null
-		var saved_parent: Node = saved_raw as Node if saved_raw != null else null
+		var saved_parent: Node = _alive_node(saved_raw)
 		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
 		var target_parent: Node = null
-		if saved_parent != null and is_instance_valid(saved_parent) and saved_parent.is_inside_tree():
+		if saved_parent != null and saved_parent.is_inside_tree():
 			target_parent = saved_parent
 		if target_parent == null:
 			var scene: Node = get_tree().current_scene if get_tree() != null else null
@@ -868,6 +890,7 @@ func _on_game_loaded(_slot: int) -> void:
 		if typeof(last) == TYPE_DICTIONARY:
 			data = last as Dictionary
 	_loaded_from_save = true
+	_npcs_dirty = true
 	_apply_save_data(data)
 
 
@@ -921,8 +944,8 @@ func _return_npcs_filtered(center: Vector3, alive_list: Array) -> void:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
 		var node_raw: Variant = (entry as Dictionary).get("node")
-		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
-		if node == null or not is_instance_valid(node):
+		var node: Node3D = _alive_n3d(node_raw)
+		if node == null:
 			continue
 		if alive_list.has(String(node.name)):
 			keep.append(entry)
@@ -947,3 +970,15 @@ func _restore_classic_world() -> void:
 		# Друг-одиночка в старом сохранении не нужен — жители уже есть.
 		_friend.queue_free()
 		_friend = null
+
+
+static func _alive_node(raw: Variant) -> Node:
+	if raw != null and is_instance_valid(raw):
+		return raw as Node
+	return null
+
+
+static func _alive_n3d(raw: Variant) -> Node3D:
+	if raw != null and is_instance_valid(raw):
+		return raw as Node3D
+	return null

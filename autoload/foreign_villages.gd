@@ -36,6 +36,8 @@ var _relations: RefCounted = null
 var _player: Node3D = null
 var _player_check_t: float = 0.0
 var _last_logged_villages: int = -1
+var _group_cache: Dictionary = {}
+var _group_cache_frame: int = -1
 
 
 func _ready() -> void:
@@ -129,17 +131,20 @@ func _ensure_region(region: Vector2i) -> void:
 			village.position = pos
 			_villages[id] = village
 			parent.add_child(village)
+			_touch_villages()
 			_clear_resources_around(pos, village.get_clear_radius())
 			_log_village_count()
 			break
 
 
 func _clear_resources_around(pos: Vector3, radius: float) -> void:
+	var sq: float = radius * radius
 	for n in get_tree().get_nodes_in_group("resource_node"):
 		if not is_instance_valid(n) or not (n is Node3D) or not n.has_meta("origin_generated"):
 			continue
-		var d := Vector2(n.global_position.x - pos.x, n.global_position.z - pos.z)
-		if d.length() > radius:
+		var dx: float = n.global_position.x - pos.x
+		var dz: float = n.global_position.z - pos.z
+		if dx * dx + dz * dz > sq:
 			continue
 		var p := n.get_parent()
 		if p != null:
@@ -161,6 +166,7 @@ func _spawn_village(parent: Node, id: String, center: Vector3) -> void:
 	if existing != null and existing is ForeignVillage:
 		village.free()
 		_villages[id] = existing as ForeignVillage
+		_touch_villages()
 		return
 	# В словарь и на место — ДО add_child: жители в _ready() ищут свою деревню и её позицию.
 	_villages[id] = village
@@ -182,6 +188,7 @@ func _spawn_village(parent: Node, id: String, center: Vector3) -> void:
 			pz = alt.z
 	village.position = Vector3(px, Terrain.height_at(px, pz), pz)
 	parent.add_child(village)
+	_touch_villages()
 
 
 ## Уже поставлена чужая деревня ближе 25 м к точке (px, pz)?
@@ -207,13 +214,32 @@ func get_village(id: String) -> ForeignVillage:
 	return null
 
 
+var _all_cache: Array = []
+var _all_cache_version: int = -1
+var _villages_version: int = 0
+
+
+func _touch_villages() -> void:
+	_villages_version += 1
+
+
 func get_all() -> Array:
+	var valid: bool = _all_cache_version == _villages_version
+	if valid:
+		for v in _all_cache:
+			if not is_instance_valid(v):
+				valid = false
+				break
+	if valid:
+		return _all_cache.duplicate()
 	var result: Array = []
 	for id in _villages.keys():
 		var v: Variant = _villages[id]
 		if v is ForeignVillage and is_instance_valid(v):
 			result.append(v)
-	return result
+	_all_cache = result
+	_all_cache_version = _villages_version
+	return result.duplicate()
 
 
 ## Жители конкретной деревни (группа "fv_<id>").
@@ -222,9 +248,17 @@ func get_by_group(group: String) -> Array:
 	var tree: SceneTree = get_tree()
 	if tree == null:
 		return result
+	var frame: int = Engine.get_process_frames()
+	if frame != _group_cache_frame:
+		_group_cache_frame = frame
+		_group_cache.clear()
+	var cached: Variant = _group_cache.get(group)
+	if cached is Array:
+		return cached as Array
 	for node in tree.get_nodes_in_group(group):
-		if is_instance_valid(node):
+		if is_instance_valid(node) and not node.is_queued_for_deletion():
 			result.append(node)
+	_group_cache[group] = result
 	return result
 
 
@@ -531,12 +565,15 @@ func reset_for_new_world() -> void:
 				node.queue_free()
 	_villages.clear()
 	_saved_villages.clear()
+	_touch_villages()
 	_last_day = 0
 	last_trade_day = 0
 	_trade_pairs.clear()
 	_caravans.clear()
 	_spawned = false
 	_regions.clear()
+	_group_cache.clear()
+	_group_cache_frame = -1
 	_player = null
 	_player_check_t = 0.0
 	set_process(false)

@@ -54,7 +54,6 @@ var _npc_guards: int = 0
 var _last_scan_frame: int = -1
 const NPC_CACHE_TTL: float = 2.0
 var _npc_cache_timer: float = 0.0
-var _npc_cache_dirty: bool = true
 var _quest_last_text: String = ""
 var _village_last_text: String = ""
 var _effects_last_text: String = ""
@@ -96,10 +95,6 @@ func _connect_events() -> void:
 		Events.village_grew.connect(_on_village_grew_record)
 	if not Events.player_respawned.is_connected(_on_player_respawned):
 		Events.player_respawned.connect(_on_player_respawned)
-	if not Events.npc_died.is_connected(_on_npc_died_cache):
-		Events.npc_died.connect(_on_npc_died_cache)
-	if not Events.game_loaded.is_connected(_on_game_loaded_cache):
-		Events.game_loaded.connect(_on_game_loaded_cache)
 
 
 func _exit_tree() -> void:
@@ -124,10 +119,6 @@ func _disconnect_events() -> void:
 		Events.village_grew.disconnect(_on_village_grew_record)
 	if Events.player_respawned.is_connected(_on_player_respawned):
 		Events.player_respawned.disconnect(_on_player_respawned)
-	if Events.npc_died.is_connected(_on_npc_died_cache):
-		Events.npc_died.disconnect(_on_npc_died_cache)
-	if Events.game_loaded.is_connected(_on_game_loaded_cache):
-		Events.game_loaded.disconnect(_on_game_loaded_cache)
 
 
 func _connect_viewport() -> void:
@@ -883,9 +874,9 @@ func _refresh_caches(force: bool) -> void:
 	var manager: BuildManager = _build_manager
 	if manager == null or not is_instance_valid(manager):
 		_build_manager = get_tree().get_first_node_in_group("build_manager") as BuildManager
-	if not force and not _npc_cache_dirty and _npc_cache_timer > 0.0:
+	if not force and _npc_cache_timer > 0.0:
 		return
-	_npc_cache_dirty = false
+	_npc_cache_timer = NPC_CACHE_TTL
 	var residents: int = 0
 	var villagers: int = 0
 	var guards: int = 0
@@ -905,15 +896,6 @@ func _refresh_caches(force: bool) -> void:
 	_npc_residents = residents
 	_npc_villagers = villagers
 	_npc_guards = guards
-	_npc_cache_timer = NPC_CACHE_TTL
-
-
-func _on_npc_died_cache(_npc: Node, _killer: Node) -> void:
-	_npc_cache_dirty = true
-
-
-func _on_game_loaded_cache(_slot: int) -> void:
-	_npc_cache_dirty = true
 
 
 func _update_needs_ui() -> void:

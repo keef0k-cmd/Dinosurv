@@ -34,6 +34,13 @@ func get_skills() -> Dictionary:
 			"xp_growth": 1.42,
 			"effect_per_level": {"loot_bonus": 0.04, "tool_save_chance": 0.005},
 		},
+		"skinning": {
+			"name": "Снятие шкур",
+			"max_level": 20,
+			"base_xp": 12.0,
+			"xp_growth": 1.4,
+			"effect_per_level": {"loot_bonus": 0.03},
+		},
 		"fishing": {
 			"name": "Рыбалка",
 			"max_level": 20,

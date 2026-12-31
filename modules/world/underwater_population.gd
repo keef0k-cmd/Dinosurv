@@ -29,6 +29,7 @@ var _submerged: float = 0.0
 var _mats: Dictionary = {}
 var _seed: int = 0
 var _waters: Array[Node] = []
+var _depth_calls: Array[Callable] = []
 var _bind_timer: float = 0.0
 var _depth_timer: float = 0.0
 var _valid_timer: float = 0.0
@@ -422,15 +423,15 @@ func _add_school(center: Vector3, coord: Vector2i) -> void:
 	if _fish_mesh == null:
 		_fish_mesh = BoxMesh.new()
 		_fish_mesh.size = Vector3(0.14, 0.12, 0.42)
-	var fish_rng := RandomNumberGenerator.new()
+	var fish_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	fish_rng.seed = hash([int(center.x), int(center.z), 31])
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash([int(center.x), int(center.z), 31])
+	var pool_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	pool_rng.seed = hash([int(center.x), int(center.z), 31])
 	var xforms: Array[Transform3D] = []
 	for i in range(FISH_PER_SCHOOL):
-		var off := Vector3(rng.randf_range(-2.2, 2.2), rng.randf_range(-0.5, 0.5), rng.randf_range(-2.2, 2.2))
-		xforms.append(Transform3D(Basis(Vector3.UP, rng.randf_range(0.0, TAU)), off))
-	var fish_mmi: MultiMeshInstance3D = _spawn_pool("fish", fish_rng, xforms, [])
+		var off: Vector3 = Vector3(fish_rng.randf_range(-2.2, 2.2), fish_rng.randf_range(-0.5, 0.5), fish_rng.randf_range(-2.2, 2.2))
+		xforms.append(Transform3D(Basis(Vector3.UP, fish_rng.randf_range(0.0, TAU)), off))
+	var fish_mmi: MultiMeshInstance3D = _spawn_pool("fish", pool_rng, xforms, [])
 	fish_mmi.set_meta("uw_chunk", coord)
 	school.add_child(fish_mmi)
 	add_child(school)
@@ -441,6 +442,7 @@ func _bind_waters() -> void:
 	for node in get_tree().get_nodes_in_group("water"):
 		if node != null and is_instance_valid(node) and node.has_method("depth_at"):
 			_waters.append(node)
+			_depth_calls.append(Callable(node, "depth_at"))
 
 func _process(delta: float) -> void:
 	if _terrain != null and not is_instance_valid(_terrain):
@@ -471,15 +473,23 @@ func _process(delta: float) -> void:
 				var n: Node = _waters[i]
 				if n == null or not is_instance_valid(n):
 					_waters.remove_at(i)
+					if i < _depth_calls.size():
+						_depth_calls.remove_at(i)
 	_depth_timer -= delta
 	if _depth_timer <= 0.0:
 		_depth_timer = 0.2
 		var depth: float = 0.0
 		if _player != null and is_instance_valid(_player):
-			for node in _waters:
+			var ppos: Vector3 = _player.global_position
+			for i in range(_waters.size()):
+				var node: Node = _waters[i]
 				if node == null or not is_instance_valid(node):
 					continue
-				depth = maxf(depth, float(node.call("depth_at", _player.global_position)))
+				if i >= _depth_calls.size():
+					continue
+				if not _depth_calls[i].is_valid():
+					continue
+				depth = maxf(depth, float(_depth_calls[i].call(ppos)))
 		_water_depth = depth
 	var target: float = clampf(_water_depth / 5.0, 0.0, 1.0)
 	_submerged = move_toward(_submerged, target, delta * 1.6)

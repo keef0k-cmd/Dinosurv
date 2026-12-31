@@ -40,6 +40,7 @@ const LOAD_RADIUS: int = WorldGenConfig.LOAD_RADIUS
 const UNLOAD_RADIUS: int = WorldGenConfig.UNLOAD_RADIUS
 const CHUNKS_PER_FRAME: int = WorldGenConfig.CHUNKS_PER_FRAME
 const CHUNK_BUDGET_US: int = WorldGenConfig.CHUNK_BUDGET_US
+const SPIKE_LOG_INTERVAL_MS: int = 5000
 
 static var world_seed: int = WorldGenConfig.DEFAULT_SEED
 static var spawn_center: Vector3 = Vector3.ZERO
@@ -83,6 +84,8 @@ var _pending: Array[Vector2i] = []
 var _center_coord: Vector2i = Vector2i(1 << 30, 1 << 30)
 var _player: Node3D = null
 var _player_lookup_ms: int = -1000
+var _built_total: int = 0
+var _spike_log_ms: int = -100000
 
 
 static func set_world(seed_value: int, spawn: Vector3) -> void:
@@ -180,7 +183,10 @@ func _rebuild_pending(pco: Vector2i) -> void:
 
 
 func _load_some() -> void:
+	if _pending.is_empty():
+		return
 	var built: int = 0
+	var spent_us: int = 0
 	var t0: int = Time.get_ticks_usec()
 	while built < CHUNKS_PER_FRAME and not _pending.is_empty():
 		if built > 0 and Time.get_ticks_usec() - t0 >= CHUNK_BUDGET_US:
@@ -188,11 +194,21 @@ func _load_some() -> void:
 		var coord: Vector2i = _pending.pop_front()
 		if _chunks.has(coord):
 			continue
+		var tb: int = Time.get_ticks_usec()
 		var chunk: TerrainChunk = TerrainChunk.build(coord)
+		spent_us += Time.get_ticks_usec() - tb
 		add_child(chunk)
 		_chunks[coord] = chunk
 		built += 1
 		chunk_loaded.emit(coord)
+	if built > 0:
+		_built_total += built
+	if built > 1 and spent_us > 150000:
+		var now_ms: int = Time.get_ticks_msec()
+		if now_ms - _spike_log_ms >= SPIKE_LOG_INTERVAL_MS:
+			_spike_log_ms = now_ms
+			var frame: int = Engine.get_process_frames()
+			print("Terrain: построено %d чанков за %d us в кадре %d (всего %d, в очереди %d)" % [built, spent_us, frame, _built_total, _pending.size()])
 
 
 func _unload_far(pco: Vector2i) -> void:
