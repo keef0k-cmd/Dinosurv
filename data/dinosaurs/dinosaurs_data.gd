@@ -16,6 +16,7 @@ func get_dinosaurs() -> Dictionary:
 	return {
 		"triceratops": {
 			"name": "Трицератопс",
+			"color": "6E8A4B",
 			"type": "herbivore",
 			"size": 1.6,
 			"speed": 3.6,
@@ -33,6 +34,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"stegosaurus": {
 			"name": "Стегозавр",
+			"color": "4E7A4E",
 			"type": "herbivore",
 			"size": 1.4,
 			"speed": 3.0,
@@ -50,6 +52,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"brachiosaurus": {
 			"name": "Брахиозавр",
+			"color": "6E8291",
 			"type": "herbivore",
 			"size": 2.4,
 			"speed": 2.4,
@@ -67,6 +70,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"parasaurolophus": {
 			"name": "Паразауролоф",
+			"color": "B58A4B",
 			"type": "herbivore",
 			"size": 1.1,
 			"speed": 5.4,
@@ -84,6 +88,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"raptor": {
 			"name": "Велоцираптор",
+			"color": "A85C32",
 			"type": "predator",
 			"size": 0.85,
 			"speed": 6.8,
@@ -101,6 +106,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"tyrannosaurus": {
 			"name": "Тираннозавр",
+			"color": "5C5148",
 			"type": "predator",
 			"size": 2.0,
 			"speed": 5.2,
@@ -118,6 +124,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"compsognathus": {
 			"name": "Компсогнат",
+			"color": "C4B98A",
 			"type": "scavenger",
 			"size": 0.45,
 			"speed": 5.6,
@@ -135,6 +142,7 @@ func get_dinosaurs() -> Dictionary:
 		},
 		"pteranodon": {
 			"name": "Птеранодон",
+			"color": "9A5A4A",
 			"type": "flyer",
 			"size": 1.0,
 			"speed": 7.5,

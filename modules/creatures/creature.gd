@@ -106,7 +106,7 @@ func _setup_creature_fx() -> void:
 	var h: float = BeastVisual.model_height(String(species))
 	if h <= 0.0:
 		h = beast_height
-	var bar_height: float = maxf(h, 0.6) + 0.9
+	var bar_height: float = maxf(h * 1.2, 1.0) + 0.35
 	if _health_bar == null or not is_instance_valid(_health_bar):
 		_health_bar = HealthBar3D.new()
 		_health_bar.name = "HealthBar"

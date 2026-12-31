@@ -215,7 +215,7 @@ func _spawn_dino(key: String, d: Dictionary, pos: Vector3, parent: Node3D, hosti
 		drops[String(k)] = int(loot_raw[k])
 	node.set("drops", drops)
 	var sz: float = float(d.get("size", 1.0))
-	node.set("body_color", _color_for(key))
+	node.set("body_color", _color_for(key, d))
 	node.set("beast_length", 1.8 * sz)
 	node.set("beast_height", 1.0 * sz)
 	node.set("beast_width", 0.8 * sz)
@@ -484,11 +484,15 @@ func _aggression_enabled() -> bool:
 	return bool(s.get_script_constant_map().get("AGGRESSION_ENABLED", false))
 
 
-func _color_for(key: String) -> Color:
+func _color_for(key: String, d: Dictionary = {}) -> Color:
 	var h: int = absi(key.hash())
 	var hue: float = float(h % 360) / 360.0
 	var sat: float = 0.34 if h % 3 == 0 else 0.46
-	return Color.from_hsv(hue, sat, 0.62)
+	var base: Color = Color.from_hsv(hue, sat, 0.62)
+	var hex: String = String(d.get("color", ""))
+	if hex != "":
+		return Color.from_string(hex, base)
+	return base
 
 
 func _dino_consts() -> Dictionary:

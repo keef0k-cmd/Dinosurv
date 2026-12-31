@@ -39,14 +39,14 @@ const MODEL_HEIGHTS: Dictionary = {
 	"rabbit": 0.45,
 	"bear": 1.2,
 	"cave_bear": 1.4,
-	"triceratops": 4.6,
-	"stegosaurus": 5.4,
-	"brachiosaurus": 6.0,
-	"parasaurolophus": 3.0,
-	"raptor": 2.0,
-	"tyrannosaurus": 7.0,
-	"compsognathus": 0.45,
-	"pteranodon": 1.2,
+	"triceratops": 3.2,
+	"stegosaurus": 3.8,
+	"brachiosaurus": 4.2,
+	"parasaurolophus": 2.1,
+	"raptor": 1.4,
+	"tyrannosaurus": 4.9,
+	"compsognathus": 0.32,
+	"pteranodon": 0.84,
 }
 const MODEL_ROT_Y: Dictionary = {"mammoth": -90.0}
 const MODEL_TINTS: Dictionary = {"boar_angry": Color(0.9, 0.55, 0.45), "cave_bear": Color(0.55, 0.5, 0.48)}
@@ -153,6 +153,7 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 		target = height * 2.0
 	var k: float = target / box.size.y if target > 0.0 else 1.0
 	var tint: Color = MODEL_TINTS.get(species, Color.WHITE)
+	var dino_tint: Color = body_color.lightened(0.18)
 	inst.scale = Vector3.ONE * k
 	inst.position = Vector3(-(box.position.x + box.size.x * 0.5) * k, -box.position.y * k, -(box.position.z + box.size.z * 0.5) * k)
 	inst.name = "Animal"
@@ -168,7 +169,7 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 				ov.albedo_color = ov.albedo_color * body_color * tint
 			if is_dino:
 				ov.vertex_color_use_as_albedo = false
-				SurfaceTextures.apply_to_material(ov, "hide", 1.5, 1.5, 0.7, Color.WHITE)
+				SurfaceTextures.apply_to_material(ov, "hide", 1.5, 1.5, 0.7, dino_tint)
 			mi.material_override = ov
 		for i in mi.mesh.get_surface_count():
 			var mat: Material = mi.mesh.surface_get_material(i)
@@ -179,7 +180,7 @@ static func _add_model(root: Node3D, species: String, height: float, body_color:
 				if st.albedo_texture == null and not is_dino:
 					st.albedo_color = st.albedo_color * body_color * tint
 				if is_dino:
-					SurfaceTextures.apply_to_material(st, "hide", 1.5, 1.5, 0.7, Color.WHITE)
+					SurfaceTextures.apply_to_material(st, "hide", 1.5, 1.5, 0.7, dino_tint)
 				mi.set_surface_override_material(i, st)
 	root.add_child(inst)
 	var ap: AnimationPlayer = find_anim(inst)
