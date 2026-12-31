@@ -58,6 +58,16 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 92 — утечки и выходы (31.12.2026, не проверено F5)
+
+- План: `docs/PLAN.md:657` (волна G); проверка — orphan 0 и `--quit-after 1200` 0/0.
+- Правки: `modules/ui/pause_menu.gd` (+4 строки), `modules/ui/main_menu.gd` (+4 строки) — `if Audio != null: Audio.release_all()` перед `reload_current_scene()` и `get_tree().quit()`; автозагрузка `Audio` (`project.godot:38`), `release_all()` (`autoload/audio.gd:91`) = `_cache.clear()`, идемпотентна.
+- Аудит: `autoload/epoch_manager.gd` не правился — `_load_epochs()` начинается с `_epochs.clear()` (`:32`), в `load_save_data` (`:274`) накопления нет; `tests/regress_world.tscn` уже проверяет `orphans=0` после 10 циклов save/load.
+- Временный тест выхода из мира (`tests/_check_quit_tmp.*`, удалён): `QUIT92: world_ready=true waited=370`, `QUIT92: after_reload waited=285 chunks=81 orphans=0`, `RESULT: PASS`, EXIT 0, 0 ERROR/0 WARNING.
+- Проверки: `--import` 0/0 EXIT 0; `--quit-after 300` 0/0 EXIT 0; `--quit-after 1200` 0/0 EXIT 0 (`WorldSpawner: объектов в загруженных чанках: 2250, чанков: 81`); `tests/regress_data.tscn` `RESULT: 78/78 PASS`; ревью `VERDICT: ЧИСТО`.
+- Урок: `reload_current_scene()` возвращает false при отложенной перезагрузке; мир после reload спавнится ~285 кадров.
+- Не проверено F5: визуальных изменений нет; следующий — 94 (`docs/PLAN.md:661`).
+
 ## Этап 91 — регресс-набор, полосы прокрутки UI, размытие в движении (31.12.2026, не проверено F5)
 - Что было: волна G, план `docs/PLAN.md:656` — постоянные `tests/` (из `_check_*`), прогон всех сцен и счётчиков; `tester`; проверка: 0 FAIL; готово: регресс одной командой.
 - Сделано: `tests/regress_data.tscn` + `tests/regress_data.gd` (103 строки) — проверка счётчиков БД (ItemDB 143, RecipeDB 125, ProfessionDB 17, SkillDB 11, CreatureDB 9, NpcDB 16, VillagesDB 6, RacesDB 6, QuestManager 33, EpochManager 4, BuildData 17), профессии `skinning`/ножа/рецепта, `load()` всех 58 `.tscn`; `tests/regress_world.tscn` + `tests/regress_world.gd` (~200 строк) — загрузка `main.tscn`, готовность мира (81 чанк, пустые `_spawn_queue`/`_spawn_job`/`_spawn_active`), объекты 2246–2250, динозавры 27, гнёзда 12 (группа `dino_nest`), звери эпохи 10 (группа `epoch_animal`, `apply_epoch_animals()` не вызывается), игрок, 10 циклов `save_game(3)`→`load_game(3)` с повторным ожиданием мира, `orphans=0` (`Performance.OBJECT_ORPHAN_NODE_COUNT`); слот 3 бэкапится и восстанавливается (если был до теста), иначе удаляется, слот 1 не трогается.

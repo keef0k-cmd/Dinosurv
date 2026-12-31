@@ -882,6 +882,8 @@ func _on_exit_world_pressed() -> void:
 		ProfessionDB.reset()
 	if EpochManager != null:
 		EpochManager.reset()
+	if Audio != null:
+		Audio.release_all()
 	_set_open(false)
 	get_tree().reload_current_scene()
 
@@ -890,6 +892,8 @@ func _on_quit_pressed() -> void:
 	_save_settings()
 	if SaveManager != null:
 		SaveManager.autosave_now()
+	if Audio != null:
+		Audio.release_all()
 	get_tree().quit()
 
 

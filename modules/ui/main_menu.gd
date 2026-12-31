@@ -271,6 +271,8 @@ func _start_new_game() -> void:
 		ProfessionDB.reset()
 	if EpochManager != null:
 		EpochManager.reset()
+	if Audio != null:
+		Audio.release_all()
 	_hide_menu()
 	WorldGenConfig.skip_menu_once = true
 	get_tree().reload_current_scene()
@@ -352,6 +354,8 @@ func _set_status(text: String) -> void:
 
 
 func _on_quit_pressed() -> void:
+	if Audio != null:
+		Audio.release_all()
 	get_tree().quit()
 
 
