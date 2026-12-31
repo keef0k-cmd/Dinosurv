@@ -24,6 +24,8 @@ const CAVEMAN_TINT_MASK_PATH: String = "res://assets/models/caveman/CavemanTintM
 const SHOULDER_RIGHT: Vector3 = Vector3(0.27, 1.02, 0.0)
 const SHOULDER_LEFT: Vector3 = Vector3(-0.27, 1.02, 0.0)
 
+static var _accessory_cache: Dictionary = {}
+
 
 static func build(
 	parent: Node3D,
@@ -36,10 +38,10 @@ static func build(
 	root.name = "Model"
 	parent.add_child(root)
 
-	var leg_mat: StandardMaterial3D = _material(Color("#2F3A4A"))
-	var body_mat: StandardMaterial3D = _material(body_color)
-	var skin_mat: StandardMaterial3D = _material(skin_color)
-	var hair_mat: StandardMaterial3D = _material(Color("#3A2A20"))
+	var leg_mat: StandardMaterial3D = _new_material(Color("#2F3A4A"))
+	var body_mat: StandardMaterial3D = _new_material(body_color)
+	var skin_mat: StandardMaterial3D = _new_material(skin_color)
+	var hair_mat: StandardMaterial3D = _new_material(Color("#3A2A20"))
 	# Текстура одежды/шкуры (например, рисунок кавмена): цвет остаётся оттенком.
 	if clothes_texture != null:
 		for m in [body_mat, leg_mat, hair_mat]:
@@ -229,6 +231,14 @@ static func _build_accessory(root: Node3D, accessory: String) -> void:
 
 
 static func _material(color: Color) -> StandardMaterial3D:
+	if _accessory_cache.has(color):
+		return _accessory_cache[color] as StandardMaterial3D
+	var mat: StandardMaterial3D = _new_material(color)
+	_accessory_cache[color] = mat
+	return mat
+
+
+static func _new_material(color: Color) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_color = color
 	SurfaceTextures.make_matte(mat)
