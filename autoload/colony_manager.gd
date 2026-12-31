@@ -108,7 +108,8 @@ func reset_for_new_world() -> void:
 	for entry in _dormant_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Node = (entry as Dictionary).get("node") as Node
+		var node_raw: Variant = (entry as Dictionary).get("node")
+		var node: Node = node_raw as Node if node_raw != null and is_instance_valid(node_raw) else null
 		if node != null and is_instance_valid(node):
 			var parent: Node = node.get_parent()
 			if parent != null:
@@ -118,7 +119,8 @@ func reset_for_new_world() -> void:
 	for entry in _sleeping_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var slept: Node = (entry as Dictionary).get("node") as Node
+		var slept_raw: Variant = (entry as Dictionary).get("node")
+		var slept: Node = slept_raw as Node if slept_raw != null and is_instance_valid(slept_raw) else null
 		if slept != null and is_instance_valid(slept):
 			var slept_parent: Node = slept.get_parent()
 			if slept_parent != null:
@@ -543,7 +545,8 @@ func _return_npcs(center: Vector3) -> void:
 	for entry in _dormant_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		var node_raw: Variant = (entry as Dictionary).get("node")
+		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
 		if node == null or not is_instance_valid(node):
 			continue
 		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
@@ -633,7 +636,8 @@ func get_limit_counts() -> Dictionary:
 	for entry in _sleeping_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node2: Node = (entry as Dictionary).get("node") as Node
+		var node2_raw: Variant = (entry as Dictionary).get("node")
+		var node2: Node = node2_raw as Node if node2_raw != null and is_instance_valid(node2_raw) else null
 		if node2 != null and is_instance_valid(node2) and not node2.is_queued_for_deletion():
 			sleeping += 1
 	return {"active": active, "sleeping": sleeping, "total": active + sleeping, "cap": get_npc_cap()}
@@ -709,9 +713,13 @@ func _prune_sleeping(cap: int, active_count: int) -> void:
 	for entry in _sleeping_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Node = (entry as Dictionary).get("node") as Node
+		var node_raw: Variant = (entry as Dictionary).get("node")
+		var node: Node = node_raw as Node if node_raw != null and is_instance_valid(node_raw) else null
 		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
+		var kept_parent_raw: Variant = (entry as Dictionary).get("parent")
+		if kept_parent_raw != null and not is_instance_valid(kept_parent_raw):
+			(entry as Dictionary)["parent"] = null
 		kept.append(entry)
 	_sleeping_npcs = kept
 	var excess: int = active_count + _sleeping_npcs.size() - cap
@@ -720,7 +728,8 @@ func _prune_sleeping(cap: int, active_count: int) -> void:
 		excess -= 1
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node2: Node = (entry as Dictionary).get("node") as Node
+		var node2_raw: Variant = (entry as Dictionary).get("node")
+		var node2: Node = node2_raw as Node if node2_raw != null and is_instance_valid(node2_raw) else null
 		if node2 == null or not is_instance_valid(node2):
 			continue
 		var parent: Node = node2.get_parent()
@@ -771,10 +780,14 @@ func _wake_npcs(count: int) -> int:
 		var entry: Variant = _sleeping_npcs.pop_front()
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		var node_raw: Variant = (entry as Dictionary).get("node")
+		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
 		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
 			continue
-		var saved_parent: Node = (entry as Dictionary).get("parent") as Node
+		var saved_raw: Variant = (entry as Dictionary).get("parent")
+		if saved_raw != null and not is_instance_valid(saved_raw):
+			saved_raw = null
+		var saved_parent: Node = saved_raw as Node if saved_raw != null else null
 		var offset: Vector3 = (entry as Dictionary).get("offset", Vector3.ZERO)
 		var target_parent: Node = null
 		if saved_parent != null and is_instance_valid(saved_parent) and saved_parent.is_inside_tree():
@@ -907,7 +920,8 @@ func _return_npcs_filtered(center: Vector3, alive_list: Array) -> void:
 	for entry in _dormant_npcs:
 		if typeof(entry) != TYPE_DICTIONARY:
 			continue
-		var node: Node3D = (entry as Dictionary).get("node") as Node3D
+		var node_raw: Variant = (entry as Dictionary).get("node")
+		var node: Node3D = node_raw as Node3D if node_raw != null and is_instance_valid(node_raw) else null
 		if node == null or not is_instance_valid(node):
 			continue
 		if alive_list.has(String(node.name)):
