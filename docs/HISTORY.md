@@ -58,6 +58,20 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этап 121 — сборка Origin.exe (01.01.2027, в рабочем дереве)
+
+- `build/Origin.exe` пересобран: 231 509 016 байт (220,8 МБ), 01.01.2027 21:54; пресет `Windows Desktop`, `embed_pck=true`, `x86_64`, `encrypt_pck=false`; путь `build/Origin.exe` передан в командной строке (`export_path` в `export_presets.cfg` не менялся, файл в коммиты не попадает, `build/` в `.gitignore`).
+- Проверка билда: `Origin.exe --headless --quit-after 300` — EXIT=0, 0 ERROR / 0 WARNING (ItemDB 154, RecipeDB 132, VillagesDB 6, QuestManager 39, DinoManager 27/6, WorldSpawner 12 чанков / 415 объектов); `--quit-after 1200` — EXIT=0, 0/0, дошёл до 121 чанка / 2877 объектов, превышений бюджета 4.
+- Не делалось: чек-лист релиза (Q87 — название/версия для README), тег (Q99). Не проверено на F5: запуск exe в оконном режиме. Не закоммичено, HEAD `d3a11cd`.
+
+## Графика: дальний лес по породам и без «сдувания» (01.01.2027, в рабочем дереве)
+
+- `modules/world/forest_far.gd` — дальний лес больше не одноцветный: `CROWN_COLORS` по префиксу породы (pine 0.16/0.30/0.14, birch 0.30/0.44/0.20, normal 0.27/0.41/0.18, maple 0.33/0.39/0.16, palm 0.42/0.50/0.20 желтовато-зелёный, dead 0.34/0.30/0.24 буро-серый), реализовано одним мешем и одним материалом через `MultiMesh.use_colors` + `vertex_color_use_as_albedo` (белый цвет вершин в `SurfaceTool`, `make_matte`); высота дальней кроны — `FloraModels.height × visual.scale.y` дерева (масштаб 0.85–1.35), у срубленного (`scale < 0.5`) коэффициент 1.0; выбор префикса — `_crown_prefix(key)` через `key.get_slice("_", 0)` без аллокаций; кэши `_height_cache`/`_prefix_cache` ограничены 256. Пороги `lod_manager` (60/66, 45/50), бюджеты `world_spawner`, `h * 0.42`, `VIS_BEGIN/END 68/180` не тронуты. `_check_tmp` 20/20 (6 префиксов + default, 6 разных цветов, `ARRAY_COLOR[0] == Color.WHITE`, `_instance_scale` 0.35→1.0).
+- `core/shaders/flora_wind.gdshader` — убран визуальный дефект «деревья сдуваются в точку»: добавлен `uniform float fade_collapse = 0.0` (:19), схлопывание вершины к центру умножено на него (:41). По умолчанию геометрия не сжимается, на дистанции работает только мягкая альфа-отсечка (`alpha_scissor * (1 - v_fade)`). Код `fade_collapse` не передаёт — дефолт 0; скрытие на дистанции по-прежнему делают `lod_manager` и `forest_far`.
+- Ревью `forest_far`: блокеров нет; замечания (белый цвет вершин, дешёвый префикс, крона срубленного, лимит кэшей) исправлены.
+- Проверено после обеих правок: `--import` 0 ERROR / 0 WARNING / SHADER 0; `--quit-after 300` 0/0; `regress_world` 17/17 (`chunks=132 objects=2880 dinos=27 nests=6 epo saves=10/10 orphans=0`); `regress_data` 77/77 (`REG91: scenes=57`); `regress_chain` 11/11.
+- Не проверено на F5: цвет дальнего леса по породам, отсутствие сжатия деревьев на 60–75 м, общая «читаемость» кадра; headless шейдеры не компилирует. Не закоммичено, HEAD `d3a11cd`.
+
 ## Этап 120 — автосейв при паузе и стресс сейвов (01.01.2027, в рабочем дереве, не закоммичено, F5 за пользователем)
 
 - Правка одна: `modules/save_system/save_manager.gd:55` (в `_ready()`) — добавлено `process_mode = Node.PROCESS_MODE_ALWAYS`; теперь таймер автосейва (`_autosave_elapsed += delta` в `_process`, `AUTOSAVE_INTERVAL 300.0`) идёт и при `get_tree().paused`. Гейты не тронуты: при открытом меню паузы сохранение пропускается, но время копится — после снятия паузы автосейв срабатывает сразу. Спама нет: `_autosave_elapsed` сбрасывается в `_process` и в `save_game`. Формат сейва не менялся: `SAVE_VERSION 3`, `JSON.stringify(payload, "\t")`, слоты 3, бэкап и миграции на месте.
