@@ -13,3 +13,11 @@ seaweed_2.glb — Plant (водоросль/келп) — Quaternius, CC0 1.0 �
 starfish_1.glb — Star — Quaternius, CC0 1.0 — https://poly.pizza/m/Tyau1aS2r0
 shell_1.glb — Mussel Open — Kenney, CC0 1.0 — https://poly.pizza/m/eWHAc3Pq8z
 urchin_1.glb — Sea Urchin — Quaternius, CC0 1.0 — https://poly.pizza/m/uYSDAQuNT9
+
+Kenney Nature Kit (CC0 1.0, https://kenney.nl/assets/nature-kit, лицензия — LICENSE_kenney_nature_kit.txt):
+rock_1.glb — rock_largeA (рифовый камень) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
+rock_2.glb — rock_largeB (рифовый камень) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
+rock_3.glb — rock_tallA (рифовый камень) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
+rock_4.glb — rock_smallFlatA (рифовый камень) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
+seagrass_1.glb — grass (подводная трава) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
+seagrass_2.glb — plant_flatTall (подводная трава) — Kenney, CC0 1.0 — https://kenney.nl/assets/nature-kit
