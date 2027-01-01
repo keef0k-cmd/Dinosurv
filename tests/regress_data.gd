@@ -33,9 +33,9 @@ func _check_counters() -> void:
 	_expect("counter_npc_db", NpcDB.get_all_ids().size() == 16)
 	_expect("counter_villages_db", VillagesDB.get_all_ids().size() == 6)
 	_expect("counter_races_db", RacesDB.get_all_ids().size() == 6)
-	_expect("counter_quest_manager", QuestManager.get_all_quests().size() == 33)
+	_expect("counter_quest_manager", QuestManager.get_all_quests().size() == 39)
 	_expect("counter_epoch_manager", EpochManager.get_epoch_count() == 4)
-	_expect("counter_build_data", BuildData.ID_ORDER.size() == 17)
+	_expect("counter_build_data", BuildData.ID_ORDER.size() == 20)
 	print("REG91: counters_ok=%s" % ("true" if _fail == start_fail else "false"))
 
 

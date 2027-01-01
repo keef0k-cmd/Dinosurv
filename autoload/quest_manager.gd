@@ -439,7 +439,9 @@ func can_accept(quest_id) -> bool:
 	var q: Dictionary = get_quest(quest_id)
 	if q.is_empty():
 		return false
-	if _active.has(String(quest_id)) or _completed.has(String(quest_id)):
+	if _active.has(String(quest_id)):
+		return false
+	if _completed.has(String(quest_id)) and not bool(q.get("repeatable", false)):
 		return false
 	return are_requirements_met(quest_id)
 
@@ -449,7 +451,7 @@ func get_lock_reason(quest_id) -> String:
 	var q: Dictionary = get_quest(quest_id)
 	if q.is_empty():
 		return "Задание не найдено"
-	if _completed.has(String(quest_id)):
+	if _completed.has(String(quest_id)) and not bool(q.get("repeatable", false)):
 		return "Выполнено"
 	if _active.has(String(quest_id)):
 		return "Уже взято"
@@ -625,7 +627,7 @@ func complete_quest(quest_id, npc: Node = null) -> bool:
 		npc.add_attitude(att)
 
 	_active.erase(qid)
-	if not _completed.has(qid):
+	if not bool(q.get("repeatable", false)) and not _completed.has(qid):
 		_completed.append(qid)
 	_reach_dirty = true
 	Events.quest_completed.emit(qid)
