@@ -23,6 +23,16 @@ extends Interactable
 const TREE_TRUNK_SEGMENTS: int = 8
 const TREE_TRUNK_RINGS: int = 4
 const TREE_BRANCH_SEGMENTS: int = 5
+const BIOME_YIELD: Dictionary = {
+	"forest": 1.25,
+	"grass": 1.15,
+	"dirt": 1.1,
+	"stone": 1.1,
+	"river": 1.0,
+	"water": 1.0,
+	"sand": 0.9,
+	"snow": 0.9,
+}
 
 const FloraVisual := preload("res://core/scripts/flora_visual.gd")
 
@@ -128,7 +138,7 @@ func _on_interact(actor: Node) -> void:
 		return
 
 	# Основная добыча: 1 шт. плюс бонус навыка (иногда на единицу больше).
-	var yield_count: int = 1 + _skill_bonus_units(actor)
+	var yield_count: int = 1 + _skill_bonus_units(actor) + _tool_tier_bonus(actor)
 	var gained: int = _give(inv, resource_id, yield_count)
 	if gained <= 0:
 		Events.action_failed.emit("Инвентарь полон")
@@ -222,11 +232,31 @@ func _skill_bonus_total(actor: Node) -> float:
 
 ## Целые единицы бонуса, а дробный остаток — как шанс на ещё одну.
 func _skill_bonus_units(actor: Node) -> int:
-	var total: float = _skill_bonus_total(actor)
+	var total: float = _skill_bonus_total(actor) * _biome_yield_mult()
 	var units: int = int(floor(total))
 	if randf() < (total - float(units)):
 		units += 1
 	return units
+
+
+## Биомный множитель добычи в точке узла.
+func _biome_yield_mult() -> float:
+	var biome: String = Terrain.biome_at_height(global_position.x, global_position.z, global_position.y)
+	return float(BIOME_YIELD.get(biome, 1.0))
+
+
+## Надбавка за инструмент выше требуемого: +1 за ступень, не больше +2.
+func _tool_tier_bonus(actor: Node) -> int:
+	if required_tool_class == &"" or required_tool_tier <= 0:
+		return 0
+	if actor == null or not actor.has_method("has_tool"):
+		return 0
+	var bonus: int = 0
+	if bool(actor.has_tool(required_tool_class, required_tool_tier + 1)):
+		bonus = 1
+	if bool(actor.has_tool(required_tool_class, required_tool_tier + 2)):
+		bonus = 2
+	return bonus
 
 
 ## Кладёт предметы и возвращает, сколько реально поместилось.

@@ -32,6 +32,16 @@ extends Actor
 @export var beast_width: float = 0.45
 
 const ATTACK_CLIPS: Array = ["Attack_Headbutt", "Attack_Kick", "Attack"]
+const BIOME_LOOT: Dictionary = {
+	"forest": 1.2,
+	"grass": 1.1,
+	"dirt": 1.05,
+	"stone": 1.0,
+	"river": 1.0,
+	"water": 1.0,
+	"sand": 0.85,
+	"snow": 0.85,
+}
 const FAR_DISTANCE: float = 45.0
 const FAR_PLAYER_TTL: float = 1.0
 const FAR_ANIM_INTERVAL: float = 0.5
@@ -272,13 +282,15 @@ func _grant_rewards(killer: Node) -> void:
 				skin_mult += 0.03 * float(actor.skills.get_level(&"skinning"))
 		var skin_needed: bool = false
 		var skinned: bool = false
+		var biome: String = Terrain.biome_at_height(global_position.x, global_position.z, global_position.y)
+		var biome_mult: float = float(BIOME_LOOT.get(biome, 1.0))
 		for item in drops.keys():
 			var key: String = String(item)
 			var is_hide: bool = key == "hide" or key == "dino_hide" or key == "dried_hide"
 			if is_hide and not has_knife:
 				skin_needed = true
 				continue
-			var count: int = int(round(float(drops[item]) * loot_bonus * (skin_mult if is_hide else 1.0)))
+			var count: int = _loot_count(float(drops[item]), loot_bonus * (skin_mult if is_hide else 1.0), biome_mult)
 			if count > 0:
 				killer.collect_resource(StringName(key), count)
 				if is_hide:
@@ -290,6 +302,16 @@ func _grant_rewards(killer: Node) -> void:
 	var killed_id: StringName = species
 	Events.notice.emit("Добыто: %s" % display_name)
 	Events.creature_killed.emit(killed_id, killer)
+
+
+## Количество добычи: целая часть сразу, дробный остаток — шансом;
+## если в дропе задана целая единица, множитель её не обнуляет.
+func _loot_count(raw: float, loot_bonus: float, biome_mult: float) -> int:
+	var total: float = raw * loot_bonus * biome_mult
+	var count: int = int(floor(total))
+	if randf() < (total - float(count)):
+		count += 1
+	return maxi(1, count) if raw >= 1.0 else count
 
 
 # ---------------------------------------------------------------- Мозги
