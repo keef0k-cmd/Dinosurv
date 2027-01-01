@@ -31,6 +31,7 @@ var _mats: Array = []
 var _flame: Node3D = null
 var _light: OmniLight3D = null
 var _sound: AudioStreamPlayer3D = null
+var _smoke: CPUParticles3D = null
 
 
 func _ready() -> void:
@@ -245,6 +246,8 @@ func _update_visual() -> void:
 		_flame.visible = lit
 	if _light != null:
 		_light.light_energy = 2.2 if lit else 0.0
+	if _smoke != null:
+		_smoke.emitting = lit
 	_update_sound()
 
 
@@ -373,6 +376,33 @@ func _build_visual() -> void:
 	_light.omni_attenuation = 1.4
 	_light.shadow_enabled = false
 	visual.add_child(_light)
+
+	_smoke = CPUParticles3D.new()
+	_smoke.name = "Smoke"
+	_smoke.amount = 12
+	_smoke.lifetime = 1.6
+	_smoke.gravity = Vector3(0.0, 0.6, 0.0)
+	_smoke.direction = Vector3(0.0, 1.0, 0.0)
+	_smoke.spread = 12.0
+	_smoke.initial_velocity_min = 0.35
+	_smoke.initial_velocity_max = 0.7
+	_smoke.scale_amount_min = 0.20
+	_smoke.scale_amount_max = 0.45
+	_smoke.color = Color(0.55, 0.55, 0.55, 0.35)
+	_smoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_smoke.position = Vector3(0.0, 1.1, 0.0)
+	_smoke.emitting = lit
+	var q: QuadMesh = QuadMesh.new()
+	q.size = Vector2(0.35, 0.35)
+	var smat: StandardMaterial3D = StandardMaterial3D.new()
+	smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	smat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	smat.albedo_color = Color(0.55, 0.55, 0.55, 0.35)
+	smat = SurfaceTextures.make_matte(smat) as StandardMaterial3D
+	q.material = smat
+	_smoke.mesh = q
+	visual.add_child(_smoke)
 
 	var col: CollisionShape3D = CollisionShape3D.new()
 	col.name = "CollisionShape3D"

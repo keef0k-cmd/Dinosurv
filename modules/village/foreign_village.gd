@@ -60,6 +60,7 @@ var _residents: Array = []
 var _spawned: bool = false
 var _last_fv_respawn_day: int = -1
 var _fire_t: float = 0.0
+var _village_lights: Array[OmniLight3D] = []
 var _npc_packed: PackedScene = null
 var _bought_today: Dictionary = {}
 ## Запас спроса: товар → сколько штук деревня ещё купит с надбавкой (0…MARKET_STOCK_CAP).
@@ -107,18 +108,25 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	huts_enabled = grow_huts and hut_offsets.size() > 0
 	_build_campfire()
+	_build_village_lights()
 	_build_depot()
 	_build_huts()
 	_build_stations()
 	_spawn_residents()
 	_spawned = true
-	if _campfire == null:
-		set_process(false)
+	set_process(true)
 
 
 func _process(delta: float) -> void:
-	if _campfire == null or not is_instance_valid(_campfire):
-		set_process(false)
+	var night: bool = false
+	if WorldClock != null:
+		night = WorldClock.is_night()
+	for light in _village_lights:
+		if light != null and is_instance_valid(light):
+			light.visible = night
+	if _campfire != null and not is_instance_valid(_campfire):
+		_campfire = null
+	if _campfire == null:
 		return
 	if _fire_t > 0.0:
 		_fire_t -= delta
@@ -152,6 +160,21 @@ func _build_campfire() -> void:
 		fire.call("_update_visual")
 	_campfire = fire
 	set_process(true)
+
+
+func _build_village_lights() -> void:
+	var spots: Array[Vector3] = [Vector3(3.0, 1.2, 0.0), Vector3(-3.0, 1.2, 2.0)]
+	for i in range(spots.size()):
+		var light: OmniLight3D = OmniLight3D.new()
+		light.name = "VillageLight%d" % i
+		light.light_color = Color(1.0, 0.82, 0.6)
+		light.light_energy = 1.4
+		light.omni_range = 6.0
+		light.shadow_enabled = false
+		light.position = spots[i]
+		light.visible = false
+		add_child(light)
+		_village_lights.append(light)
 
 
 ## Склад жителей: чужие носят туда добычу, но игрок его не открывает.
