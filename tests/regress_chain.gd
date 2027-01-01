@@ -48,7 +48,7 @@ func _check_counters() -> void:
 	var recipes: int = RecipeDB.get_all().size()
 	var professions: int = ProfessionDB.get_all_ids().size()
 	print("CHAIN_INFO: counters items=%d recipes=%d professions=%d" % [items, recipes, professions])
-	_expect("chain_counters", items == 143 and recipes == 128 and professions == 17)
+	_expect("chain_counters", items == 154 and recipes == 132 and professions == 17)
 
 
 func _check_outputs() -> void:

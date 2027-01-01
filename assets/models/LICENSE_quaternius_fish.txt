@@ -1,0 +1,6 @@
+Quaternius — Animated Fish Pack, Animated Cute Fish Pack
+Автор: Quaternius (https://quaternius.com)
+Лицензия: Creative Commons Zero (CC0 1.0) — https://creativecommons.org/publicdomain/zero/1.0/
+Источник: https://quaternius.com (Animated Cute Fish Pack — /packs/cutefish.html, Animated Fish Pack — /packs/animatedfish.html)
+Файлы в проекте: assets/models/fish/*.fbx, assets/models/fish/sea/*.fbx, assets/models/fish/props/*.fbx, assets/models/weapons/FishingRod_Lvl1..5.fbx
+Файл лицензии в исходной папке отсутствовал; лицензия CC0 подтверждена пользователем.

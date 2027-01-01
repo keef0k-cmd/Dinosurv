@@ -46,3 +46,10 @@ props/loom.glb — CC0-модель не найдена (поиск: loom, spinn
 caveman/Caveman.fbx (+ CavemanTexture_01.png, CavemanTintMask.png) — Sketchfab «Mad Caveman», автор MadGamesmith (по комментарию core/scripts/humanoid_visual.gd), URL страницы не найден; лицензия не установлена
 stone_axe/source/axe_low.fbx (+ stone_axe/textures/axe_low_Material.001_*.png) — файл из проекта, экспорт Blender 2.92 (FBX), 11 мешей (flint_low, wood_low, rope1_low..rope9_low); автор/лицензия не установлены
 pteranodon — решение 31.12.2026 (Q102): CC-BY 3.0, Hoai Nguyen — https://poly.pizza/m/1tuiNTr4-MX — модель ещё не установлена
+
+Quaternius — Animated Fish Pack / Animated Cute Fish Pack (CC0 1.0, https://quaternius.com):
+fish/*.fbx — рыбы из «Animated Cute Fish Pack» (35 шт., папка 2: Anglerfish, Betta, BlueTang, Clownfish, Puffer, Shark и др.) — FBX со скином и анимациями Swimming_Fast/Swimming_Normal/Swimming_Impulse
+fish/sea/*.fbx — «Animated Fish Pack» (7 шт., папка 1: Dolphin, Fish1..Fish3, Manta ray, Shark, Whale) — FBX со скином и анимацией Swim
+fish/props/*.fbx — приманки Lure_1..Lure_6, Worm, лодка Boat, причалы Dock_Long, Dock_Long_NoRope, Dock_Stairs, Dock_Wide (статика, без анимаций)
+weapons/FishingRod_Lvl1.fbx..FishingRod_Lvl5.fbx — удочки 5 уровней (статика, без анимаций)
+исходные .blend/.obj/.mtl не копировались; файл лицензии в исходной папке отсутствовал (подтверждено пользователем)

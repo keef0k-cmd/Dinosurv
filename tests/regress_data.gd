@@ -25,8 +25,8 @@ func _expect(name: String, cond: bool) -> void:
 
 func _check_counters() -> void:
 	var start_fail: int = _fail
-	_expect("counter_item_db", ItemDB.get_all_ids().size() == 143)
-	_expect("counter_recipe_db", RecipeDB.get_all().size() == 128)
+	_expect("counter_item_db", ItemDB.get_all_ids().size() == 154)
+	_expect("counter_recipe_db", RecipeDB.get_all().size() == 132)
 	_expect("counter_profession_db", ProfessionDB.get_all_ids().size() == 17)
 	_expect("counter_skill_db", SkillDB.get_all_ids().size() == 13)
 	_expect("counter_creature_db", CreatureDB.get_all_ids().size() == 9)
