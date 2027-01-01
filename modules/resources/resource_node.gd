@@ -437,18 +437,7 @@ func _flora_tint(info: Dictionary, category: String = "") -> Color:
 ## Оттенок травы под биом: луг — базовый зелёный, лес — темнее, грунт —
 ## суше и желтее, камень — серо-зелёный, песок — песочный, снег — бледный.
 func _biome_grass_tint(biome: String) -> Color:
-	var base: Color = Terrain.GRASS_COLOR
-	if biome == "forest":
-		return base * 0.78
-	if biome == "dirt":
-		return base.lerp(Color(0.45, 0.42, 0.2, 1.0), 0.35)
-	if biome == "stone":
-		return base.lerp(Color(0.44, 0.5, 0.38, 1.0), 0.55)
-	if biome == "sand":
-		return Color(0.55, 0.5, 0.25, 1.0)
-	if biome == "snow":
-		return base.lerp(Color(0.78, 0.87, 0.78, 1.0), 0.5)
-	return base
+	return Terrain.GRASS_BIOME_COLORS.get(biome, Terrain.GRASS_COLOR) as Color
 
 
 func _build_stump(model: Node3D) -> void:

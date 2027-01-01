@@ -2,6 +2,15 @@ extends Node3D
 
 const GRASS_PER_CHUNK: int = 400
 const FLOWER_PER_CHUNK: int = 80
+const BUSH_PER_CHUNK: int = 16
+const BUSH_DECOR_KEYS: Array[String] = ["bush_plant_1", "flower_bush_plant_2", "flower_bush_petals_1"]
+const BUSH_BIOME_DENSITY: Dictionary = {
+	"forest": 1.0,
+	"grass": 0.8,
+	"dirt": 0.4,
+	"stone": 0.15,
+	"sand": 0.1,
+}
 const GRASS_BIOME_DENSITY: Dictionary = {
 	"forest": 1.0,
 	"grass": 1.0,
@@ -39,6 +48,8 @@ var _terrain: Node = null
 var _assets: Dictionary = {}
 var _grass_keys: Array = []
 var _flower_keys: Array = []
+var _bush_keys: Array = []
+var _tint_mats: Dictionary = {}
 var _biome_keys: Dictionary = {}
 var _chunks: Dictionary = {}
 var _q_preset: int = 2
@@ -111,10 +122,12 @@ func _refresh_loaded() -> void:
 func _ensure_assets() -> void:
 	if not _assets.is_empty():
 		return
-	var groups: Dictionary = {"grass": [], "flower": []}
+	var groups: Dictionary = {"grass": [], "flower": [], "bush": []}
 	for cat in groups.keys():
 		for key in FloraModels.by_category(String(cat)):
 			if cat == "flower" and not String(key).contains("_clump"):
+				continue
+			if cat == "bush" and not BUSH_DECOR_KEYS.has(String(key)):
 				continue
 			var rec: Variant = FloraModels.get_model(key)
 			if not (rec is Dictionary):
@@ -132,6 +145,7 @@ func _ensure_assets() -> void:
 			(groups[cat] as Array).append(String(key))
 	_grass_keys = groups["grass"] as Array
 	_flower_keys = groups["flower"] as Array
+	_bush_keys = groups["bush"] as Array
 
 
 func _chunk_biome(cx: float, cz: float) -> String:
@@ -167,6 +181,28 @@ func _biome_keys_for(base_keys: Array, biome: String) -> Array:
 		out = base_keys
 	_biome_keys[cache_key] = out
 	return out
+
+
+func _tint_for(key: String, biome: String, info: Dictionary) -> Material:
+	if not _grass_keys.has(key):
+		return null
+	var mesh: Mesh = info["mesh"] as Mesh
+	if mesh == null or mesh.get_surface_count() != 1:
+		return null
+	var ck: String = "%s|%s" % [key, biome]
+	if _tint_mats.has(ck):
+		return _tint_mats[ck] as Material
+	var mats: Array = info["materials"] as Array
+	if mats.is_empty():
+		return null
+	var base: StandardMaterial3D = mats[0] as StandardMaterial3D
+	if base == null:
+		return null
+	var mat: StandardMaterial3D = base.duplicate() as StandardMaterial3D
+	var tint: Color = Terrain.grass_color(biome, 0.0)
+	mat.albedo_color = Color(base.albedo_color.r * tint.r, base.albedo_color.g * tint.g, base.albedo_color.b * tint.b, base.albedo_color.a)
+	_tint_mats[ck] = mat
+	return mat
 
 
 func _pick_keys(keys: Array, rng: RandomNumberGenerator) -> String:
@@ -235,10 +271,12 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 	var biome: String = _chunk_biome(origin_x + chunk_size * 0.5, origin_z + chunk_size * 0.5)
 	var grass_density: float = float(GRASS_BIOME_DENSITY.get(biome, 0.0))
 	var flower_density: float = float(FLOWER_BIOME_DENSITY.get(biome, 0.0))
+	var bush_density: float = float(BUSH_BIOME_DENSITY.get(biome, 0.0))
 	var q: float = _quality_scale()
 	var batches: Array = [
 		[_biome_keys_for(_grass_keys, biome), 0 if q <= 0.0 else int(round(float(GRASS_PER_CHUNK) * grass_density * q))],
 		[_biome_keys_for(_flower_keys, biome), 0 if q <= 0.0 else int(round(float(FLOWER_PER_CHUNK) * flower_density * q))],
+		[_biome_keys_for(_bush_keys, biome), 0 if q <= 0.0 else int(round(float(BUSH_PER_CHUNK) * bush_density * q))],
 	]
 	var nodes: Array = []
 	for batch in batches:
@@ -296,6 +334,9 @@ func _on_chunk_loaded(coord: Vector2i) -> void:
 			mmi.custom_aabb = box.grow(0.5)
 			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mmi.name = "Decor_%s_%d_%d" % [String(key), coord.x, coord.y]
+			var tint_mat: Material = _tint_for(String(key), biome, info)
+			if tint_mat != null:
+				mmi.material_override = tint_mat
 			add_child(mmi)
 			nodes.append(mmi)
 	if not nodes.is_empty():

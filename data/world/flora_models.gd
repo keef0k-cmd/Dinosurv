@@ -57,6 +57,9 @@ const MODELS: Dictionary = {
 	"flower_5_clump": {"file": "res://assets/models/flora/flowers/flowers.fbx", "node": "Flower_5_Clump", "height": 0.4508, "category": "flower", "biomes": ["forest", "grass"], "card": true},
 	"grass_large": {"file": "res://assets/models/flora/grass/grass.fbx", "node": "Grass_Large_Extruded", "height": 0.51, "category": "grass", "biomes": ["forest", "grass"], "card": true},
 	"grass_small": {"file": "res://assets/models/flora/grass/grass.fbx", "node": "Grass_Small", "height": 0.39, "category": "grass", "biomes": ["forest", "grass"], "card": true},
+	"grass_dry_1": {"file": "res://assets/models/flora/grass/Free Pack - Stylized Grass.fbx", "node": "SM_Grass_01", "height": 0.42, "category": "grass", "biomes": ["dirt", "stone", "sand"], "card": true},
+	"grass_dry_2": {"file": "res://assets/models/flora/grass/Free Pack - Stylized Grass.fbx", "node": "SM_Grass_02", "height": 0.34, "category": "grass", "biomes": ["dirt", "stone", "sand"], "card": true},
+	"grass_dry_3": {"file": "res://assets/models/flora/grass/Free Pack - Stylized Grass.fbx", "node": "SM_Grass_03", "height": 0.28, "category": "grass", "biomes": ["dirt", "stone", "sand"], "card": true},
 }
 
 static func has(key: String) -> bool:
