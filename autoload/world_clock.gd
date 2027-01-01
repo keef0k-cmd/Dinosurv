@@ -54,19 +54,19 @@ const MOON_PHASE_DAYS: float = 8.0
 const STARS_COUNT: int = 160
 
 ## Цвета неба и света по времени суток. Ключ — время 0..1.
-const SKY_TOP_NIGHT: Color = Color(0.05, 0.07, 0.16)
+const SKY_TOP_NIGHT: Color = Color(0.07, 0.10, 0.22)
 const SKY_TOP_DAWN: Color = Color(0.42, 0.32, 0.42)
 const SKY_TOP_DAY: Color = Color(0.36, 0.59, 0.84)
-const SKY_HORIZON_NIGHT: Color = Color(0.10, 0.13, 0.24)
-const SKY_HORIZON_DAWN: Color = Color(0.95, 0.66, 0.45)
+const SKY_HORIZON_NIGHT: Color = Color(0.13, 0.17, 0.32)
+const SKY_HORIZON_DAWN: Color = Color(1.0, 0.70, 0.48)
 const SKY_HORIZON_DAY: Color = Color(0.85, 0.93, 1.0)
-const GROUND_NIGHT: Color = Color(0.10, 0.13, 0.15)
+const GROUND_NIGHT: Color = Color(0.13, 0.16, 0.19)
 const GROUND_DAWN: Color = Color(0.44, 0.40, 0.28)
 const GROUND_DAY: Color = Color(0.43, 0.55, 0.31)
 const SUN_NIGHT: Color = Color(0.55, 0.66, 0.95)
-const SUN_DAWN: Color = Color(1.0, 0.62, 0.38)
+const SUN_DAWN: Color = Color(1.0, 0.68, 0.44)
 const SUN_DAY: Color = Color(1.0, 0.945, 0.84)
-const AMBIENT_NIGHT: Color = Color(0.30, 0.36, 0.52)
+const AMBIENT_NIGHT: Color = Color(0.36, 0.43, 0.62)
 const AMBIENT_DAWN: Color = Color(0.78, 0.72, 0.70)
 const AMBIENT_DAY: Color = Color(0.80, 0.85, 0.80)
 
@@ -378,7 +378,7 @@ func _apply_lighting() -> void:
 	if _sun != null:
 		var sun_angle: float = -maxf(0.0, elevation) * 80.0
 		_sun.rotation_degrees = Vector3(sun_angle, 35.0 + (h - 6.0) * 11.0, 0.0)
-		var energy: float = _sun_base_energy * (0.12 + 0.88 * day_factor)
+		var energy: float = _sun_base_energy * (0.18 + 0.82 * day_factor)
 		_sun.light_energy = energy
 		var c: Color = SUN_NIGHT.lerp(SUN_DAY, day_factor)
 		c = c.lerp(SUN_DAWN, dusk_factor * 0.85)
@@ -388,7 +388,7 @@ func _apply_lighting() -> void:
 		var ambient: Color = AMBIENT_NIGHT.lerp(AMBIENT_DAY, day_factor)
 		ambient = ambient.lerp(AMBIENT_DAWN, dusk_factor * 0.5)
 		_env.ambient_light_color = ambient
-		_env.ambient_light_energy = 0.20 + 0.22 * day_factor + 0.10 * dusk_factor
+		_env.ambient_light_energy = 0.26 + 0.16 * day_factor + 0.10 * dusk_factor
 		if _env.fog_enabled:
 			var fog_c: Color = SKY_HORIZON_NIGHT.lerp(SKY_HORIZON_DAY, day_factor)
 			fog_c = fog_c.lerp(SKY_HORIZON_DAWN, dusk_factor * 0.7)
