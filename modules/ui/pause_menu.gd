@@ -31,9 +31,10 @@ const QUALITY_NAMES: Array[String] = ["Низко", "Средне", "Высок�
 const PRESET_SHADOWS: Array[int] = [0, 1, 2]
 const PRESET_MSAA: Array[int] = [0, 1, 2]
 const PRESET_BLUR: Array[bool] = [false, true, true]
-const PRESET_RENDER_SCALES: Array[float] = [0.5, 0.75, 1.0]
+const PRESET_TAA: Array[bool] = [false, true, true]
+const PRESET_RENDER_SCALES: Array[float] = [0.75, 1.0, 1.5]
 const RENDER_SCALE_MIN: float = 0.5
-const RENDER_SCALE_MAX: float = 1.0
+const RENDER_SCALE_MAX: float = 2.0
 const RENDER_SCALE_STEP: float = 0.05
 const LOC_PATH: String = "res://data/loc/loc.gd"
 const LANG_IDS: Array[String] = ["ru", "en"]
@@ -90,6 +91,7 @@ var _quality_option: OptionButton = null
 var _shadow_option: OptionButton = null
 var _msaa_option: OptionButton = null
 var _motion_blur_check: CheckButton = null
+var _taa_check: CheckButton = null
 var _render_scale_slider: HSlider = null
 var _render_scale_value: Label = null
 
@@ -105,8 +107,9 @@ var _vsync: bool = true
 var _fps_limit: int = 0
 var _shadow_quality: int = 2
 var _msaa_level: int = 2
+var _taa_enabled: bool = true
 var _quality_preset: int = 2
-var _render_scale: float = 1.0
+var _render_scale: float = 1.5
 var _lang: String = "ru"
 
 
@@ -292,6 +295,7 @@ func _build_ui() -> void:
 	_msaa_option = msaa_option
 
 	_motion_blur_check = _add_check_row(vbox, "Размытие в движении", _motion_blur, _on_motion_blur_toggled)
+	_taa_check = _add_check_row(vbox, "TAA", _taa_enabled, _on_taa_toggled)
 
 	var render_scale_row: Array = _add_slider_row(vbox, "Масштаб рендера", RENDER_SCALE_MIN, RENDER_SCALE_MAX, RENDER_SCALE_STEP, _render_scale, _on_render_scale_changed)
 	_render_scale_slider = render_scale_row[0] as HSlider
@@ -633,6 +637,7 @@ func _on_quality_selected(index: int) -> void:
 	_shadow_quality = PRESET_SHADOWS[clampi(index, 0, PRESET_SHADOWS.size() - 1)]
 	_msaa_level = PRESET_MSAA[clampi(index, 0, PRESET_MSAA.size() - 1)]
 	_motion_blur = PRESET_BLUR[clampi(index, 0, PRESET_BLUR.size() - 1)]
+	_taa_enabled = PRESET_TAA[clampi(index, 0, PRESET_TAA.size() - 1)]
 	_render_scale = PRESET_RENDER_SCALES[clampi(index, 0, PRESET_RENDER_SCALES.size() - 1)]
 	_sync_graphics_widgets()
 	_apply_graphics()
@@ -643,8 +648,9 @@ func _match_quality_preset() -> int:
 	for i in range(PRESET_SHADOWS.size()):
 		var msaa: int = PRESET_MSAA[clampi(i, 0, PRESET_MSAA.size() - 1)]
 		var blur: bool = PRESET_BLUR[clampi(i, 0, PRESET_BLUR.size() - 1)]
+		var taa: bool = PRESET_TAA[clampi(i, 0, PRESET_TAA.size() - 1)]
 		var scale_value: float = PRESET_RENDER_SCALES[clampi(i, 0, PRESET_RENDER_SCALES.size() - 1)]
-		if _shadow_quality == PRESET_SHADOWS[i] and _msaa_level == msaa and _motion_blur == blur and absf(_render_scale - scale_value) < 0.01:
+		if _shadow_quality == PRESET_SHADOWS[i] and _msaa_level == msaa and _motion_blur == blur and _taa_enabled == taa and absf(_render_scale - scale_value) < 0.01:
 			return i
 	return 3
 
@@ -673,6 +679,8 @@ func _sync_graphics_widgets() -> void:
 		_msaa_option.selected = clampi(_msaa_level, 0, MSAA_NAMES.size() - 1)
 	if _motion_blur_check != null:
 		_motion_blur_check.set_pressed_no_signal(_motion_blur)
+	if _taa_check != null:
+		_taa_check.set_pressed_no_signal(_taa_enabled)
 	if _render_scale_slider != null:
 		_render_scale_slider.set_value_no_signal(_render_scale)
 	_update_render_scale_text()
@@ -699,6 +707,13 @@ func _on_msaa_selected(index: int) -> void:
 func _on_motion_blur_toggled(pressed: bool) -> void:
 	_motion_blur = pressed
 	_sync_preset_from_values()
+	_save_settings()
+
+
+func _on_taa_toggled(pressed: bool) -> void:
+	_taa_enabled = pressed
+	_sync_preset_from_values()
+	_apply_graphics()
 	_save_settings()
 
 
@@ -791,6 +806,7 @@ func _apply_display() -> void:
 func _apply_graphics() -> void:
 	var vp_scale: Viewport = get_viewport()
 	if vp_scale != null:
+		vp_scale.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 		vp_scale.scaling_3d_scale = clampf(_render_scale, RENDER_SCALE_MIN, RENDER_SCALE_MAX)
 	if DisplayServer.get_name() == "headless":
 		return
@@ -809,6 +825,7 @@ func _apply_graphics() -> void:
 			vp.msaa_3d = Viewport.MSAA_2X
 		else:
 			vp.msaa_3d = Viewport.MSAA_4X
+		vp.use_taa = _taa_enabled
 
 
 func _apply_to_rig() -> void:
@@ -843,7 +860,8 @@ func _load_settings() -> void:
 	_msaa_level = clampi(int(cfg.get_value("video", "msaa", 2)), 0, MSAA_NAMES.size() - 1)
 	_motion_blur = bool(cfg.get_value("video", "motion_blur", true))
 	_quality_preset = clampi(int(cfg.get_value("video", "quality_preset", 2)), 0, 3)
-	_render_scale = clampf(float(cfg.get_value("video", "render_scale", 1.0)), RENDER_SCALE_MIN, RENDER_SCALE_MAX)
+	_taa_enabled = bool(cfg.get_value("video", "taa", PRESET_TAA[clampi(_quality_preset, 0, PRESET_TAA.size() - 1)]))
+	_render_scale = clampf(float(cfg.get_value("video", "render_scale", 1.5)), RENDER_SCALE_MIN, RENDER_SCALE_MAX)
 	_lang = String(cfg.get_value("ui", "lang", "ru"))
 	if not LANG_IDS.has(_lang):
 		_lang = LANG_IDS[0]
@@ -865,6 +883,7 @@ func _save_settings() -> void:
 	cfg.set_value("video", "shadow_quality", _shadow_quality)
 	cfg.set_value("video", "msaa", _msaa_level)
 	cfg.set_value("video", "motion_blur", _motion_blur)
+	cfg.set_value("video", "taa", _taa_enabled)
 	cfg.set_value("video", "quality_preset", _quality_preset)
 	cfg.set_value("video", "render_scale", _render_scale)
 	cfg.set_value("ui", "lang", _lang)
