@@ -53,8 +53,8 @@ static func random_seed() -> int:
 const CELL: float = 4.0
 const CHUNK_CELLS: int = 16
 const CHUNK_SIZE: float = CELL * CHUNK_CELLS
-const LOAD_RADIUS: int = 4
-const UNLOAD_RADIUS: int = 5
+const LOAD_RADIUS: int = 5
+const UNLOAD_RADIUS: int = 6
 const CHUNKS_PER_FRAME: int = 2
 const CHUNK_BUDGET_US: int = 4000
 const SEA_PLANE_SIZE: float = 2000.0

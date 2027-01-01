@@ -11,4 +11,4 @@ script = ExtResource("1_gsthh")
 current = true
 fov = 70.0
 near = 0.05
-far = 300.0
+far = 420.0

@@ -38,9 +38,11 @@ const SETTINGS_SECTION: String = "video"
 const SETTINGS_KEY: String = "quality_preset"
 const QUALITY_SCALES: Array[float] = [0.5, 0.75, 1.0, 1.0]
 const Q_CHECK_INTERVAL: float = 1.0
-const LOD_FULL_DIST: float = 35.0
-const LOD_HALF_DIST: float = 55.0
-const LOD_INTERVAL: float = 0.5
+const LOD_FULL_DIST: float = 45.0
+const LOD_HALF_DIST: float = 70.0
+const LOD_FULL_BACK: float = 39.0
+const LOD_HALF_BACK: float = 63.0
+const LOD_INTERVAL: float = 0.2
 
 const FloraVisual := preload("res://core/scripts/flora_visual.gd")
 
@@ -260,9 +262,29 @@ func _update_lod() -> void:
 			if total <= 0:
 				continue
 			var dist: float = cam_pos.distance_to(mmi.global_transform * mmi.custom_aabb.get_center())
-			var vis: int = total if dist <= LOD_FULL_DIST else (total / 2 if dist <= LOD_HALF_DIST else 0)
+			var cur: int = int(mmi.get_meta("lod_tier", -1))
+			var tier: int = _lod_tier_for(dist, cur)
+			if tier != cur:
+				mmi.set_meta("lod_tier", tier)
+			var vis: int = total if tier == 2 else (total >> 1 if tier == 1 else 0)
 			mm.visible_instance_count = vis
 			mmi.visible = vis > 0
+
+
+func _lod_tier_for(dist: float, cur: int) -> int:
+	if cur < 0:
+		return 2 if dist <= LOD_FULL_DIST else (1 if dist <= LOD_HALF_DIST else 0)
+	if cur == 2:
+		if dist <= LOD_FULL_DIST:
+			return 2
+		return 1 if dist <= LOD_HALF_DIST else 0
+	if cur == 1:
+		if dist < LOD_FULL_BACK:
+			return 2
+		return 1 if dist <= LOD_HALF_DIST else 0
+	if dist < LOD_FULL_BACK:
+		return 2
+	return 1 if dist < LOD_HALF_BACK else 0
 
 
 func _on_chunk_loaded(coord: Vector2i) -> void:

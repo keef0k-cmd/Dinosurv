@@ -4,12 +4,12 @@ const SETTINGS_PATH: String = "user://settings.cfg"
 const SETTINGS_SECTION: String = "video"
 const SETTINGS_KEY: String = "motion_blur"
 const SHADER_PATH: String = "res://core/shaders/motion_blur.gdshader"
-const MAX_BLUR_UV: float = 0.012
+const MAX_BLUR_UV: float = 0.004
 const STRENGTH_CUTOFF: float = 0.02
 const CHECK_INTERVAL: float = 0.25
 const TURN_FULL_SPEED: float = 2.5
-const SPEED_WEIGHT: float = 0.45
-const TURN_WEIGHT: float = 0.5
+const SPEED_WEIGHT: float = 0.15
+const TURN_WEIGHT: float = 0.17
 
 var _rect: ColorRect = null
 var _mat: ShaderMaterial = null

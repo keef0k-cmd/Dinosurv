@@ -48,9 +48,9 @@ func _run() -> void:
 	var dinos: int = _dino_count()
 	var nests: int = _group_size("dino_nest")
 	var epoch: int = _group_size("epoch_animal")
-	var objects_lo: int = 2150 if (WorldGenConfig.RIVERS_ENABLED or GameRules.VILLAGES_ENABLED) else 2246
-	var objects_hi: int = 2300 if (WorldGenConfig.RIVERS_ENABLED or GameRules.VILLAGES_ENABLED) else 2250
-	_expect("chunks_ok", chunks >= 81 and chunks <= 121)
+	var objects_lo: int = 2938 if (WorldGenConfig.RIVERS_ENABLED or GameRules.VILLAGES_ENABLED) else 2818
+	var objects_hi: int = 3200
+	_expect("chunks_ok", chunks >= 117 and chunks <= 147)
 	_expect("objects_range", objects >= objects_lo and objects <= objects_hi)
 	_expect("dinos_27", dinos == 27)
 	_expect("nests_ok", nests == (6 if WorldGenConfig.RIVERS_ENABLED else 12))
@@ -82,7 +82,7 @@ func _run() -> void:
 				c2 = _chunk_count(sp2)
 				d2 = _dino_count()
 				n2 = _group_size("dino_nest")
-		if save_ok and load_ok and w2 >= 0 and c2 >= 81 and c2 <= 121 and d2 == 27 and n2 == (6 if WorldGenConfig.RIVERS_ENABLED else 12):
+		if save_ok and load_ok and w2 >= 0 and c2 >= 117 and c2 <= 147 and d2 == 27 and n2 == (6 if WorldGenConfig.RIVERS_ENABLED else 12):
 			saves_ok += 1
 			_ok += 1
 		else:
@@ -135,7 +135,7 @@ func _world_ready(sp: Node) -> bool:
 	if not (raw is Dictionary):
 		return false
 	var loaded: Dictionary = raw as Dictionary
-	if loaded.size() < 81 or loaded.size() > 121:
+	if loaded.size() < 117 or loaded.size() > 147:
 		return false
 	var raw_queue: Variant = sp.get("_spawn_queue")
 	if raw_queue is Array and not (raw_queue as Array).is_empty():
