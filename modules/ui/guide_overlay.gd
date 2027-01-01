@@ -382,7 +382,10 @@ func _on_epoch_changed(_epoch_id: String, epoch_index: int, epoch_name: String) 
 	_hint_mode = true
 	_hint_token += 1
 	_title_label.text = "Новая эпоха: %s" % epoch_name
+	var unlocks: String = EpochManager.get_epoch_unlocks() if EpochManager != null else ""
 	_body_label.text = "Эпоха %d" % (epoch_index + 1)
+	if unlocks != "":
+		_body_label.text += "\nОткрыто: %s" % unlocks
 	_footer_label.text = ""
 	_panel.visible = true
 	_start_hint_timeout(4.0)

@@ -33,6 +33,7 @@ const SUPPLY_WOOD_PER_DAY: int = 2
 const SUPPLY_WOOD_ERA_STEP: int = 1
 const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
 const WANDERER_SCENE: PackedScene = preload("res://modules/npc/npc.tscn")
+const ELDER_NODE: String = "Resident_Старейшина"
 ## Места для новых домов, которые деревня ставит сама за 24 игровых часа.
 const GROWTH_HUT_CANDIDATES: Array[Vector3] = [
 	Vector3(-10.5, 0.0, 7.5),
@@ -310,6 +311,34 @@ func _apply_growth_plan(e: int) -> Array:
 func _ensure_grown_content() -> void:
 	for e in range(1, grown_epoch + 1):
 		_apply_growth_plan(e)
+	_ensure_elder()
+
+
+## Старейшина приходит один раз, когда он есть в списке НПС текущей эпохи.
+func _ensure_elder() -> bool:
+	if EpochManager == null:
+		return false
+	if not (EpochManager.get_epoch_npcs() as Array).has("elder"):
+		return false
+	if _has_elder():
+		return false
+	return _add_resident({
+		"npc_id": "elder",
+		"name": "Старейшина",
+		"offset": Vector3(-5.5, 0.0, -4.5),
+		"job": "idle",
+	})
+
+
+func _has_elder() -> bool:
+	var host: Node = get_parent()
+	if host == null:
+		host = self
+	var node: Node = host.get_node_or_null(NodePath(ELDER_NODE))
+	if node == null or not is_instance_valid(node):
+		return false
+	var raw: Variant = node.get("npc_id")
+	return raw != null and String(raw) == "elder"
 
 
 ## Вырастить деревню до указанной эпохи. announce — показать сообщение игроку.
@@ -323,6 +352,7 @@ func _grow_to(epoch_index: int, announce: bool) -> void:
 		added_stations += int(counts[1])
 		added_residents += int(counts[2])
 	grown_epoch = epoch_index
+	added_residents += 1 if _ensure_elder() else 0
 	if added_huts + added_stations + added_residents <= 0:
 		return
 	var summary: String = "Деревня выросла: жилищ +%d, станций +%d, жителей +%d" % [
