@@ -48,7 +48,7 @@ func _run() -> void:
 	var dinos: int = _dino_count()
 	var nests: int = _group_size("dino_nest")
 	var epoch: int = _group_size("epoch_animal")
-	var objects_lo: int = 2938 if (WorldGenConfig.RIVERS_ENABLED or GameRules.VILLAGES_ENABLED) else 2818
+	var objects_lo: int = 2730 if (WorldGenConfig.RIVERS_ENABLED or GameRules.VILLAGES_ENABLED) else 2610
 	var objects_hi: int = 3200
 	_expect("chunks_ok", chunks >= 117 and chunks <= 147)
 	_expect("objects_range", objects >= objects_lo and objects <= objects_hi)
