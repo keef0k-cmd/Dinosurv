@@ -32,15 +32,17 @@
 [ext_resource type="PackedScene" path="res://modules/ui/world_map.tscn" id="38_world_map"]
 [ext_resource type="PackedScene" path="res://modules/ui/ending_screen.tscn" id="33_ending"]
 [ext_resource type="Script" path="res://core/scripts/motion_blur.gd" id="39_motion_blur"]
+[ext_resource type="Shader" path="res://core/shaders/sky_clouds.gdshader" id="40_sky_shader"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
-sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
-sky_horizon_color = Color(0.84705883, 0.9254902, 1, 1)
-ground_bottom_color = Color(0.43137255, 0.54509807, 0.30588236, 1)
-ground_horizon_color = Color(0.6627451, 0.77254903, 0.6039216, 1)
+[sub_resource type="ShaderMaterial" id="Mat_sky"]
+shader = ExtResource("40_sky_shader")
+shader_parameter/sky_top_color = Color(0.36078432, 0.5921569, 0.8392157, 1)
+shader_parameter/sky_horizon_color = Color(0.84705883, 0.9254902, 1, 1)
+shader_parameter/ground_bottom_color = Color(0.43137255, 0.54509807, 0.30588236, 1)
+shader_parameter/ground_horizon_color = Color(0.6627451, 0.77254903, 0.6039216, 1)
 
 [sub_resource type="Sky" id="Sky_main"]
-sky_material = SubResource("ProceduralSkyMaterial_sky")
+sky_material = SubResource("Mat_sky")
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 2

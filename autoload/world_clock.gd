@@ -40,7 +40,7 @@ const LIGHT_UPDATE_SECONDS: float = 0.1
 
 var _sun: DirectionalLight3D = null
 var _env: Environment = null
-var _sky_mat: ProceduralSkyMaterial = null
+var _sky_mat: ShaderMaterial = null
 var _sun_base_energy: float = 1.25
 var _binding: bool = false
 
@@ -95,8 +95,8 @@ func _bind_scene() -> void:
 		var world_env: WorldEnvironment = scene.find_child("WorldEnvironment", true, false) as WorldEnvironment
 		if world_env != null:
 			_env = world_env.environment
-			if _env != null and _env.sky != null and _env.sky.sky_material is ProceduralSkyMaterial:
-				_sky_mat = _env.sky.sky_material as ProceduralSkyMaterial
+			if _env != null and _env.sky != null and _env.sky.sky_material is ShaderMaterial:
+				_sky_mat = _env.sky.sky_material as ShaderMaterial
 	if _sun != null:
 		_sun_base_energy = maxf(0.3, _sun.light_energy)
 	_bind_camera()
@@ -410,12 +410,12 @@ func _apply_lighting() -> void:
 		horizon = horizon.lerp(SKY_HORIZON_DAWN, dusk_factor * 0.9)
 		var ground: Color = GROUND_NIGHT.lerp(GROUND_DAY, day_factor)
 		ground = ground.lerp(GROUND_DAWN, dusk_factor * 0.6)
-		_sky_mat.sky_top_color = top
-		_sky_mat.sky_horizon_color = horizon
-		_sky_mat.ground_horizon_color = horizon.lerp(ground, 0.5)
-		_sky_mat.ground_bottom_color = ground
+		_sky_mat.set_shader_parameter("sky_top_color", top)
+		_sky_mat.set_shader_parameter("sky_horizon_color", horizon)
+		_sky_mat.set_shader_parameter("ground_horizon_color", horizon.lerp(ground, 0.5))
+		_sky_mat.set_shader_parameter("ground_bottom_color", ground)
 		if dusk_factor > 0.0:
-			_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(Color(0.95, 0.62, 0.42), dusk_factor * 0.25)
+			_sky_mat.set_shader_parameter("sky_horizon_color", horizon.lerp(Color(0.95, 0.62, 0.42), dusk_factor * 0.25))
 
 	_apply_sky_bodies(day_factor, dusk_factor, h)
 

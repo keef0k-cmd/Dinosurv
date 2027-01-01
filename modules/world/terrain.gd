@@ -522,8 +522,8 @@ static func terrain_material() -> ShaderMaterial:
 		var ao: Texture2D = SurfaceTextures.get_ao(key)
 		if ao != null:
 			mat.set_shader_parameter(key + "_ao", ao)
-	mat.set_shader_parameter("uv_scale", 102.0)
-	mat.set_shader_parameter("normal_strength", 0.8)
+	mat.set_shader_parameter("uv_scale", 51.0)
+	mat.set_shader_parameter("normal_strength", 1.15)
 	mat.set_shader_parameter("forest_tint", Color(0.72, 0.86, 0.66))
 	mat.set_shader_parameter("wet_tint", 0.62)
 	mat.set_shader_parameter("sea_level", SEA_LEVEL)
