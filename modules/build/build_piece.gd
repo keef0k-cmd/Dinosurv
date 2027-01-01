@@ -5,6 +5,65 @@ extends StaticBody3D
 const BuildData := preload("res://data/build/build_data.gd")
 const BuildGridScript := preload("res://modules/build/build_grid.gd")
 const REPAIR_STEP: float = 0.25
+const MODEL_DIR: String = "res://assets/models/buildings/"
+const MODEL_SETS: Dictionary = {
+	&"storehouse": [
+		{"file": "wood-floor", "pos": Vector3(-0.5, 0.0, -0.5), "rot": 0.0},
+		{"file": "wood-floor", "pos": Vector3(0.5, 0.0, -0.5), "rot": 0.0},
+		{"file": "wood-floor", "pos": Vector3(-0.5, 0.0, 0.5), "rot": 0.0},
+		{"file": "wood-floor", "pos": Vector3(0.5, 0.0, 0.5), "rot": 0.0},
+		{"file": "structure-wall", "pos": Vector3(-0.5, 0.125, -1.0), "rot": 0.0},
+		{"file": "wall-pane-wood", "pos": Vector3(-0.5, 0.125, -1.0), "rot": 0.0},
+		{"file": "structure-wall", "pos": Vector3(0.5, 0.125, -1.0), "rot": 0.0},
+		{"file": "wall-pane-wood-door", "pos": Vector3(0.5, 0.125, -1.0), "rot": 0.0},
+		{"file": "structure-wall", "pos": Vector3(-0.5, 0.125, 1.0), "rot": 0.0},
+		{"file": "wall-pane-wood", "pos": Vector3(-0.5, 0.125, 1.0), "rot": 0.0},
+		{"file": "structure-wall", "pos": Vector3(0.5, 0.125, 1.0), "rot": 0.0},
+		{"file": "wall-pane-wood", "pos": Vector3(0.5, 0.125, 1.0), "rot": 0.0},
+		{"file": "structure-wall", "pos": Vector3(-1.0, 0.125, -0.5), "rot": PI * 0.5},
+		{"file": "wall-pane-wood", "pos": Vector3(-1.0, 0.125, -0.5), "rot": PI * 0.5},
+		{"file": "structure-wall", "pos": Vector3(-1.0, 0.125, 0.5), "rot": PI * 0.5},
+		{"file": "wall-pane-wood", "pos": Vector3(-1.0, 0.125, 0.5), "rot": PI * 0.5},
+		{"file": "structure-wall", "pos": Vector3(1.0, 0.125, -0.5), "rot": PI * 0.5},
+		{"file": "wall-pane-wood", "pos": Vector3(1.0, 0.125, -0.5), "rot": PI * 0.5},
+		{"file": "structure-wall", "pos": Vector3(1.0, 0.125, 0.5), "rot": PI * 0.5},
+		{"file": "wall-pane-wood", "pos": Vector3(1.0, 0.125, 0.5), "rot": PI * 0.5},
+		{"file": "roof", "pos": Vector3(-0.5, 1.125, -0.5), "rot": 0.0},
+		{"file": "roof", "pos": Vector3(0.5, 1.125, -0.5), "rot": 0.0},
+		{"file": "roof", "pos": Vector3(-0.5, 1.125, 0.5), "rot": 0.0},
+		{"file": "roof", "pos": Vector3(0.5, 1.125, 0.5), "rot": 0.0},
+	],
+	&"forge": [
+		{"file": "floor", "pos": Vector3(-0.5, 0.0, -0.5), "rot": 0.0},
+		{"file": "floor", "pos": Vector3(0.5, 0.0, -0.5), "rot": 0.0},
+		{"file": "floor", "pos": Vector3(-0.5, 0.0, 0.5), "rot": 0.0},
+		{"file": "floor", "pos": Vector3(0.5, 0.0, 0.5), "rot": 0.0},
+		{"file": "wall", "pos": Vector3(-0.5, 0.0, -1.0), "rot": 0.0},
+		{"file": "wall", "pos": Vector3(0.5, 0.0, -1.0), "rot": 0.0},
+		{"file": "wall", "pos": Vector3(-0.5, 0.0, 1.0), "rot": 0.0},
+		{"file": "wall", "pos": Vector3(0.5, 0.0, 1.0), "rot": 0.0},
+		{"file": "wall", "pos": Vector3(-1.0, 0.0, -0.5), "rot": PI * 0.5},
+		{"file": "wall", "pos": Vector3(-1.0, 0.0, 0.5), "rot": PI * 0.5},
+		{"file": "wall", "pos": Vector3(1.0, 0.0, -0.5), "rot": PI * 0.5},
+		{"file": "wall", "pos": Vector3(1.0, 0.0, 0.5), "rot": PI * 0.5},
+		{"file": "roof-side", "pos": Vector3(-0.5, 1.0, -1.0), "rot": 0.0},
+		{"file": "roof-side", "pos": Vector3(0.5, 1.0, -1.0), "rot": 0.0},
+		{"file": "roof-side", "pos": Vector3(-0.5, 1.0, 1.0), "rot": 0.0},
+		{"file": "roof-side", "pos": Vector3(0.5, 1.0, 1.0), "rot": 0.0},
+		{"file": "barrels", "pos": Vector3(0.6, 0.05, 0.55), "rot": 0.0},
+		{"file": "detail-crate", "pos": Vector3(-0.55, 0.05, 0.5), "rot": 0.0},
+		{"file": "detail-barrel", "pos": Vector3(-0.6, 0.05, -0.2), "rot": 0.0},
+		{"file": "column-wood", "pos": Vector3(0.75, 0.05, -0.75), "rot": 0.0},
+	],
+	&"tower": [
+		{"file": "tower-base", "pos": Vector3(0.0, 0.0, 0.0), "rot": 0.0},
+		{"file": "tower", "pos": Vector3(0.0, 1.0, 0.0), "rot": 0.0},
+		{"file": "tower", "pos": Vector3(0.0, 2.0, 0.0), "rot": 0.0},
+		{"file": "tower", "pos": Vector3(0.0, 3.0, 0.0), "rot": 0.0},
+		{"file": "tower-top", "pos": Vector3(0.0, 4.0, 0.0), "rot": 0.0},
+		{"file": "tower-edge", "pos": Vector3(0.0, 4.3, 0.0), "rot": 0.0},
+	],
+}
 
 var edge_pos: Vector3 = Vector3.INF
 var piece_id: StringName = &""
@@ -263,6 +322,8 @@ func _wall_parts() -> Array:
 
 
 func _build_visual(id: StringName, mat: StandardMaterial3D, parts: Array = []) -> void:
+	if _build_model_visual(id):
+		return
 	match id:
 		&"foundation":
 			var base_y: float = _base_size.y * 0.5
@@ -301,6 +362,76 @@ func _build_visual(id: StringName, mat: StandardMaterial3D, parts: Array = []) -
 			_add_part(mat, slope, Vector3(0.0, slope_half, 0.9), Vector3(PI / 6.0, 0.0, 0.0))
 		_:
 			_add_part(mat, _base_size, Vector3(0.0, _base_size.y * 0.5, 0.0))
+
+
+func _build_model_visual(piece_id: StringName) -> bool:
+	if not MODEL_SETS.has(piece_id):
+		return false
+	var parts: Array = MODEL_SETS[piece_id]
+	var holder: Node3D = Node3D.new()
+	holder.name = "Model"
+	for raw in parts:
+		var part: Dictionary = raw
+		var path: String = MODEL_DIR + String(part.get("file", "")) + ".glb"
+		if not ResourceLoader.exists(path):
+			holder.free()
+			return false
+		var packed: PackedScene = load(path) as PackedScene
+		if packed == null:
+			holder.free()
+			return false
+		var node: Node = packed.instantiate()
+		if not (node is Node3D):
+			node.free()
+			holder.free()
+			return false
+		var piece: Node3D = node as Node3D
+		var pos: Vector3 = part.get("pos", Vector3.ZERO)
+		piece.position = pos
+		piece.rotation.y = float(part.get("rot", 0.0))
+		for child in piece.find_children("*", "MeshInstance3D", true, false):
+			var mi: MeshInstance3D = child as MeshInstance3D
+			if mi == null or mi.mesh == null:
+				continue
+			for i in range(mi.mesh.get_surface_count()):
+				var src: Material = mi.get_active_material(i)
+				if src is StandardMaterial3D:
+					var mat: StandardMaterial3D = src.duplicate() as StandardMaterial3D
+					SurfaceTextures.make_matte(mat)
+					mi.set_surface_override_material(i, mat)
+		holder.add_child(piece)
+	var bounds: Array = _model_bounds(holder, Transform3D.IDENTITY, AABB(), false)
+	if not bool(bounds[1]):
+		holder.free()
+		return false
+	var box: AABB = bounds[0]
+	if box.size.x <= 0.0 or box.size.y <= 0.0 or box.size.z <= 0.0:
+		holder.free()
+		return false
+	var center: Vector3 = box.position + box.size * 0.5
+	var k: Vector3 = Vector3(_base_size.x / box.size.x, _base_size.y / box.size.y, _base_size.z / box.size.z)
+	holder.scale = k
+	holder.position = Vector3(-center.x * k.x, -box.position.y * k.y, -center.z * k.z)
+	_visual.add_child(holder)
+	return true
+
+
+func _model_bounds(node: Node, xf: Transform3D, acc: AABB, has_box: bool) -> Array:
+	var out_aabb: AABB = acc
+	var out_has: bool = has_box
+	if node is Node3D:
+		xf = xf * (node as Node3D).transform
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			var box: AABB = xf * mi.get_aabb()
+			out_aabb = out_aabb.merge(box) if out_has else box
+			out_has = true
+	for child in node.get_children():
+		var r: Array = _model_bounds(child, xf, out_aabb, out_has)
+		out_aabb = r[0]
+		out_has = r[1]
+	return [out_aabb, out_has]
 
 
 func _build_collision(id: StringName, parts: Array = []) -> void:
