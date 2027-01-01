@@ -58,6 +58,16 @@ trough 6/7 (вода без текстуры), trap 1/11 (основание).
 
 # 1. История этапов (новые сверху)
 
+## Этапы 131–135 — раздражители, графика, свет, небо, дальний лес (01.01.2027, F5 за пользователем)
+
+- `259add9` (131, раздражители): `ground_decor.gd` — LOD 45/70 м + гистерезис 39/63, `LOD_INTERVAL 0.2`, мета `lod_tier`; `flora_wind.gdshader` — без `alpha_to_coverage`, `fwidth` только при `d < 25`, `fade_start 58 / fade_end 80`; `motion_blur.gd` 0.004/0.15/0.17; `world_gen_config.gd` `LOAD_RADIUS 5` / `UNLOAD_RADIUS 6`; `world_spawner.gd:42` `MAX_OBJECTS 3200`; `camera_rig.tscn` far 420; границы `regress_world.gd`.
+- `dbd0c6d` (132, окно и TAA): окно 1920×1080, анизотропия 4, `use_taa=true`; `pause_menu.gd` — `PRESET_TAA`, `PRESET_RENDER_SCALES [0.75, 1.0, 1.5]`, `RENDER_SCALE_MAX 2.0`, билинейный `scaling_3d_mode`, чекбокс TAA, ключ `taa` в `settings.cfg`.
+- `c1515da` (133, картинка и тени): `main.tscn` contrast 1.03 / saturation 1.04, `shadow_normal_bias 3.0`, `directional_shadow_max_distance 300.0`; `pause_menu.gd:28` `SHADOW_DISTANCES [0.0, 200.0, 300.0]`.
+- `7c426bd` (134, рельеф и небо): `core/shaders/terrain.gdshader` — макро-вариация (второй сэмпл albedo и normal ×0.13, hash-шум ±4% по `world_pos.xz`, суммарно +2 сэмпла); новый `core/shaders/sky_clouds.gdshader` (процедурные облака, 3 октавы, палитра 1:1 с `ProceduralSkyMaterial`, мягкое солнце); `main.tscn` — `Sky` через `ShaderMaterial`; `autoload/world_clock.gd` переведён на `ShaderMaterial` + `set_shader_parameter` (4 цвета неба по времени суток); `modules/world/terrain.gd:525-526` `uv_scale 51.0` / `normal_strength 1.15`.
+- `053ee79` (135, дальний лес): новый `modules/world/forest_far.gd` — один `MultiMeshInstance3D` на чанк с конусными кронами, `visibility_range 68/180`, margin 6/12, `VISIBILITY_RANGE_FADE_SELF`, `make_matte`, `cast_shadow` off; `modules/world/world_spawner.gd` — сигналы `chunk_spawned`/`chunk_despawned`, 4 `.emit`, узел `ForestFar` в `_ready`.
+- Нормы прогонов: `--import` 0 ERROR / 0 WARNING; `--quit-after 300` 0/0; `regress_data` 77/77 PASS, `REG91: scenes=57`; `regress_chain` 11/11 PASS, `CHAIN: asserts=11`; `regress_world` 17/17 PASS, `chunks=132 objects=2880 dinos=27 nests=6 epoch=10 saves=10/10 orphans=0`.
+- Не проверено (F5 за пользователем): `visibility_range_fade_mode = SELF` в живом рендере (headless видимость не считает); небо и свет `world_clock` (тестов нет); `camera_rig.gd:80` ставит `camera.far = 1400.0` в `_ready`, перебивая `far = 420` из `camera_rig.tscn`; у деревьев `flora_key` пустой (лес спавнится с `flora_prefix = ""`) — дальний ярус работает по фолбэку. Следующий — 121 (пересборка `Origin.exe`).
+
 ## Этап 98 — полное прохождение (данные и концовки) (31.12.2026, F5-прохождение за пользователем)
 
 - План: `docs/PLAN.md:666` (волна H); проверка — 3 концовки достижимы; готово — отчёт.

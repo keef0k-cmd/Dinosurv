@@ -1,33 +1,33 @@
 # Состояние ORIGIN — сейчас и дальше
 
 ## Этап
-- Текущий: **114** — постоянный тест-цепочка `tests/regress_chain.gd/.tscn` (отчёт `docs/audit/114-chain.md` уже есть: 103 строки, 143 предмета, 125 рецептов, 17 профессий, дыры D1–D14).
-- Закрыты и закоммичены 106–113 (F5 за пользователем); далее волна J 114–121, волна M 122–130.
-- Этап 110 (флора и кусты по биомам): `ground_decor.gd` — третья группа декора `bush` (`BUSH_PER_CHUNK 16`), `_tint_for` — биомный оттенок через `material_override` (`Terrain.grass_color(biome, 0.5)`), таймеры вычитают константы; `data/world/flora_models.gd` — 3 ключа сухой травы `grass_dry_1..3` для `dirt`/`stone`/`sand`.
+- Текущий: **135** (закоммичен `053ee79`) — дальний ярус леса. Закрыты и закоммичены: 106–113, 116, 131–135 + правки данных (`8c70a4f`, `a2e9c28`).
+- `053ee79` (135): новый `modules/world/forest_far.gd` — один `MultiMeshInstance3D` на чанк, конусные кроны, `visibility_range 68/180`, margin 6/12, `VISIBILITY_RANGE_FADE_SELF`, `make_matte`, `cast_shadow` off; `modules/world/world_spawner.gd` — сигналы `chunk_spawned`/`chunk_despawned`, 4 `.emit`, узел `ForestFar` в `_ready`.
+- `7c426bd` (134): `core/shaders/terrain.gdshader` — макро-вариация (второй сэмпл albedo и normal ×0.13, hash-шум ±4% по `world_pos.xz`, +2 сэмпла); новый `core/shaders/sky_clouds.gdshader` (3 октавы, палитра 1:1 с `ProceduralSkyMaterial`); `main.tscn` — `Sky` через `ShaderMaterial`; `autoload/world_clock.gd` — `ShaderMaterial` + `set_shader_parameter` (4 цвета неба по времени суток); `modules/world/terrain.gd:525-526` `uv_scale 51.0` / `normal_strength 1.15`.
+- `c1515da` (133): `main.tscn` contrast 1.03 / saturation 1.04, `shadow_normal_bias 3.0`, `directional_shadow_max_distance 300.0`; `pause_menu.gd:28` `SHADOW_DISTANCES [0.0, 200.0, 300.0]`.
+- `dbd0c6d` (132): окно 1920×1080, анизотропия 4, `use_taa=true`; `pause_menu.gd` — `PRESET_TAA`, `PRESET_RENDER_SCALES [0.75, 1.0, 1.5]`, `RENDER_SCALE_MAX 2.0`, билинейный `scaling_3d_mode`, чекбокс TAA, ключ `taa` в `settings.cfg`.
+- `259add9` (131): `ground_decor.gd` LOD 45/70 + гистерезис 39/63, `LOD_INTERVAL 0.2`, мета `lod_tier`; `flora_wind.gdshader` без `alpha_to_coverage`, `fwidth` только при `d < 25`, `fade_start 58 / fade_end 80`; `motion_blur.gd` 0.004/0.15/0.17; `world_gen_config.gd` `LOAD_RADIUS 5`/`UNLOAD_RADIUS 6`; `world_spawner.gd:42` `MAX_OBJECTS 3200`; `camera_rig.tscn` far 420; границы `regress_world.gd`.
+- Данные: `8c70a4f` — `per_level 1.0` у `taming`/`dino_keeping`, удалён мёртвый `build_speed_bonus` из навыка `building`; `a2e9c28` — выброс предметов + порядок профессий; `488f2bc` (116) — лут динозавров (`dino_bone`/`dino_hide` у 7 из 8 видов, `dino_tooth` у raptor/tyrannosaurus, `dino_feather` у pteranodon); `921186d` — `SNOW_HEIGHT 20 → 11`, `STONE_HEIGHT 10 → 8`, границы `regress_world.gd` (`objects_lo 2730/2610`); `534ecff` — отчёт `docs/audit/134-dead-recipes.md` (мертвы 2 из 128: `dye` и скрытый `house_plot`).
 
 ## Норма тестов
-- `regress_data` — **77/77** PASS, `REG91: scenes=57` (не изменилась).
-- `regress_world` — 17/17 PASS: `chunks=90 objects=2162 dinos=27 nests=6 epoch=10 saves=10/10 orphans=0`.
-- Счётчик `regress_data` динамический: 21 статический ассерт + все `.tscn` кроме `tests/`; сцен 57 после удаления `water_source.tscn`.
-- `--quit-after 3000`: чанков 81, объектов 2158–2162/2600 (декор), отказов по лимиту 0.
+- `--import` — 0 ERROR / 0 WARNING; `--quit-after 300` — 0/0.
+- `regress_data` — **77/77 PASS**, `REG91: scenes=57`.
+- `regress_chain` — **11/11 PASS**, `CHAIN: asserts=11`.
+- `regress_world` — **17/17 PASS**: `chunks=132 objects=2880 dinos=27 nests=6 epoch=10 saves=10/10 orphans=0`.
+- Счётчики контента: 143 предмета, 128 рецептов (+1 скрытый `house_plot`), 17 профессий, 13 навыков, 9 существ, 16 НПС, 6 деревень, 6 рас, 33 квеста, 4 эпохи, 17 построек, 59 `.tscn`.
 
-## Сделано (закоммичено)
-- `8a81de0` — настройки графики в паузе: пресет «Низко/Средне/Высоко/Своё» + масштаб рендера (`modules/ui/pause_menu.gd`).
-- `2b23f6a` — этап 106: `guide_overlay.gd` группа `ending_screen`, `help_panel.gd` без мёртвого `craft`, типы Variant в `campfire.gd:174`/`furnace.gd:101`/`station_prop.gd:175`/`foreign_villages.gd:149`, удалён `modules/world/water_source.tscn`.
-- `05f7357` — этап 107: `terrain.gd` `river_water_level` учитывает `river_mask_at` и плавно сходится к земле у берега через `lerpf`.
-- `05f7357` — этап 109: `ground_decor.gd` трава 400 / цветы 80 на чанк (было 256/40), ключи `stone`/`sand` у цветов, множитель пресета качества из `user://settings.cfg` с кэшем по mtime, дальнее прореживание `visible_instance_count` 35/55 м по центру чанка, `SETTINGS_PATH` из `UiTheme`, таймеры вычитают константу; `pause_menu.gd` — подписи `craft`/`map`/`mount` в списке управления.
-- `b1e9c01` — этап 110: флора и кусты по биомам.
-- `5edddbe` — этап 111: `core/scripts/flora_visual.gd` — новая `mesh_for_wind()` (фасад поверх `_geometry` с тем же ключом `_wind_cache`, что `add_tinted`); `ground_decor.gd` — трава/цветы/кусты рисуются шейдером `flora_wind.gdshader` (ветер), `_tint_for` ветвится: `ShaderMaterial` → tint в uniform `albedo_col`, `StandardMaterial3D` → `albedo_color`; `autoload/weather.gd` — `_roll_type()` выбирает погоду взвешенно по биому под игроком (`Terrain.biome_at`, фолбэк на `_host` и на `TYPES`); `data/weather/weather_data.gd` — новый `BIOME_WEIGHTS` на 8 биомов.
-- `620bd8d` — этап 112: `autoload/world_clock.gd` (+8/−8) — ночная энергия ambient `0.20→0.26`, минимум энергии солнца `0.12→0.18` (ночью `0.225` при `1.25` днём), ночные палитры светлее и холоднее (`SKY_TOP_NIGHT`, `SKY_HORIZON_NIGHT`, `GROUND_NIGHT`, `AMBIENT_NIGHT`), рассвет теплее (`SUN_DAWN`, `SKY_HORIZON_DAWN`); дневные значения не изменились (ambient `0.42`); `main.tscn`/`Environment`/шейдеры/`project.godot` не тронуты.
-- `7abc0c4` — этап 113: `modules/building/campfire.gd` — `CPUParticles3D`-дым (QuadMesh 0.35, billboard-материал через `make_matte`), гаснет с огнём (`emitting = lit`); `modules/village/foreign_village.gd` — два `OmniLight3D` на деревню (`shadow_enabled = false`, range 6), видны только ночью (`WorldClock.is_night()` в `_process`); `data/villages/villages_data.gd` не тронут.
-- Push не делался ни разу; HEAD — `7abc0c4`.
-
-## Открыто
-- Открыто (долги): отсев травы под кронами деревьев (`ground_decor.gd`); прореживание декора без гистерезиса (мигание на границах 35/55 м); смена пресета качества в паузе действует только на новые чанки; списки клавиш `help_panel.gd` и `pause_menu.gd` расходятся; `SNOW_HEIGHT 20 > MAX_HEIGHT 11` (снега в мире нет); UI 41.4/41.7/41.9–41.11; лицензии ассетов (knife/mammoth — источник не установлен, `goose_1..2.ogg` CC-BY-SA 3.0); `build/Origin.exe` не пересобран; `docs/STATE.md` обновляется вручную.
-- Новые долги (111–113, F5): `mesh_for_wind` — копипаста 15 строк `mesh_for` (вынести `_scaled_xform`); возможные ореолы на карточках цветов/кустов от `alpha_to_coverage` при MSAA; ночь после 112 может быть сероватой (`0.26` → вернуть `0.24` по F5), в сумерках ambient `0.36` против `0.30`; дым у костра мелкий (7–16 см); свет деревень только у центра (привязать к `hut_offsets`); распорядок жителей — блуждают случайно, без цели «к костру/к торговцу» (`npc.gd`); сезонов (новой системы) нет.
-- Закрыто и в список открытых не входит: «`river_water_level` без маски» (107), «плотность травы/цветов» (109).
+## Не проверено / долги
+- `camera_rig.gd:80` ставит `camera.far = 1400.0` в `_ready`, перебивая `far = 420` из `camera_rig.tscn`.
+- У деревьев `flora_key` пустой (лес спавнится с `flora_prefix = ""`) — дальний ярус работает по фолбэку.
+- `visibility_range_fade_mode = SELF` не проверен в живом рендере (headless шейдеры/видимость не считает).
+- Нет тестов на небо/свет (`world_clock`) — проверка только F5.
+- Локальный bare-remote `C:\Games\Origin\ORIGIN-origin.git` создан, `git push -u origin main` выполнен; GitHub-репозитория нет.
+- В `.opencode/agents/coder.md` разрешён `git push` (форс остался запрещён).
+- Старое, не закрыто: `build/Origin.exe` не пересобран; лицензии ассетов (knife/mammoth — источник не установлен, `goose_1..2.ogg` CC-BY-SA 3.0); сезонов (новой системы) нет; UI 41.4/41.7/41.9–41.11.
+- Открытый вопрос: grep даёт 129 вхождений `"id":` в `data/recipes/recipes_data.gd` при норме 128 рецептов (129-я — скрытый `house_plot`).
 
 ## Следующий шаг
-- 114 — постоянный тест-цепочка `tests/regress_chain.gd/.tscn` (отчёт `docs/audit/114-chain.md`: 103 строки, 143 предмета, 125 рецептов, 17 профессий, дыры D1–D14).
-- Затем 115–121 (XP профессий, `gap>50`, `requires_tool`, дроп по биомам, мёртвые данные, контент) и волна M 122–130 (Steam).
-- План — `docs/PLAN.md`, 894 строки, этапы 105–130.
+- Этап **121** — пересборка `Origin.exe`.
+- Далее: 117 → 118 (подключить `elder`/эпохи) → 119 → 120; затем сезоны, верхние рецепты 250–300, аудит/чистка `fiber`/`leaf`/`seaweed`/`shell`/`chicken_coop` и привязка `dye`.
+- Переключатели: `PEACEFUL_TESTING = true`, `VILLAGES_ENABLED = true`, `RIVERS_ENABLED = true`.
+- План — `docs/PLAN.md`.
