@@ -14,6 +14,11 @@
   `smelter`, `torch`, `kitchen`, `stone_lamp`, `tanning_rack` — `assets/models/SOURCES.txt`.
 - **Kenney** — модели (`pickaxe`, `workbench`, `jewel_bench`), звуки и эмбиент (Kenney RPG
   Audio, Impact Sounds) — `assets/models/SOURCES.txt`, `assets/audio/SOURCES.txt`.
+- **Kenney** — модели деревьев (Kenney Nature Kit, 14 `.glb`:
+  `tree_pineDefaultA`, `tree_pineTallA`, `tree_pineRoundA`, `tree_pineSmallA`, `tree_default`,
+  `tree_detailed`, `tree_thin`, `tree_tall`, `tree_oak`, `tree_fat`, `tree_small`, `tree_palm`,
+  `tree_palmTall`, `tree_palmShort`), CC0 1.0 — https://kenney.nl/assets/nature-kit —
+  `assets/models/flora/kenney_trees/SOURCES.txt`.
 - **Poly Haven** — текстуры (`grass_*`, `sand_*`, `dirt_*`, `stone_*`, `bark_*`, `snow_*`,
   `cave_*`, `plank_*`, `hide_*`) — `assets/textures/SOURCES.txt`.
 - **ambientCG** — листва (`leaves_*`, `needles_*`) — `assets/textures/SOURCES_foliage.txt`.

@@ -1,0 +1,19 @@
+ORIGIN — деревья из Kenney Nature Kit (assets/models/flora/kenney_trees)
+
+Источник: Kenney Nature Kit, https://kenney.nl/assets/nature-kit (CC0 1.0), скачан 2026-01-01, файлы из Models/GLTF format/*.glb (копия без переименования).
+Формат: assets/models/flora/kenney_trees/<имя>.glb — один .glb = одно дерево; корень tmpParent, меш-узел называется так же, как файл (поле "node" в flora_models.gd = имя файла без .glb). Текстур нет, 2 материала (листва + кора), материал матовый.
+
+tree_pineDefaultA.glb — узел tree_pineDefaultA
+tree_pineTallA.glb — узел tree_pineTallA
+tree_pineRoundA.glb — узел tree_pineRoundA
+tree_pineSmallA.glb — узел tree_pineSmallA
+tree_default.glb — узел tree_default
+tree_detailed.glb — узел tree_detailed
+tree_thin.glb — узел tree_thin
+tree_tall.glb — узел tree_tall
+tree_oak.glb — узел tree_oak
+tree_fat.glb — узел tree_fat
+tree_small.glb — узел tree_small
+tree_palm.glb — узел tree_palm
+tree_palmTall.glb — узел tree_palmTall
+tree_palmShort.glb — узел tree_palmShort

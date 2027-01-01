@@ -15,3 +15,6 @@ flower_bushes/flower_bushes.fbx — FlowerBushes (3): Plant_Flowers, Plant_2, Pe
 flowers/flowers.fbx — Flowers (7): Flower_1..2, Flower_1_Clump, Flower_2_Clump, Flower_3_Clump..Flower_5_Clump
 grass/grass.fbx — Grass (2): Grass_Large_Extruded, Grass_Small
 grass/Free Pack - Stylized Grass.fbx — отдельный пак травы PolyOne Studio (по метаданным FBX: F:\PolyOne Studio\Assets Publisher\Free\Free Pack - Stylized Grass), экспорт FBX SDK 2020.1; в сцене проекта не используется (файл из поставки)
+
+Деревья birch_trees/normal_trees/maple_trees/pine_trees/palm_trees заменены моделями Kenney Nature Kit (CC0 1.0, https://kenney.nl/assets/nature-kit) — см. kenney_trees/SOURCES.txt: 14 .glb в assets/models/flora/kenney_trees; старые .fbx из этих категорий остаются в поставке, но в сцене не используются.
+dead_trees/more_dead_trees остаются на .fbx Quaternius (dead_tree_1..10) — без изменений.
