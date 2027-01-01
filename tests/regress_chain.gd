@@ -3,6 +3,7 @@ extends Node
 var _ok: int = 0
 var _fail: int = 0
 var _fail_names: Array[String] = []
+var _ladder_breaks: Array[String] = []
 
 
 func _ready() -> void:
@@ -12,6 +13,7 @@ func _ready() -> void:
 	_check_stations()
 	_check_professions()
 	_check_prof_skill()
+	_check_prof_ladder()
 	_check_requires_skills()
 	_check_requires_tool()
 	_check_xp_relief()
@@ -46,7 +48,7 @@ func _check_counters() -> void:
 	var recipes: int = RecipeDB.get_all().size()
 	var professions: int = ProfessionDB.get_all_ids().size()
 	print("CHAIN_INFO: counters items=%d recipes=%d professions=%d" % [items, recipes, professions])
-	_expect("chain_counters", items == 143 and recipes == 125 and professions == 17)
+	_expect("chain_counters", items == 143 and recipes == 128 and professions == 17)
 
 
 func _check_outputs() -> void:
@@ -130,6 +132,36 @@ func _check_prof_skill() -> void:
 			bad.append("%s:%d" % [rid, need])
 	_report("prof_skill", bad)
 	_expect("chain_prof_skill", bad.is_empty())
+
+
+func _check_prof_ladder() -> void:
+	var by_prof: Dictionary = {}
+	for raw in RecipeDB.get_all():
+		if typeof(raw) != TYPE_DICTIONARY:
+			continue
+		var r: Dictionary = raw as Dictionary
+		var prof: String = String(r.get("profession", ""))
+		if prof == "":
+			continue
+		var ps: int = int(r.get("prof_skill", 0))
+		if not by_prof.has(prof):
+			by_prof[prof] = []
+		(by_prof[prof] as Array).append(ps)
+	var breaks: Array[String] = []
+	for key in by_prof.keys():
+		var prof: String = String(key)
+		var arr: Array = by_prof[key] as Array
+		arr.sort()
+		var prev: int = int(arr[0])
+		for v in arr:
+			var cur: int = int(v)
+			if cur - prev > 50:
+				breaks.append("%s %d->%d" % [prof, prev, cur])
+			if cur > prev:
+				prev = cur
+	_ladder_breaks = breaks
+	_report("prof_ladder", breaks)
+	_expect("chain_prof_ladder", breaks.is_empty())
 
 
 func _check_requires_skills() -> void:
@@ -257,6 +289,7 @@ func _print_info() -> void:
 	keys.sort()
 	for pid in keys:
 		print("CHAIN_INFO: max_prof_skill=%s:%d" % [pid, int(max_skill[pid])])
+	print("CHAIN_INFO: prof_ladder_breaks=%d [%s]" % [_ladder_breaks.size(), ", ".join(_ladder_breaks)])
 
 
 func _finish() -> void:
