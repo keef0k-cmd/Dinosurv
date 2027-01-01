@@ -1,33 +1,28 @@
 # Состояние ORIGIN — сейчас и дальше
 
 ## Этап
-- Текущий: **135** (закоммичен `053ee79`) — дальний ярус леса. Закрыты и закоммичены: 106–113, 116, 131–135 + правки данных (`8c70a4f`, `a2e9c28`).
-- `053ee79` (135): новый `modules/world/forest_far.gd` — один `MultiMeshInstance3D` на чанк, конусные кроны, `visibility_range 68/180`, margin 6/12, `VISIBILITY_RANGE_FADE_SELF`, `make_matte`, `cast_shadow` off; `modules/world/world_spawner.gd` — сигналы `chunk_spawned`/`chunk_despawned`, 4 `.emit`, узел `ForestFar` в `_ready`.
-- `7c426bd` (134): `core/shaders/terrain.gdshader` — макро-вариация (второй сэмпл albedo и normal ×0.13, hash-шум ±4% по `world_pos.xz`, +2 сэмпла); новый `core/shaders/sky_clouds.gdshader` (3 октавы, палитра 1:1 с `ProceduralSkyMaterial`); `main.tscn` — `Sky` через `ShaderMaterial`; `autoload/world_clock.gd` — `ShaderMaterial` + `set_shader_parameter` (4 цвета неба по времени суток); `modules/world/terrain.gd:525-526` `uv_scale 51.0` / `normal_strength 1.15`.
-- `c1515da` (133): `main.tscn` contrast 1.03 / saturation 1.04, `shadow_normal_bias 3.0`, `directional_shadow_max_distance 300.0`; `pause_menu.gd:28` `SHADOW_DISTANCES [0.0, 200.0, 300.0]`.
-- `dbd0c6d` (132): окно 1920×1080, анизотропия 4, `use_taa=true`; `pause_menu.gd` — `PRESET_TAA`, `PRESET_RENDER_SCALES [0.75, 1.0, 1.5]`, `RENDER_SCALE_MAX 2.0`, билинейный `scaling_3d_mode`, чекбокс TAA, ключ `taa` в `settings.cfg`.
-- `259add9` (131): `ground_decor.gd` LOD 45/70 + гистерезис 39/63, `LOD_INTERVAL 0.2`, мета `lod_tier`; `flora_wind.gdshader` без `alpha_to_coverage`, `fwidth` только при `d < 25`, `fade_start 58 / fade_end 80`; `motion_blur.gd` 0.004/0.15/0.17; `world_gen_config.gd` `LOAD_RADIUS 5`/`UNLOAD_RADIUS 6`; `world_spawner.gd:42` `MAX_OBJECTS 3200`; `camera_rig.tscn` far 420; границы `regress_world.gd`.
-- Данные: `8c70a4f` — `per_level 1.0` у `taming`/`dino_keeping`, удалён мёртвый `build_speed_bonus` из навыка `building`; `a2e9c28` — выброс предметов + порядок профессий; `488f2bc` (116) — лут динозавров (`dino_bone`/`dino_hide` у 7 из 8 видов, `dino_tooth` у raptor/tyrannosaurus, `dino_feather` у pteranodon); `921186d` — `SNOW_HEIGHT 20 → 11`, `STONE_HEIGHT 10 → 8`, границы `regress_world.gd` (`objects_lo 2730/2610`); `534ecff` — отчёт `docs/audit/134-dead-recipes.md` (мертвы 2 из 128: `dye` и скрытый `house_plot`).
+- Текущий: **119** (коммит `2b70dcc`) — повторяемые заказы деревень и капитальные постройки. Закрыты и закоммичены: 106–113, 116, 117, 118, 119, 131–135 + правки данных; `main` = `2b70dcc`, запушено в `https://github.com/keef0k-cmd/Dinosurv.git`, локальный bare `C:\Games\Origin\ORIGIN-origin.git` догнал.
+- `2b70dcc` (119): `autoload/quest_manager.gd` — `can_accept`/`get_lock_reason`/`complete_quest` учитывают `bool(q.get("repeatable", false))` (повторяемый заказ не блокируется по `_completed` и не попадает в `_completed`, блокировка по `_active` осталась); `data/quests/quests_data.gd` — 6 заказов `q_order_wood/stone/meat/hide/herb/ore` (Ур, Крак, Тарг, Седой, Мастер, Гром; цель `collect` + `consume`, coin 80–120, xp 40–60, `era: stone_age`, `requires_quests: []`), квестов 33 → 39; `data/build/build_data.gd` — 3 наземные постройки `storehouse` 800 / `forge` 1200 / `tower` 2000 монет (`coin` — обычный item id), `footprint 2×2`, `socket: "ground"`, `requires: ""`, `hotkey: 0`, построек 17 → 20; `tests/regress_data.gd:36,38` — 39 и 20.
+- `cc57906` (118): `modules/village/village.gd` — `const ELDER_NODE = "Resident_Старейшина"`, `_ensure_elder()` (условие `EpochManager.get_epoch_npcs().has("elder")`, вызовы из `_grow_to` и `_ensure_grown_content`), `_has_elder()` сверяет `npc_id == "elder"`; `modules/ui/guide_overlay.gd` — вторая строка баннера `Открыто: %s` из `EpochManager.get_epoch_unlocks()`.
+- `a44bd0e` (117): `modules/resources/resource_node.gd` — `const BIOME_YIELD` (forest 1.25, grass 1.15, dirt 1.1, stone 1.1, river 1.0, water 1.0, sand 0.9, snow 0.9), `_skill_bonus_units` умножает бонус на биом (база 1 не масштабируется, дробный остаток шансом), `_biome_yield_mult()`, `_tool_tier_bonus(actor)` (+1 за tier выше требуемого, +2 за два и более, максимум 2, через `actor.has_tool`); `modules/creatures/creature.gd` — `const BIOME_LOOT` (forest 1.2, grass 1.1, dirt 1.05, stone/river/water 1.0, sand/snow 0.85), `_loot_count(raw, loot_bonus, biome_mult)` (при `raw >= 1.0` возврат не меньше 1 — шкура на снегу не сгорает, XP скиннинга выдаётся).
+- `54dea4c` (отчёт): `docs/audit/135-optimizer.md` (44 строки) — Major: синхронная сборка `MultiMesh` в `forest_far.gd` внутри сигнала `chunk_spawned`, кадровые вызовы в `weather.gd`, `get_nodes_in_group` в `dino_manager.gd` каждый кадр, нечищенные `_height_cache`/`_prefix_cache`; Minor: `lod_manager.gd` аллокации, 54× `StandardMaterial3D.new()`; шейдеры и «дубли/мёртвый код» не проверены. Правки по нему не начаты.
+- Ранее: 131–135 (`259add9` LOD/раздражители, `dbd0c6d` окно/TAA, `c1515da` тени и контраст, `7c426bd` небо и рельеф, `053ee79` дальний лес), 116 (`488f2bc` лут динозавров), данные (`8c70a4f` `per_level 1.0` у `taming`/`dino_keeping` и удалён `build_speed_bonus`, `a2e9c28` выброс предметов и порядок профессий, `921186d` `SNOW_HEIGHT 11`/`STONE_HEIGHT 8`).
 
 ## Норма тестов
 - `--import` — 0 ERROR / 0 WARNING; `--quit-after 300` — 0/0.
 - `regress_data` — **77/77 PASS**, `REG91: scenes=57`.
 - `regress_chain` — **11/11 PASS**, `CHAIN: asserts=11`.
 - `regress_world` — **17/17 PASS**: `chunks=132 objects=2880 dinos=27 nests=6 epoch=10 saves=10/10 orphans=0`.
-- Счётчики контента: 143 предмета, 128 рецептов (+1 скрытый `house_plot`), 17 профессий, 13 навыков, 9 существ, 16 НПС, 6 деревень, 6 рас, 33 квеста, 4 эпохи, 17 построек, 59 `.tscn`.
+- Счётчики контента: 143 предмета, 128 рецептов (+1 скрытый `house_plot`), 17 профессий, 13 навыков, 9 существ, 16 НПС, 6 деревень, 6 рас, 39 квестов, 4 эпохи, 20 построек, 59 `.tscn`.
 
-## Не проверено / долги
-- `camera_rig.gd:80` ставит `camera.far = 1400.0` в `_ready`, перебивая `far = 420` из `camera_rig.tscn`.
-- У деревьев `flora_key` пустой (лес спавнится с `flora_prefix = ""`) — дальний ярус работает по фолбэку.
-- `visibility_range_fade_mode = SELF` не проверен в живом рендере (headless шейдеры/видимость не считает).
-- Нет тестов на небо/свет (`world_clock`) — проверка только F5.
-- Локальный bare-remote `C:\Games\Origin\ORIGIN-origin.git` создан, `git push -u origin main` выполнен; GitHub-репозитория нет.
-- В `.opencode/agents/coder.md` разрешён `git push` (форс остался запрещён).
-- Старое, не закрыто: `build/Origin.exe` не пересобран; лицензии ассетов (knife/mammoth — источник не установлен, `goose_1..2.ogg` CC-BY-SA 3.0); сезонов (новой системы) нет; UI 41.4/41.7/41.9–41.11.
-- Открытый вопрос: grep даёт 129 вхождений `"id":` в `data/recipes/recipes_data.gd` при норме 128 рецептов (129-я — скрытый `house_plot`).
+## Не проверено (F5) / долги
+- Живьём не смотрели: шкура/мясо на снегу с ножом, бонус за tier инструмента, старейшина в железном веке и баннер `Открыто:`, заказы у НПС и постройки `storehouse`/`forge`/`tower` (рисуются дефолтным боксом по `size` — своих сцен нет); headless не компилирует шейдеры.
+- Кулдаун заказов на игровой день — решение пользователя: отдельным заданием; вид трёх построек — обсудить бесплатные CC0-модели (инфраструктура импорта проверяется); правки по отчёту аудита 135 не начаты.
+- Старое: `camera_rig.gd:80` ставит `camera.far = 1400.0` в `_ready` поверх `far = 420`; `visibility_range_fade_mode = SELF` и небо/свет (`world_clock`) только F5; `build/Origin.exe` не пересобран; сезонов нет; EN-перевод отложен; в `.opencode/agents/coder.md` разрешён `git push` (форс запрещён).
+- Открытые вопросы: 129 вхождений `"id":` в `data/recipes/recipes_data.gd` при норме 128 (129-я — скрытый `house_plot`); верхние рецепты 250–300; сезоны (после 121).
 
 ## Следующий шаг
-- Этап **121** — пересборка `Origin.exe`.
-- Далее: 117 → 118 (подключить `elder`/эпохи) → 119 → 120; затем сезоны, верхние рецепты 250–300, аудит/чистка `fiber`/`leaf`/`seaweed`/`shell`/`chicken_coop` и привязка `dye`.
+- Этап **120** — сейвы/автосейв, стресс-тест (`docs/PLAN.md:777-780`).
+- Затем 121 (пересборка `Origin.exe`), потом сезоны, верхние рецепты 250–300, чистка `fiber`/`leaf`/`seaweed`/`shell`/`chicken_coop` и привязка `dye`.
 - Переключатели: `PEACEFUL_TESTING = true`, `VILLAGES_ENABLED = true`, `RIVERS_ENABLED = true`.
 - План — `docs/PLAN.md`.
