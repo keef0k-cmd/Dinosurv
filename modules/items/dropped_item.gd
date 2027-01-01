@@ -82,7 +82,7 @@ func _build_visual() -> void:
 	_visual = Node3D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	if not _build_weapon_model():
+	if not _build_weapon_model() and not _build_item_model():
 		_build_icon_sprite()
 	_visual_item = item_id
 	if count > 1:
@@ -132,6 +132,24 @@ func _build_weapon_model() -> bool:
 	holder.rotation = Vector3(0.0, 0.0, PI * 0.5)
 	_visual.add_child(holder)
 	var model: Node3D = WeaponVisual.build(item_id, holder, 0.45, false)
+	if model == null or not is_instance_valid(model):
+		_visual.remove_child(holder)
+		holder.queue_free()
+		return false
+	var bounds: Array = _visual_bounds(model, Transform3D.IDENTITY, AABB(), false)
+	if bool(bounds[1]):
+		var box: AABB = bounds[0]
+		model.position -= Vector3(box.position.x + box.size.x * 0.5, box.position.y + box.size.y * 0.5, box.position.z + box.size.z * 0.5)
+	return true
+
+
+func _build_item_model() -> bool:
+	var holder: Node3D = Node3D.new()
+	holder.name = "Item"
+	holder.position = Vector3(0.0, 0.03, 0.0)
+	holder.rotation = Vector3(0.0, 0.0, PI * 0.5)
+	_visual.add_child(holder)
+	var model: Node3D = ItemVisual.build(item_id, holder, 0.45)
 	if model == null or not is_instance_valid(model):
 		_visual.remove_child(holder)
 		holder.queue_free()

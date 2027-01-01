@@ -32,6 +32,10 @@ func _on_interact(_actor: Node) -> void:
 	pass
 
 
+func interact_release(_actor: Node) -> void:
+	pass
+
+
 func get_save_data() -> Dictionary:
 	return {}
 

@@ -15,6 +15,7 @@ var _need_labels: Dictionary = {}
 var _need_titles: Dictionary = {}
 
 var _ui_refresh_timer: float = 0.0
+var _fishing_bar: ProgressBar = null
 
 var _event_log: Control = null
 
@@ -75,6 +76,7 @@ func _ready() -> void:
 	_build_event_log()
 	_build_siege_panel()
 	_build_build_panel()
+	_build_fishing_bar()
 	apply_theme()
 	_connect_viewport()
 	call_deferred("_find_player")
@@ -95,6 +97,10 @@ func _connect_events() -> void:
 		Events.village_grew.connect(_on_village_grew_record)
 	if not Events.player_respawned.is_connected(_on_player_respawned):
 		Events.player_respawned.connect(_on_player_respawned)
+	if not Events.fishing_state.is_connected(_on_fishing_state):
+		Events.fishing_state.connect(_on_fishing_state)
+	if not Events.fishing_bite.is_connected(_on_fishing_bite):
+		Events.fishing_bite.connect(_on_fishing_bite)
 
 
 func _exit_tree() -> void:
@@ -119,6 +125,10 @@ func _disconnect_events() -> void:
 		Events.village_grew.disconnect(_on_village_grew_record)
 	if Events.player_respawned.is_connected(_on_player_respawned):
 		Events.player_respawned.disconnect(_on_player_respawned)
+	if Events.fishing_state.is_connected(_on_fishing_state):
+		Events.fishing_state.disconnect(_on_fishing_state)
+	if Events.fishing_bite.is_connected(_on_fishing_bite):
+		Events.fishing_bite.disconnect(_on_fishing_bite)
 
 
 func _connect_viewport() -> void:
@@ -695,6 +705,34 @@ func _update_effects_ui() -> void:
 		_effects_label.text = text
 
 
+func _build_fishing_bar() -> void:
+	var bar: ProgressBar = ProgressBar.new()
+	bar.name = "FishingBar"
+	bar.anchor_left = 0.5
+	bar.anchor_right = 0.5
+	bar.anchor_top = 0.5
+	bar.anchor_bottom = 0.5
+	bar.offset_left = -UiTheme.px(90.0)
+	bar.offset_right = UiTheme.px(90.0)
+	bar.offset_top = UiTheme.px(166.0)
+	bar.offset_bottom = UiTheme.px(180.0)
+	bar.min_value = 0.0
+	bar.max_value = 1.0
+	bar.step = 0.01
+	bar.value = 0.0
+	bar.show_percentage = false
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.visible = false
+	bar.add_theme_stylebox_override("background", UiTheme.style("Bar_Health_0", 8))
+	var fill: StyleBoxFlat = StyleBoxFlat.new()
+	fill.bg_color = Color(0.45, 0.85, 0.95)
+	fill.set_corner_radius_all(int(UiTheme.px(4.0)))
+	fill.set_content_margin_all(-UiTheme.px(3.0))
+	bar.add_theme_stylebox_override("fill", fill)
+	_fishing_bar = bar
+	add_child(bar)
+
+
 func _build_message_label() -> void:
 	_message_label = Label.new()
 	_message_label.position = Vector2(UiTheme.px(340.0), UiTheme.px(80.0))
@@ -955,8 +993,35 @@ func _on_notice(message: String) -> void:
 	_show_message(message, Color(0.95, 0.95, 0.85))
 
 
+func _on_fishing_state(state: int, charge: float) -> void:
+	if _fishing_bar == null:
+		return
+	if state == 1:
+		_fishing_bar.visible = true
+		_fishing_bar.value = clampf(charge, 0.0, 1.0)
+		return
+	if state == 3:
+		_fishing_bar.visible = true
+		_fishing_bar.value = 0.0
+		return
+	_fishing_bar.visible = false
+	_fishing_bar.value = 0.0
+
+
+func _on_fishing_bite() -> void:
+	_show_message("Клюёт!", Color(1.0, 0.9, 0.3))
+
+
 func _on_tool_broken(item_id: StringName) -> void:
 	_show_message("Инструмент сломался: %s" % ItemDB.get_item_name(item_id), Color(1.0, 0.72, 0.62))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"creative"):
+		return
+	GameRules.set_creative(not GameRules.is_creative())
+	Events.notice.emit("Креатив: вкл" if GameRules.is_creative() else "Креатив: выкл")
+	get_viewport().set_input_as_handled()
 
 
 func _on_skill_level_changed(skill_id: StringName, level: int) -> void:

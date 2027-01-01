@@ -111,6 +111,14 @@ signal fire_taught(npc: Node)
 signal creature_killed(creature_id: StringName, killer: Node)
 signal creature_spawned(creature: Node)
 
+# --- Рыбалка (удочка): заряд, заброс, поклёвка, подсечка ---
+## Состояние ловли: 0 — покой, 1 — заряд, 2 — заброс, 3 — ждём, 4 — поклёвка, 5 — перезаряд.
+signal fishing_state(state: int, charge: float)
+## Момент поклёвки: пора подсекать.
+signal fishing_bite()
+## Улов: вид рыбы, вес, легендарная особь.
+signal fishing_caught(item_id: StringName, weight: float, legendary: bool)
+
 # --- Сохранение ---
 signal request_save(slot: int)
 signal request_load(slot: int)

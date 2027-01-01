@@ -62,6 +62,7 @@ const ACTION_TITLES: Dictionary = {
 	"quick_load": "Загрузить",
 	"repair": "Починить",
 	"help": "Памятка",
+	"creative": "Креатив (вкл/выкл)",
 }
 
 var _root: Control = null

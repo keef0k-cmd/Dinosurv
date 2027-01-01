@@ -24,6 +24,11 @@ func _gui_input(event: InputEvent) -> void:
 		click_handler.call("rmb", mb.shift_pressed)
 		accept_event()
 		return
+	if mb.button_index == MOUSE_BUTTON_MIDDLE:
+		if GameRules.is_creative():
+			click_handler.call("mmb", false)
+			accept_event()
+		return
 	if mb.button_index == MOUSE_BUTTON_LEFT and (mb.double_click or mb.shift_pressed):
 		click_handler.call("dbl" if mb.double_click else "shift", mb.shift_pressed)
 		accept_event()

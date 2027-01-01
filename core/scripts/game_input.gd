@@ -26,6 +26,7 @@ static func ensure_defaults() -> void:
 	_ensure(&"repair")
 	_ensure(&"mount")
 	_ensure(&"help")
+	_ensure(&"creative")
 
 	# Движение
 	_add_key(&"move_up", KEY_W)
@@ -54,6 +55,7 @@ static func ensure_defaults() -> void:
 	_add_key(&"repair", KEY_R)
 	_add_key(&"mount", KEY_G)
 	_add_key(&"help", KEY_F1)
+	_add_key(&"creative", KEY_F3)
 
 	# ПКМ — универсальное взаимодействие.
 	_remove_key(&"interact", KEY_E)

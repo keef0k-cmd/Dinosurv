@@ -22,6 +22,9 @@ const PEACEFUL_BLOCKED_QUESTS: Array[String] = [
 ]
 
 
+var creative_build: bool = false
+
+
 ## Сейчас мирный режим?
 func is_peaceful() -> bool:
 	return PEACEFUL_TESTING
@@ -30,6 +33,16 @@ func is_peaceful() -> bool:
 ## Спавн чужих деревень разрешён?
 func is_villages_enabled() -> bool:
 	return VILLAGES_ENABLED
+
+
+## Включить/выключить креатив.
+func set_creative(value: bool) -> void:
+	creative_build = value
+
+
+## Креатив включён?
+func is_creative() -> bool:
+	return creative_build
 
 
 ## Задание закрыто мирным режимом?

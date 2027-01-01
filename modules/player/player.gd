@@ -217,8 +217,12 @@ func _physics_process(delta: float) -> void:
 
 	# Универсальное взаимодействие: ПКМ (можно удерживать).
 	if not _placing and not _build_mode and current_target != null and Input.is_action_pressed("interact") and _interact_cooldown <= 0.0:
+		if _viewmodel_item != &"" and _held_kind() != &"":
+			_play_attack_anim()
 		current_target.interact(self)
 		_interact_cooldown = interact_interval
+	if not _placing and not _build_mode and current_target != null and Input.is_action_just_released("interact") and current_target.has_method("interact_release"):
+		current_target.interact_release(self)
 
 	_update_footsteps(delta, ui_mode, in_water)
 
@@ -539,12 +543,43 @@ func _fill_viewmodel(item_id: StringName) -> void:
 
 ## Взмах оружием в руке при ударе.
 func _play_attack_anim() -> void:
-	if _viewmodel == null or not is_instance_valid(_viewmodel):
+	var root: Node3D = _viewmodel_root()
+	if root == null:
 		return
-	var tw: Tween = create_tween()
-	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(-35.0, -5.0, 18.0), 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(35.0, -25.0, -22.0), 0.10).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.tween_property(_viewmodel, "rotation_degrees", Vector3(8.0, -18.0, -10.0), 0.16)
+	ViewmodelAnim.swing(root, _held_kind())
+
+
+## Анимация модели в руке по запросу (удочка: заброс, подсечка, подмотка).
+func play_view_anim(kind: StringName) -> void:
+	var root: Node3D = _viewmodel_root()
+	if root == null:
+		return
+	match kind:
+		&"rod_cast":
+			ViewmodelAnim.cast_rod(root)
+		&"rod_hook":
+			ViewmodelAnim.hook(root)
+		&"rod_reel":
+			ViewmodelAnim.reel(root)
+		&"rod_stop":
+			ViewmodelAnim.stop(root)
+		_:
+			ViewmodelAnim.swing(root, kind)
+
+
+func _viewmodel_root() -> Node3D:
+	if _viewmodel == null or not is_instance_valid(_viewmodel):
+		return null
+	for child in _viewmodel.get_children():
+		if child is Node3D:
+			return child as Node3D
+	return null
+
+
+func _held_kind() -> StringName:
+	if _viewmodel_item == &"":
+		return &""
+	return ItemDB.get_weapon_class(_viewmodel_item)
 
 
 ## Ближайшее живое существо под перекрестием.

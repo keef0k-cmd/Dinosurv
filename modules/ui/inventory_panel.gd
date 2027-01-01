@@ -448,6 +448,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			_player.call("drop_item_from_slot", _hover_slot, -1 if (key_q.ctrl_pressed or key_q.shift_pressed) else 1)
 			get_viewport().set_input_as_handled()
 			return
+	if _open and GameRules.is_creative() and _hover_slot >= 0 and _player != null and _player.inventory != null and event is InputEventKey:
+		var key_num: InputEventKey = event as InputEventKey
+		var num_code: int = key_num.physical_keycode
+		if num_code == 0:
+			num_code = key_num.keycode
+		if key_num.pressed and not key_num.echo and num_code >= KEY_1 and num_code <= KEY_9:
+			_player.inventory.swap_slots(_hover_slot, num_code - KEY_1)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("inventory"):
 		if not _open and _is_other_menu_open():
 			return
@@ -710,6 +719,9 @@ func _on_slot_action(action: String, shift: bool, index: int) -> void:
 				Events.action_failed.emit("Инвентарь полон")
 		else:
 			_player.use_inventory_slot(index)
+	elif action == "mmb":
+		if GameRules.is_creative():
+			inv.add_item(slot["id"], ItemDB.get_max_stack(slot["id"]))
 	_refresh()
 
 

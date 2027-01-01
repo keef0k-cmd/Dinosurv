@@ -22,6 +22,10 @@ const WEAPON_MODELS: Dictionary = {
 	"pickaxe": {"file": "pickaxe.glb", "length": 0.7, "rot": Vector3.ZERO},
 	"bow": {"file": "bow.glb", "length": 0.9, "rot": Vector3.ZERO},
 	"rod": {"file": "fishing_rod.glb", "length": 1.4, "rot": Vector3.ZERO},
+	"rod_2": {"file": "FishingRod_Lvl2.fbx", "length": 1.5, "rot": Vector3.ZERO},
+	"rod_3": {"file": "FishingRod_Lvl3.fbx", "length": 1.6, "rot": Vector3.ZERO},
+	"rod_4": {"file": "FishingRod_Lvl4.fbx", "length": 1.7, "rot": Vector3.ZERO},
+	"rod_5": {"file": "FishingRod_Lvl5.fbx", "length": 1.8, "rot": Vector3.ZERO},
 }
 const CRUDE_AXE_MODEL_PATH: String = "res://assets/models/stone_axe/source/axe_low.fbx"
 const CRUDE_AXE_ALBEDO_PATH: String = "res://assets/models/stone_axe/textures/axe_low_Material.001_BaseColor.png"
@@ -111,7 +115,10 @@ static func _build_crude_axe_model(root: Node3D) -> bool:
 
 
 static func _try_build_model(root: Node3D, kind: String, item_id: StringName) -> bool:
-	var key: String = "rod" if String(item_id) == "fishing_rod" or kind == "rod" else kind
+	var key: String = kind
+	if kind == "rod":
+		var suffix: String = String(item_id).trim_prefix("fishing_rod")
+		key = "rod" + suffix if suffix.begins_with("_") else "rod"
 	var spec: Dictionary = WEAPON_MODELS.get(key, {})
 	if spec.is_empty():
 		return false
@@ -132,7 +139,7 @@ static func _try_build_model(root: Node3D, kind: String, item_id: StringName) ->
 		return false
 	var target: float = float(spec.get("length", 0.8))
 	var k: float = target / longest
-	var drop: float = 0.0 if key == "bow" or key == "rod" else 0.15
+	var drop: float = 0.0 if key == "bow" or key.begins_with("rod") else 0.15
 	inst.scale = Vector3.ONE * k
 	inst.position = Vector3(-(box.position.x + box.size.x * 0.5) * k, -box.position.y * k - target * drop, -(box.position.z + box.size.z * 0.5) * k)
 	inst.name = "WeaponModel"
