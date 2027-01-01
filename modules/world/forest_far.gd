@@ -6,6 +6,16 @@ const VIS_BEGIN_MARGIN: float = 6.0
 const VIS_END_MARGIN: float = 12.0
 const CROWN_SEGMENTS: int = 8
 const CROWN_COLOR: Color = Color(0.16, 0.30, 0.14)
+const CROWN_COLORS: Dictionary = {
+	"pine_": Color(0.16, 0.30, 0.14),
+	"birch_": Color(0.30, 0.44, 0.20),
+	"normal_": Color(0.27, 0.41, 0.18),
+	"maple_": Color(0.33, 0.39, 0.16),
+	"palm_": Color(0.42, 0.50, 0.20),
+	"dead_": Color(0.34, 0.30, 0.24),
+}
+const CACHE_LIMIT: int = 256
+const DEPLETED_SCALE: float = 0.5
 
 var _chunks: Dictionary = {}
 var _crown_mesh: ArrayMesh = null
@@ -16,21 +26,27 @@ var _prefix_cache: Dictionary = {}
 func on_chunk_spawned(coord: Vector2i, nodes: Array) -> void:
 	on_chunk_despawned(coord)
 	var spots: Array = []
+	var colors: Array = []
 	for raw in nodes:
 		if raw == null or not is_instance_valid(raw):
 			continue
 		var node: Node = raw as Node
 		if not (node is Node3D) or not node.is_inside_tree():
 			continue
-		var h: float = _tree_height(node)
+		var key: String = _tree_key(node)
+		if key == "":
+			continue
+		var h: float = _tree_height(key) * _instance_scale(node)
 		if h <= 0.0:
 			continue
 		spots.append([to_local((node as Node3D).global_position), h])
+		colors.append(CROWN_COLORS.get(_crown_prefix(key), CROWN_COLOR))
 	if spots.is_empty():
 		return
 	_ensure_crown()
 	var mm: MultiMesh = MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
 	mm.mesh = _crown_mesh
 	mm.instance_count = spots.size()
 	for i in range(spots.size()):
@@ -39,6 +55,7 @@ func on_chunk_spawned(coord: Vector2i, nodes: Array) -> void:
 		var h: float = float(row[1])
 		var b: Basis = Basis.IDENTITY.scaled(Vector3(h * 0.42, h, h * 0.42))
 		mm.set_instance_transform(i, Transform3D(b, pos))
+		mm.set_instance_color(i, colors[i] as Color)
 	var mmi: MultiMeshInstance3D = MultiMeshInstance3D.new()
 	mmi.name = "ForestFar_%d_%d" % [coord.x, coord.y]
 	mmi.multimesh = mm
@@ -64,8 +81,20 @@ func on_chunk_despawned(coord: Vector2i) -> void:
 		old_node.queue_free()
 
 
-func _tree_height(node: Node) -> float:
-	var key: String = _tree_key(node)
+func _instance_scale(node: Node) -> float:
+	var vis: Variant = node.get("visual")
+	if vis == null or not (vis is Node3D):
+		return 1.0
+	var s: float = (vis as Node3D).scale.y
+	return 1.0 if s < DEPLETED_SCALE else s
+
+
+func _crown_prefix(key: String) -> String:
+	var head: String = key.get_slice("_", 0) + "_"
+	return head if CROWN_COLORS.has(head) else ""
+
+
+func _tree_height(key: String) -> float:
 	if key == "":
 		return 0.0
 	if _height_cache.has(key):
@@ -75,6 +104,8 @@ func _tree_height(node: Node) -> float:
 	if rec is Dictionary:
 		h = float((rec as Dictionary).get("height", 0.0))
 	if h > 0.0:
+		if _height_cache.size() > CACHE_LIMIT:
+			_height_cache.clear()
 		_height_cache[key] = h
 	return h
 
@@ -133,8 +164,12 @@ func _first_key_with_prefix(prefix: String) -> String:
 			found = key
 			break
 	if found != "" and FloraModels.has(found):
+		if _prefix_cache.size() > CACHE_LIMIT:
+			_prefix_cache.clear()
 		_prefix_cache[prefix] = found
 		return found
+	if _prefix_cache.size() > CACHE_LIMIT:
+		_prefix_cache.clear()
 	_prefix_cache[prefix] = ""
 	return ""
 
@@ -159,10 +194,12 @@ func _ensure_crown() -> void:
 	if _crown_mesh != null:
 		return
 	var mat: StandardMaterial3D = SurfaceTextures.make_matte(StandardMaterial3D.new())
-	mat.albedo_color = CROWN_COLOR
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color.WHITE
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_color(Color.WHITE)
 	var apex: Vector3 = Vector3(0.0, 1.0, 0.0)
 	for i in range(CROWN_SEGMENTS):
 		var a0: float = TAU * float(i) / float(CROWN_SEGMENTS)

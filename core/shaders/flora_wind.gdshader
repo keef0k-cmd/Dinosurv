@@ -16,6 +16,7 @@ uniform float weight_start = 0.2;
 uniform float fade_start = 58.0;
 uniform float fade_end = 80.0;
 uniform float aa_dist = 25.0;
+uniform float fade_collapse = 0.0;
 
 varying float v_fade;
 varying float v_dist;
@@ -37,7 +38,7 @@ void vertex() {
 	v_dist = d;
 	v_fade = clamp((d - fade_start) / max(fade_end - fade_start, 0.00001), 0.0, 1.0);
 	vec3 center = (mesh_to_model * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-	mpos = mix(mpos, center, smoothstep(0.0, 1.0, v_fade));
+	mpos = mix(mpos, center, smoothstep(0.0, 1.0, v_fade) * fade_collapse);
 	VERTEX = (model_to_mesh * vec4(mpos, 1.0)).xyz;
 }
 
