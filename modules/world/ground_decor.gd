@@ -132,7 +132,7 @@ func _ensure_assets() -> void:
 			var rec: Variant = FloraModels.get_model(key)
 			if not (rec is Dictionary):
 				continue
-			var info: Dictionary = FloraVisual.mesh_for(String((rec as Dictionary)["file"]), String((rec as Dictionary)["node"]), float((rec as Dictionary)["height"]), bool((rec as Dictionary).get("card", false)) or cat == "grass" or cat == "flower")
+			var info: Dictionary = FloraVisual.mesh_for_wind(String((rec as Dictionary)["file"]), String((rec as Dictionary)["node"]), float((rec as Dictionary)["height"]), bool((rec as Dictionary).get("card", false)) or cat == "grass" or cat == "flower")
 			if info.is_empty():
 				continue
 			var mesh: Mesh = (info["mesh"] as Mesh).duplicate() as Mesh
@@ -195,11 +195,19 @@ func _tint_for(key: String, biome: String, info: Dictionary) -> Material:
 	var mats: Array = info["materials"] as Array
 	if mats.is_empty():
 		return null
+	var tint: Color = Terrain.grass_color(biome, 0.0)
+	var sh: ShaderMaterial = mats[0] as ShaderMaterial
+	if sh != null:
+		var smat: ShaderMaterial = sh.duplicate() as ShaderMaterial
+		var scol: Variant = sh.get_shader_parameter("albedo_col")
+		var col: Color = scol as Color if scol is Color else Color(1.0, 1.0, 1.0, 1.0)
+		smat.set_shader_parameter("albedo_col", Color(col.r * tint.r, col.g * tint.g, col.b * tint.b, col.a))
+		_tint_mats[ck] = smat
+		return smat
 	var base: StandardMaterial3D = mats[0] as StandardMaterial3D
 	if base == null:
 		return null
 	var mat: StandardMaterial3D = base.duplicate() as StandardMaterial3D
-	var tint: Color = Terrain.grass_color(biome, 0.0)
 	mat.albedo_color = Color(base.albedo_color.r * tint.r, base.albedo_color.g * tint.g, base.albedo_color.b * tint.b, base.albedo_color.a)
 	_tint_mats[ck] = mat
 	return mat

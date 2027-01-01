@@ -93,6 +93,23 @@ static func mesh_for(file_path: String, node_name: String, height: float, card: 
 	return {"mesh": geo["mesh"], "xform": xf, "materials": geo["materials"]}
 
 
+static func mesh_for_wind(file_path: String, node_name: String, height: float, card: bool = false) -> Dictionary:
+	if file_path == "" or node_name == "" or height <= 0.0:
+		return {}
+	var geo: Dictionary = _geometry(file_path, node_name, card)
+	if geo.is_empty():
+		return {}
+	var box: AABB = geo["aabb"]
+	if box.size.y <= 0.0001:
+		return {}
+	var k: float = height / box.size.y
+	var center: Vector3 = box.position + box.size * 0.5
+	var offset: Vector3 = Vector3(-center.x * k, -box.position.y * k, -center.z * k)
+	var xf: Transform3D = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * k), offset) * (geo["xform"] as Transform3D)
+	var wkey: String = file_path + "|" + node_name + "|" + Color(-1.0, -1.0, -1.0, 0.0).to_html(true) + "|" + ("1" if card else "0")
+	return {"mesh": geo["mesh"], "xform": xf, "materials": _wind_materials(wkey, geo, card)}
+
+
 static func _geometry(file_path: String, node_name: String, card: bool = false) -> Dictionary:
 	return _geometry_tinted(file_path, node_name, Color(-1.0, -1.0, -1.0, 0.0), card)
 

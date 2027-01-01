@@ -146,8 +146,41 @@ func _build_particles() -> void:
 	_host.add_child(_snow)
 
 
+func _roll_type() -> String:
+	var pos: Vector3 = Vector3.ZERO
+	var has_pos: bool = false
+	var pl: Node = get_tree().get_first_node_in_group("player")
+	if pl != null and pl is Node3D:
+		pos = (pl as Node3D).global_position
+		has_pos = true
+	elif _host != null and is_instance_valid(_host):
+		pos = _host.global_position
+		has_pos = true
+	if not has_pos:
+		return TYPES[_rng.randi_range(0, TYPES.size() - 1)]
+	var biome: String = Terrain.biome_at(pos.x, pos.z)
+	var weights: Dictionary = WeatherData.BIOME_WEIGHTS.get(biome, {}) as Dictionary
+	var total: float = 0.0
+	for t in weights.keys():
+		total += float(weights[t])
+	if total <= 0.0:
+		return TYPES[_rng.randi_range(0, TYPES.size() - 1)]
+	var r: float = _rng.randf() * total
+	var acc: float = 0.0
+	var last: String = ""
+	for t in weights.keys():
+		var wname: String = String(t)
+		acc += float(weights[wname])
+		last = wname
+		if r < acc:
+			return wname
+	if last != "":
+		return last
+	return TYPES[_rng.randi_range(0, TYPES.size() - 1)]
+
+
 func _roll() -> void:
-	current = TYPES[_rng.randi_range(0, TYPES.size() - 1)]
+	current = _roll_type()
 	var strong: bool = current in ["wind", "rain", "snow"]
 	wind = _rng.randf_range(3.0, 9.0) if strong else _rng.randf_range(-1.0, 1.0)
 	_timer = _rng.randf_range(35.0, 90.0)
