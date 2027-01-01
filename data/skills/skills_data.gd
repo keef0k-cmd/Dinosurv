@@ -60,7 +60,6 @@ func get_skills() -> Dictionary:
 			"max_level": 20,
 			"base_xp": 12.0,
 			"xp_growth": 1.40,
-			"effect_per_level": {"build_speed_bonus": 0.03},
 		},
 		"survival": {
 			"name": "Выживание",

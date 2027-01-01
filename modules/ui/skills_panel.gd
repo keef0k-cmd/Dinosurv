@@ -742,7 +742,6 @@ func _describe_effect(skill_id: StringName, level: int) -> String:
 		"ore_yield_bonus": "руда",
 		"tool_save_chance": "сохранность инструмента",
 		"craft_xp_bonus": "опыт за изготовление",
-		"build_speed_bonus": "скорость постройки",
 		"hunger_rate_reduction": "меньше голода",
 		"research_speed_bonus": "скорость исследований",
 		"trade_discount": "скидка в торговле",

@@ -212,7 +212,7 @@ func get_professions() -> Dictionary:
 			"requires": {},
 			"trainer": "",
 			"trainer_name": "",
-			"per_level": 0.0,
+			"per_level": 1.0,
 			"desc": "Приручение динозавров мясом: шанс 30%, при неудаче зверь атакует. Приручённый становится верховым.",
 		},
 		"dino_keeping": {
@@ -223,7 +223,7 @@ func get_professions() -> Dictionary:
 			"requires": {},
 			"trainer": "",
 			"trainer_name": "",
-			"per_level": 0.0,
+			"per_level": 1.0,
 			"desc": "Скотоводство на прирученных динозаврах: они откладывают яйца. Растёт от ухода за стадом.",
 		},
 	}
