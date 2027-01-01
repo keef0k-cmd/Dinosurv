@@ -52,6 +52,7 @@ func reset_for_new_world() -> void:
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	Events.request_save.connect(_on_request_save)
 	Events.request_load.connect(_on_request_load)
 	Events.player_slept.connect(_on_player_slept)
@@ -62,7 +63,6 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_autosave_elapsed += delta
 	if _autosave_elapsed >= AUTOSAVE_INTERVAL:
-		_autosave_elapsed = 0.0
 		_try_autosave()
 
 
