@@ -83,4 +83,18 @@ func get_skills() -> Dictionary:
 			"xp_growth": 1.50,
 			"effect_per_level": {"trade_discount": 0.02},
 		},
+		"taming": {
+			"name": "Приручение",
+			"max_level": 20,
+			"base_xp": 25.0,
+			"xp_growth": 1.45,
+			"effect_per_level": {"tame_chance_plus": 0.01},
+		},
+		"dino_keeping": {
+			"name": "Уход за стадом",
+			"max_level": 20,
+			"base_xp": 20.0,
+			"xp_growth": 1.4,
+			"effect_per_level": {"egg_extra_chance": 0.02},
+		},
 	}

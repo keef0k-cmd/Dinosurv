@@ -28,7 +28,7 @@ func _check_counters() -> void:
 	_expect("counter_item_db", ItemDB.get_all_ids().size() == 143)
 	_expect("counter_recipe_db", RecipeDB.get_all().size() == 125)
 	_expect("counter_profession_db", ProfessionDB.get_all_ids().size() == 17)
-	_expect("counter_skill_db", SkillDB.get_all_ids().size() == 11)
+	_expect("counter_skill_db", SkillDB.get_all_ids().size() == 13)
 	_expect("counter_creature_db", CreatureDB.get_all_ids().size() == 9)
 	_expect("counter_npc_db", NpcDB.get_all_ids().size() == 16)
 	_expect("counter_villages_db", VillagesDB.get_all_ids().size() == 6)

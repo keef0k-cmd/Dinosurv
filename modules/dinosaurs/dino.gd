@@ -206,6 +206,9 @@ func tame_with_meat(player: Node3D) -> bool:
 	if tamed or not is_alive():
 		return false
 	var chance: float = TAME_CHANCE
+	if player.has_method("get_modifier_total"):
+		chance += float(player.get_modifier_total("tame_chance_plus"))
+	chance = clampf(chance, 0.0, 0.9)
 	if randf() < chance:
 		tamed = true
 		tame_owner = player
@@ -362,6 +365,13 @@ func _tick_tamed_egg() -> void:
 		return
 	if inventory.add_item(_egg_item, 1):
 		_egg_day = day
+		if tame_owner != null and is_instance_valid(tame_owner) and tame_owner.has_method("add_xp"):
+			tame_owner.add_xp(&"dino_keeping", 2.0)
+		var extra: float = 0.0
+		if tame_owner != null and is_instance_valid(tame_owner) and tame_owner.has_method("get_modifier_total"):
+			extra = float(tame_owner.get_modifier_total("egg_extra_chance"))
+		if extra > 0.0 and randf() < extra and inventory.can_add(_egg_item, 1):
+			inventory.add_item(_egg_item, 1)
 
 
 # ---------------------------------------------------------------- Стадо

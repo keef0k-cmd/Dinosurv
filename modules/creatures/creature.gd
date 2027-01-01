@@ -271,6 +271,7 @@ func _grant_rewards(killer: Node) -> void:
 			if actor.skills != null:
 				skin_mult += 0.03 * float(actor.skills.get_level(&"skinning"))
 		var skin_needed: bool = false
+		var skinned: bool = false
 		for item in drops.keys():
 			var key: String = String(item)
 			var is_hide: bool = key == "hide" or key == "dino_hide" or key == "dried_hide"
@@ -280,6 +281,10 @@ func _grant_rewards(killer: Node) -> void:
 			var count: int = int(round(float(drops[item]) * loot_bonus * (skin_mult if is_hide else 1.0)))
 			if count > 0:
 				killer.collect_resource(StringName(key), count)
+				if is_hide:
+					skinned = true
+		if skinned and killer.has_method("add_xp"):
+			killer.add_xp(&"skinning", 2.0)
 		if skin_needed:
 			Events.notice.emit("Нужен нож, чтобы снять шкуру")
 	var killed_id: StringName = species

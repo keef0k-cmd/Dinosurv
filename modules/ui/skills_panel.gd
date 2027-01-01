@@ -748,6 +748,8 @@ func _describe_effect(skill_id: StringName, level: int) -> String:
 		"trade_discount": "скидка в торговле",
 		"kill_xp_bonus": "опыт за убийство",
 		"loot_bonus": "добыча с туш",
+		"tame_chance_plus": "шанс приручения",
+		"egg_extra_chance": "шанс второго яйца",
 	}
 	var parts: Array[String] = []
 	for key in eff.keys():

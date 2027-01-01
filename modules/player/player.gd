@@ -1176,6 +1176,7 @@ func _try_tame_with_meat(item_id: StringName) -> bool:
 		title = String(dino.name)
 	if ok:
 		Events.notice.emit("%s приручен" % title)
+		add_xp(&"taming", 10.0)
 	else:
 		Events.action_failed.emit("%s злится — мясо не помогло" % title)
 	return true
