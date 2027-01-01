@@ -15,6 +15,7 @@ extends Actor
 const ARROW_SCRIPT := preload("res://modules/projectiles/arrow.gd")
 const DROPPED_ITEM_SCENE := preload("res://modules/items/dropped_item.tscn")
 const DROPPED_ITEM_SCRIPT := preload("res://modules/items/dropped_item.gd")
+const MERGE_RADIUS_SQ: float = 6.25
 const BuildData := preload("res://data/build/build_data.gd")
 const StatusEffects := preload("res://core/components/status_effects_component.gd")
 
@@ -268,6 +269,27 @@ func _spawn_dropped_item(item_id: StringName, take: int, item_data: Dictionary) 
 		dir = Vector3.FORWARD
 	var x: float = global_position.x + dir.x * 1.4
 	var z: float = global_position.z + dir.z * 1.4
+	var stack_limit: int = ItemDB.get_max_stack(item_id)
+	for node in get_tree().get_nodes_in_group("items"):
+		if node == null or not is_instance_valid(node) or node.is_queued_for_deletion():
+			continue
+		if String(node.get("item_id")) != String(item_id):
+			continue
+		if node.get("data") != item_data:
+			continue
+		var n3: Node3D = node as Node3D
+		if n3 == null:
+			continue
+		if Vector3(x, 0.0, z).distance_squared_to(Vector3(n3.global_position.x, 0.0, n3.global_position.z)) > MERGE_RADIUS_SQ:
+			continue
+		var free_space: int = stack_limit - int(node.get("count"))
+		if free_space <= 0:
+			continue
+		var add: int = mini(take, free_space)
+		node.call("add_count", add)
+		take -= add
+		if take <= 0:
+			return
 	var y: float = Terrain.height_at(x, z) + 0.25
 	var node: Node3D = DROPPED_ITEM_SCRIPT.acquire()
 	if node == null:
@@ -289,6 +311,15 @@ func get_selected_slot_index() -> int:
 	if _hotbar == null or inventory == null:
 		return 0
 	return _hotbar.get_selected_index()
+
+
+func _drop_slot_index() -> int:
+	var panel: Node = get_tree().get_first_node_in_group("inventory_panel")
+	if panel != null and panel is CanvasLayer and (panel as CanvasLayer).visible and panel.has_method("get_hovered_slot"):
+		var slot: int = int(panel.call("get_hovered_slot"))
+		if slot >= 0:
+			return slot
+	return get_selected_slot_index()
 
 
 func _try_pickup_nearby() -> void:
@@ -565,7 +596,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if not _build_mode and not _placing and _drop_key_pressed(event):
 		var drop_key: InputEventKey = event as InputEventKey
-		drop_item_from_slot(get_selected_slot_index(), -1 if drop_key.ctrl_pressed else 1)
+		drop_item_from_slot(_drop_slot_index(), -1 if drop_key.ctrl_pressed else 1)
 		get_viewport().set_input_as_handled()
 		return
 	if not _build_mode and event.is_action_pressed("eat"):

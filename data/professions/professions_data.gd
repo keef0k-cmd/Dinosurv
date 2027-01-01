@@ -103,17 +103,6 @@ func get_professions() -> Dictionary:
 		},
 
 		# ------------------------------------------------------------ ИЗГОТОВЛЕНИЕ (основные, MAX_ACTIVE = 2)
-		"cooking": {
-			"name": "Кулинария",
-			"title": "Повар",
-			"category": "craft",
-			"icon": "🍲",
-			"requires": {},
-			"trainer": "caveman",
-			"trainer_name": "Ур",
-			"per_level": 1.5,
-			"desc": "Жареное мясо, похлёбка, лечебные отвары. Еда сытнее и полезнее.",
-		},
 		"leatherworking": {
 			"name": "Кожевничество",
 			"title": "Кожевник",
@@ -168,6 +157,17 @@ func get_professions() -> Dictionary:
 			"trainer_name": "Седой",
 			"per_level": 2.0,
 			"desc": "Водяное колесо, сигнальные факелы, самострелы и хитрые устройства.",
+		},
+		"cooking": {
+			"name": "Кулинария",
+			"title": "Повар",
+			"category": "craft",
+			"icon": "🍲",
+			"requires": {},
+			"trainer": "caveman",
+			"trainer_name": "Ур",
+			"per_level": 1.5,
+			"desc": "Жареное мясо, похлёбка, лечебные отвары. Еда сытнее и полезнее.",
 		},
 		"alchemy": {
 			"name": "Алхимия",

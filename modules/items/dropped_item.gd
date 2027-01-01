@@ -44,6 +44,15 @@ func reactivate(p_item_id: StringName, p_count: int, p_data: Dictionary = {}) ->
 	_refresh_visual()
 
 
+func add_count(amount: int) -> void:
+	if amount <= 0:
+		return
+	count += amount
+	life_time = LIFE_TIME_DEFAULT
+	_age = 0.0
+	_refresh_visual()
+
+
 func release() -> void:
 	if _released:
 		return

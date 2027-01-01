@@ -35,6 +35,7 @@ var _craft_group: String = ""
 var _craft_list: VBoxContainer = null
 var _craft_feedback: Label = null
 var _open: bool = false
+var _hover_slot: int = -1
 var _tab: Tab = Tab.INVENTORY
 var _player: Actor = null
 
@@ -438,6 +439,15 @@ func _is_other_menu_open() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and _open and _hover_slot >= 0 and _player != null and _player.has_method("drop_item_from_slot"):
+		var key_q: InputEventKey = event as InputEventKey
+		var q_code: int = key_q.physical_keycode
+		if q_code == 0:
+			q_code = key_q.keycode
+		if key_q.pressed and not key_q.echo and q_code == KEY_Q:
+			_player.call("drop_item_from_slot", _hover_slot, -1 if (key_q.ctrl_pressed or key_q.shift_pressed) else 1)
+			get_viewport().set_input_as_handled()
+			return
 	if event.is_action_pressed("inventory"):
 		if not _open and _is_other_menu_open():
 			return
@@ -454,6 +464,8 @@ func _set_open(value: bool) -> void:
 		return
 	_open = value
 	visible = _open
+	if not _open:
+		_hover_slot = -1
 	var rig: CameraRig = get_tree().get_first_node_in_group("camera_rig") as CameraRig
 	if rig != null:
 		if _open:
@@ -496,6 +508,7 @@ func _on_profession_changed() -> void:
 
 
 func _refresh() -> void:
+	_hover_slot = -1
 	if _player == null or not is_instance_valid(_player):
 		_find_player()
 		return
@@ -534,6 +547,11 @@ func _build_slot_button(index: int) -> Button:
 		_drop_on_slot(inv, index, data)
 	button.click_handler = func(action: String, shift: bool) -> void:
 		_on_slot_action(action, shift, index)
+	button.slot_index = index
+	button.drag_end_handler = func(_idx: int) -> void:
+		_on_drag_end(index)
+	button.mouse_entered.connect(_on_slot_hover.bind(index))
+	button.mouse_exited.connect(_on_slot_unhover.bind(index))
 
 	var slot: Dictionary = inv.get_slot(index)
 	if slot.is_empty():
@@ -635,7 +653,34 @@ func _on_slot_pressed(index: int) -> void:
 	_refresh()
 
 
+func _on_slot_hover(index: int) -> void:
+	_hover_slot = index
+
+
+func _on_slot_unhover(index: int) -> void:
+	if _hover_slot == index:
+		_hover_slot = -1
+
+
+func get_hovered_slot() -> int:
+	return _hover_slot
+
+
+func _on_drag_end(index: int) -> void:
+	if not _open:
+		return
+	if _main_panel == null or not is_instance_valid(_main_panel):
+		return
+	if _main_panel.get_global_rect().has_point(_main_panel.get_global_mouse_position()):
+		return
+	_on_slot_action("drop", Input.is_key_pressed(KEY_SHIFT), index)
+
+
 func _on_slot_action(action: String, shift: bool, index: int) -> void:
+	if action == "drop":
+		if _player != null and _player.has_method("drop_item_from_slot"):
+			_player.call("drop_item_from_slot", index, -1 if shift else 1)
+		return
 	if _player == null:
 		return
 	var inv: InventoryComponent = _player.inventory

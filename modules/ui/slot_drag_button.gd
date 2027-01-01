@@ -7,6 +7,9 @@ var drag_payload: Callable = Callable()
 var drop_checker: Callable = Callable()
 var drop_handler: Callable = Callable()
 var click_handler: Callable = Callable()
+var drag_end_handler: Callable = Callable()
+var slot_index: int = -1
+var _dragging: bool = false
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -178,6 +181,7 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 		return null
 	var info: Dictionary = data
 	set_drag_preview(build_preview(String(info.get("id", ""))))
+	_dragging = true
 	return info
 
 
@@ -191,3 +195,15 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	if not drop_handler.is_valid():
 		return
 	drop_handler.call(data)
+
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_DRAG_END:
+		return
+	if not _dragging:
+		return
+	_dragging = false
+	if get_viewport().gui_is_drag_successful():
+		return
+	if drag_end_handler.is_valid():
+		drag_end_handler.call(slot_index)
