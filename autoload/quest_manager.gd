@@ -24,6 +24,7 @@ var _completed: Array[String] = []
 ## Прогресс по условиям, которые не читаются из инвентаря напрямую:
 ## id задания → массив чисел (по одному на условие).
 var _progress: Dictionary = {}
+var _order_day: Dictionary = {}
 ## Все задания по порядку из файла и словарь по id.
 var _quests: Array = []
 var _by_id: Dictionary = {}
@@ -435,6 +436,12 @@ func are_requirements_met(quest_id) -> bool:
 	return true
 
 
+func _today() -> int:
+	if WorldClock == null:
+		return 0
+	return WorldClock.get_day()
+
+
 func can_accept(quest_id) -> bool:
 	var q: Dictionary = get_quest(quest_id)
 	if q.is_empty():
@@ -442,6 +449,9 @@ func can_accept(quest_id) -> bool:
 	if _active.has(String(quest_id)):
 		return false
 	if _completed.has(String(quest_id)) and not bool(q.get("repeatable", false)):
+		return false
+	var last_day: int = int(_order_day.get(String(quest_id), 0))
+	if _today() > 0 and last_day > 0 and last_day >= _today():
 		return false
 	return are_requirements_met(quest_id)
 
@@ -455,6 +465,9 @@ func get_lock_reason(quest_id) -> String:
 		return "Выполнено"
 	if _active.has(String(quest_id)):
 		return "Уже взято"
+	var last_day: int = int(_order_day.get(String(quest_id), 0))
+	if _today() > 0 and last_day > 0 and last_day >= _today():
+		return "Заказ уже выполнен сегодня"
 	if _is_peaceful_blocked(quest_id):
 		return "Недоступно в мирном режиме"
 	var era: String = String(q.get("era", "stone_age"))
@@ -627,6 +640,8 @@ func complete_quest(quest_id, npc: Node = null) -> bool:
 		npc.add_attitude(att)
 
 	_active.erase(qid)
+	if bool(q.get("repeatable", false)):
+		_order_day[qid] = _today()
 	if not bool(q.get("repeatable", false)) and not _completed.has(qid):
 		_completed.append(qid)
 	_reach_dirty = true
@@ -1076,6 +1091,7 @@ func get_save_data() -> Dictionary:
 		"active": _active.duplicate(),
 		"completed": _completed.duplicate(),
 		"progress": progress_copy,
+		"order_day": _order_day.duplicate(),
 		"ending": _ending,
 	}
 
@@ -1084,6 +1100,7 @@ func load_save_data(data: Dictionary) -> void:
 	_active.clear()
 	_completed.clear()
 	_progress.clear()
+	_order_day.clear()
 	for raw in (data.get("completed", []) as Array):
 		var cid: String = String(raw)
 		if _by_id.has(cid) and not _completed.has(cid):
@@ -1109,6 +1126,11 @@ func load_save_data(data: Dictionary) -> void:
 		for i in range(mini(objectives.size(), raw_prog.size())):
 			prog[i] = clampi(int(raw_prog[i]), 0, int(objectives[i].get("count", 1)))
 		_progress[qid] = prog
+	var saved_order_day: Variant = data.get("order_day", {})
+	if saved_order_day is Dictionary:
+		for key in (saved_order_day as Dictionary).keys():
+			if _by_id.has(String(key)):
+				_order_day[String(key)] = int((saved_order_day as Dictionary)[key])
 	var saved_ending: String = String(data.get("ending", ""))
 	_ending = saved_ending if _is_valid_ending(saved_ending) else ""
 	_reach_dirty = true
@@ -1121,6 +1143,7 @@ func reset_for_new_world() -> void:
 	_active.clear()
 	_completed.clear()
 	_progress.clear()
+	_order_day.clear()
 	_ending = ""
 	_cached_village = null
 	_cached_village_ms = -1000
