@@ -75,8 +75,8 @@ volumetric_fog_ambient_inject = 0.2
 volumetric_fog_sky_affect = 0.0
 adjustment_enabled = true
 adjustment_brightness = 1.0
-adjustment_contrast = 1.06
-adjustment_saturation = 1.08
+adjustment_contrast = 1.03
+adjustment_saturation = 1.04
 
 [sub_resource type="ShaderMaterial" id="Mat_sea"]
 shader = ExtResource("34_sea_shader")
@@ -97,8 +97,8 @@ transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.766
 light_color = Color(1, 0.94509804, 0.8392157, 1)
 light_energy = 1.25
 shadow_enabled = true
-shadow_normal_bias = 10.0
-directional_shadow_max_distance = 420.0
+shadow_normal_bias = 3.0
+directional_shadow_max_distance = 300.0
 directional_shadow_blend_splits = true
 directional_shadow_fade_start = 0.8
 light_volumetric_fog_energy = 1.0
