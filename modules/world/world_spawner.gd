@@ -20,6 +20,9 @@ extends Node3D
 ## Стартовый набор у стоянки — кольцом [starter_min_radius, starter_max_radius]
 ## вокруг spawn_center, своим зерном (world_seed + 7).
 
+signal chunk_spawned(coord: Vector2i, nodes: Array)
+signal chunk_despawned(coord: Vector2i)
+
 const TREE_SCENE: String = "res://modules/resources/tree.tscn"
 const TREE_PINE_SCENE: String = "res://modules/resources/tree_pine.tscn"
 const ROCK_SCENE: String = "res://modules/resources/rock.tscn"
@@ -44,6 +47,7 @@ const PLACE_MAX_COUNT: int = 24
 const SUMMARY_INTERVAL_US: int = 5000000
 const ZONES_REFRESH_MS: int = 1000
 const POPULATION_DATA: Script = preload("res://data/world/population_data.gd")
+const FOREST_FAR: Script = preload("res://modules/world/forest_far.gd")
 ## Отдельные лимиты групп (Q64 MAX_TOTAL_NPCS, Q63 MAX_VILLAGES_TOTAL).
 const MAX_NPC_OBJECTS: int = POPULATION_DATA.MAX_TOTAL_NPCS
 const MAX_VILLAGE_OBJECTS: int = POPULATION_DATA.MAX_VILLAGES_TOTAL
@@ -181,6 +185,7 @@ var _summary_usec: int = 0
 var _pop_data: RefCounted = null
 var _pop_logged: bool = false
 var _suppress_after_respawn: bool = false
+var _forest_far: Node3D = null
 
 
 func _ready() -> void:
@@ -188,6 +193,12 @@ func _ready() -> void:
 	_refresh_clear_zones(true)
 	_refresh_population_log()
 	_seed_seen = _seed_value()
+	_forest_far = FOREST_FAR.new() as Node3D
+	if _forest_far != null:
+		_forest_far.name = "ForestFar"
+		add_child(_forest_far)
+		chunk_spawned.connect(Callable(_forest_far, "on_chunk_spawned"))
+		chunk_despawned.connect(Callable(_forest_far, "on_chunk_despawned"))
 	var terrain_node: Node = get_tree().get_first_node_in_group("terrain")
 	if terrain_node != null:
 		if terrain_node.has_signal("chunk_loaded") and not terrain_node.is_connected("chunk_loaded", Callable(self, "_on_chunk_loaded")):
@@ -244,6 +255,7 @@ func _process(_delta: float) -> void:
 			var done: Vector2i = _spawn_job["coord"] as Vector2i
 			_loaded_chunks[done] = _spawn_job["nodes"]
 			_chunks_spawned += 1
+			chunk_spawned.emit(done, _spawn_job["nodes"] as Array)
 			_spawn_active.erase(done)
 			_spawn_job = {}
 	var elapsed: int = Time.get_ticks_usec() - t0
@@ -455,6 +467,7 @@ func spawn_chunk(coord: Vector2i, parent: Node = null) -> void:
 	_sum_place_us += Time.get_ticks_usec() - tq
 	_loaded_chunks[coord] = job["nodes"]
 	_chunks_spawned += 1
+	chunk_spawned.emit(coord, job["nodes"] as Array)
 	_log_summary(false)
 
 
@@ -571,6 +584,7 @@ func despawn_chunk(coord: Vector2i) -> void:
 		_spawn_cancel()
 	if not _loaded_chunks.has(coord):
 		return
+	chunk_despawned.emit(coord)
 	var key: Vector2i = coord
 	var table: Dictionary = {}
 	var arr: Array = _loaded_chunks[coord] as Array
@@ -1158,6 +1172,7 @@ func _respawn_loaded() -> void:
 				if node.get_parent() != null:
 					node.get_parent().remove_child(node)
 				node.queue_free()
+		chunk_despawned.emit(coord)
 		_loaded_chunks.erase(coord)
 	_spawned_total = 0
 	_spawned_npc = 0
